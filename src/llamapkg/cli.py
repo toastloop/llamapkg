@@ -4388,6 +4388,98 @@ def _cmd_health(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
     return 1 if (report.error_count > 0 and cleanup is None) else 0
 
 
+def _cmd_cas_fix(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    from llamapkg.cas_fixer import (
+        apply_cas_batch_fix,
+        inspect_cas_packages,
+        list_cas_backups,
+        restore_cas_backup,
+    )
+
+    action = getattr(args, "cas_fix_action", "inspect")
+    if action == "backups":
+        recs = list_cas_backups(paths)
+        if _use_json(args):
+            _print_json({"backups": [r.to_dict() for r in recs]})
+            return 0
+        if not recs:
+            print("No CAS batch-fix backups found.")
+            return 0
+        print(f"CAS batch-fix backups ({len(recs)}):")
+        for r in recs:
+            fixes = ", ".join(r.fix_ids)
+            print(f"  {r.backup_id}  ({r.file_count} file(s), {_format_size(r.total_bytes)})  [{fixes}]")
+        return 0
+
+    if action == "restore":
+        res = restore_cas_backup(args.backup_id, paths=paths)
+        if _use_json(args):
+            _print_json(res.to_dict())
+            return 0
+        print(
+            f"Restored {len(res.restored_files)} .package file(s) from CAS backup {res.backup_id}."
+        )
+        if res.missing_backups:
+            print(f"  Missing backup copies: {', '.join(res.missing_backups)}")
+        return 0
+
+    mods_dir, _, _ = resolve_mods_dir(config, explicit_mods_dir=_explicit_mods_dir(args))
+    db = Database(paths.db_file)
+
+    if action == "inspect":
+        target = Path(args.path).expanduser() if getattr(args, "path", None) else mods_dir
+        rep = inspect_cas_packages(target, db=db)
+        if _use_json(args):
+            _print_json(rep.to_dict())
+            return 0
+        print(
+            f"LlamaPkg CAS CC Inspector — {rep.target}\n"
+            f"  Scanned: {rep.scanned_packages} .package(s) · CAS packages: {len(rep.cas_packages)} "
+            f"· CASP entries: {rep.total_casps} ({rep.total_random_enabled} allow random townies)"
+        )
+        for pkg in rep.cas_packages:
+            owner = f" [{pkg.owner_slug}]" if pkg.owner_slug else ""
+            bt = ", ".join(pkg.body_types[:3]) or "-"
+            sw = " ".join(pkg.swatch_colors[:6])
+            sw_txt = f"  swatches: {sw}" if sw else ""
+            print(
+                f"  - {pkg.rel_path}{owner}: {pkg.casp_count} CASP(s), "
+                f"{pkg.random_enabled_count} random-enabled, types: {bt}{sw_txt}"
+            )
+        return 0
+
+    # action == "apply"
+    fix_ids = list(getattr(args, "fix", None) or [])
+    raw_targets = getattr(args, "path", None) or []
+    target_paths = [Path(p).expanduser() for p in raw_targets] or None
+    rep = apply_cas_batch_fix(
+        fix_ids,
+        mods_dir=mods_dir,
+        paths=paths,
+        db=db,
+        target_paths=target_paths,
+        dry_run=bool(getattr(args, "dry_run", False)),
+        create_backup=not bool(getattr(args, "no_backup", False)),
+    )
+    if _use_json(args):
+        _print_json(rep.to_dict())
+        return 0
+    verb = "Would patch" if rep.dry_run else "Patched"
+    print(
+        f"{verb} {rep.total_modified_casps} CASP resource(s) across "
+        f"{len(rep.modified_packages)} .package file(s) "
+        f"({rep.unchanged_packages} unchanged, {rep.skipped_casps} skipped)."
+    )
+    if rep.backup_id:
+        print(f"  Automatic backup saved: {rep.backup_id} (restore with `llamapkg cas-fix restore {rep.backup_id}`)")
+    for rec in rep.modified_packages[:25]:
+        owner = f" [{rec.owner_slug}]" if rec.owner_slug else ""
+        print(f"  - {rec.rel_path}{owner}: {rec.modified_casps} CASP(s)")
+    for err in rep.errors:
+        print(f"  [ERR] {err}")
+    return 1 if rep.errors else 0
+
+
 def _cmd_cas_check(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
     mods_dir, _, _ = resolve_mods_dir(config, explicit_mods_dir=_explicit_mods_dir(args))
     db = Database(paths.db_file)
@@ -5789,6 +5881,55 @@ def build_parser() -> argparse.ArgumentParser:
         help="Permanently delete instead of moving to recoverable Trash (only with --trash-broken).",
     )
     p_hlth.set_defaults(handler=_cmd_health)
+
+    # cas-fix (Sims 4 Studio-lite CAS CC Batch Fixer)
+    p_cfix = sub.add_parser(
+        "cas-fix",
+        parents=[common],
+        help="Inspect CAS CC flags/swatches and apply safe backed-up batch fixes (Disallow for Random, Gender/Age flags).",
+    )
+    cfix_sub = p_cfix.add_subparsers(dest="cas_fix_action", required=True)
+    p_cf_ins = cfix_sub.add_parser(
+        "inspect",
+        parents=[common],
+        help="Inspect CASP flags, body types, ages, genders, and ARGB swatch colors.",
+    )
+    p_cf_ins.add_argument("path", nargs="?", help="Optional .package file or folder (defaults to Mods/).")
+    p_cf_ins.set_defaults(handler=_cmd_cas_fix)
+
+    p_cf_app = cfix_sub.add_parser(
+        "apply",
+        parents=[common],
+        help="Apply one or more safe CAS CC batch fixes with automatic backup.",
+    )
+    p_cf_app.add_argument(
+        "--fix",
+        action="append",
+        required=True,
+        help="Batch fix ID (repeatable): disallow_random, allow_random, enable_all_genders, enable_teen_to_elder, strip_deprecated.",
+    )
+    p_cf_app.add_argument(
+        "--path",
+        action="append",
+        help="Optional specific .package file(s) to patch (defaults to all .package files in Mods/).",
+    )
+    p_cf_app.add_argument("--dry-run", action="store_true", help="Preview changes without modifying files.")
+    p_cf_app.add_argument("--no-backup", action="store_true", help="Skip creating an automatic rollback backup.")
+    p_cf_app.set_defaults(handler=_cmd_cas_fix)
+
+    cfix_sub.add_parser(
+        "backups",
+        parents=[common],
+        help="List saved CAS batch-fix backups.",
+    ).set_defaults(handler=_cmd_cas_fix)
+
+    p_cf_res = cfix_sub.add_parser(
+        "restore",
+        parents=[common],
+        help="Restore original .package files from a CAS batch-fix backup.",
+    )
+    p_cf_res.add_argument("backup_id", help="Backup ID from `llamapkg cas-fix backups`.")
+    p_cf_res.set_defaults(handler=_cmd_cas_fix)
 
     # cas-check (Missing-Mesh & Required-Pack Warnings for CAS CC)
     p_cas = sub.add_parser(

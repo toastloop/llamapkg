@@ -3389,6 +3389,294 @@ class DuplicatesDialog(QtWidgets.QDialog):
             QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
 
 
+class CasBatchFixerDialog(QtWidgets.QDialog):
+    """Sims 4 Studio-lite CAS CC Batch Fixer & Swatch Inspector with automatic backups."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        parent: QtWidgets.QWidget | None = None,
+        *,
+        on_changed: Callable[[], None] | None = None,
+        auto_scan: bool = True,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.on_changed = on_changed
+        self._workers: list[_WorkerThread] = []
+        self._report: Any = None
+        self._fix_cbs: dict[str, QtWidgets.QCheckBox] = {}
+
+        self.setWindowTitle(f"CAS CC Batch Fixer (Sims 4 Studio-lite) — {__app_name__}")
+        self.resize(1000, 640)
+        set_qt_a11y(
+            self,
+            name="CAS CC Batch Fixer",
+            description="Inspect CAS CC flags, body types, ages, genders, and swatch colors, and apply safe backed-up batch fixes",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        intro = QtWidgets.QLabel(
+            "Pure-Python DBPF 2.1 / CASP batch fixer. Every fix patches fixed-size CASP flags losslessly "
+            "and saves an automatic rollback backup before modifying any .package file."
+        )
+        intro.setObjectName("BannerSubtitle")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        from llamapkg.cas_fixer import CAS_BATCH_FIXES
+
+        fixes_box = QtWidgets.QGroupBox("Batch Fixes to Apply")
+        fixes_grid = QtWidgets.QGridLayout(fixes_box)
+        fixes_grid.setSpacing(6)
+        for idx, spec in enumerate(CAS_BATCH_FIXES):
+            cb = QtWidgets.QCheckBox(spec.title)
+            cb.setToolTip(spec.description)
+            cb.setChecked(spec.fix_id == "disallow_random")
+            set_qt_a11y(cb, name=spec.title, description=spec.description)
+            self._fix_cbs[spec.fix_id] = cb
+            fixes_grid.addWidget(cb, idx // 2, idx % 2)
+        root.addWidget(fixes_box)
+
+        top = QtWidgets.QHBoxLayout()
+        top.setSpacing(8)
+        self.summary_label = QtWidgets.QLabel("Click 'Scan CAS CC' to inspect packages in Mods/.")
+        self.summary_label.setObjectName("BannerSubtitle")
+        top.addWidget(self.summary_label, 1)
+
+        self.btn_scan = _make_btn(
+            "Scan CAS CC",
+            "search",
+            description="Inspect all CAS .package files in Mods/ for flags, ages, genders, and swatch colors",
+            shortcut="F5",
+        )
+        self.btn_scan.setShortcut(QtGui.QKeySequence("F5"))
+        self.btn_scan.clicked.connect(lambda: self.start_inspect())
+        top.addWidget(self.btn_scan)
+        root.addLayout(top)
+
+        self.table = QtWidgets.QTableWidget(0, 6)
+        self.table.setItemDelegate(_NoFocusDelegate(self.table))
+        self.table.setAlternatingRowColors(True)
+        self.table.setWordWrap(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.setHorizontalHeaderLabels(
+            ["Package", "Owner", "Body Type(s)", "CASPs / Random", "Ages & Genders", "Swatches"]
+        )
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        hdr = self.table.horizontalHeader()
+        hdr.setHighlightSections(False)
+        hdr.setStretchLastSection(False)
+        hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Interactive)
+        hdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(0, 230)
+        set_qt_a11y(
+            self.table,
+            name="CAS CC packages table",
+            description="Detected CAS CC packages with body types, random-townie counts, ages, genders, and swatch hex colors",
+        )
+        root.addWidget(self.table, 1)
+
+        # Backup rollback bar
+        bak_row = QtWidgets.QHBoxLayout()
+        bak_row.setSpacing(8)
+        bak_lbl = QtWidgets.QLabel("Rollback Backup:")
+        bak_lbl.setObjectName("BannerSubtitle")
+        bak_row.addWidget(bak_lbl)
+
+        self.backup_combo = QtWidgets.QComboBox()
+        set_qt_a11y(
+            self.backup_combo,
+            name="Select CAS batch-fix backup to restore",
+            description="Choose a saved timestamped backup created before a previous CAS batch fix",
+        )
+        bak_row.addWidget(self.backup_combo, 1)
+
+        self.btn_restore = _make_btn(
+            "Restore Backup",
+            "update",
+            description="Restore original .package files from the selected CAS batch-fix backup",
+        )
+        self.btn_restore.clicked.connect(self.restore_selected_backup)
+        bak_row.addWidget(self.btn_restore)
+        root.addLayout(bak_row)
+
+        self.feedback_label = QtWidgets.QLabel("")
+        self.feedback_label.setObjectName("BannerSubtitle")
+        self.feedback_label.setWordWrap(True)
+        root.addWidget(self.feedback_label)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.setSpacing(8)
+        self.btn_preview = _make_btn(
+            "Preview (Dry Run)",
+            "search",
+            description="Count how many CASP resources and .package files would be modified without changing any files",
+        )
+        self.btn_preview.clicked.connect(lambda: self.run_fixes(dry_run=True))
+        bar.addWidget(self.btn_preview)
+
+        self.btn_apply = _make_btn(
+            "Apply Fixes (Auto-Backup)",
+            "check",
+            variant="primary",
+            description="Save an automatic rollback backup and apply all checked CAS batch fixes to Mods/",
+        )
+        self.btn_apply.clicked.connect(lambda: self.run_fixes(dry_run=False))
+        bar.addWidget(self.btn_apply)
+        bar.addStretch(1)
+
+        btn_close = _make_plain_btn(
+            "Close",
+            description="Close the CAS CC Batch Fixer dialog",
+            shortcut="Esc",
+        )
+        btn_close.clicked.connect(self.accept)
+        bar.addWidget(btn_close)
+        root.addLayout(bar)
+
+        self._refresh_backups()
+        if auto_scan:
+            self.start_inspect()
+
+    def selected_fix_ids(self) -> list[str]:
+        return [fid for fid, cb in self._fix_cbs.items() if cb.isChecked()]
+
+    def _refresh_backups(self) -> None:
+        backups = self.controller.list_cas_backups()
+        self.backup_combo.clear()
+        if not backups:
+            self.backup_combo.addItem("(No CAS batch-fix backups yet)", None)
+            self.btn_restore.setEnabled(False)
+        else:
+            for b in backups:
+                fixes = ", ".join(b.fix_ids)
+                label = f"{b.backup_id} ({b.file_count} file(s), {format_size_bytes(b.total_bytes)}) [{fixes}]"
+                self.backup_combo.addItem(label, b.backup_id)
+            self.btn_restore.setEnabled(True)
+
+    def start_inspect(self, *, sync: bool = False) -> None:
+        if sync:
+            self._populate(self.controller.inspect_cas_cc())
+            return
+        self.btn_scan.setEnabled(False)
+        self.summary_label.setText("Inspecting CAS .package files in Mods/...")
+        worker = _WorkerThread(self.controller.inspect_cas_cc, self)
+        self._workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._workers:
+                self._workers.remove(worker)
+            self.btn_scan.setEnabled(True)
+
+        worker.finished_ok.connect(lambda rep: (_cleanup(), self._populate(rep)))
+        worker.failed.connect(lambda msg: (_cleanup(), self.feedback_label.setText(f"Error: {msg}")))
+        worker.start()
+
+    def _populate(self, rep: Any) -> None:
+        self._report = rep
+        self.table.setRowCount(len(rep.cas_packages))
+        for r, pkg in enumerate(rep.cas_packages):
+            pkg_item = QtWidgets.QTableWidgetItem(pkg.rel_path)
+            pkg_item.setToolTip(str(pkg.abs_path))
+            owner_item = QtWidgets.QTableWidgetItem(pkg.owner_slug or "unmanaged")
+            bt_item = QtWidgets.QTableWidgetItem(", ".join(pkg.body_types[:3]) or "-")
+            rand_item = QtWidgets.QTableWidgetItem(
+                f"{pkg.casp_count} ({pkg.random_enabled_count} random)"
+            )
+            if pkg.random_enabled_count > 0:
+                rand_item.setForeground(QtGui.QColor(PALETTE["amber_light"]))
+            ag_txt = f"{'/'.join(pkg.genders) or '-'} · {', '.join(pkg.ages[:4]) or '-'}"
+            ag_item = QtWidgets.QTableWidgetItem(ag_txt)
+            sw_txt = " ".join(pkg.swatch_colors[:8]) if pkg.swatch_colors else "-"
+            sw_item = QtWidgets.QTableWidgetItem(sw_txt)
+            sw_item.setToolTip(sw_txt)
+            for c, cell in enumerate((pkg_item, owner_item, bt_item, rand_item, ag_item, sw_item)):
+                self.table.setItem(r, c, cell)
+        self.summary_label.setText(
+            f"Found {len(rep.cas_packages)} CAS .package file(s) ({rep.total_casps} CASP entries, "
+            f"{rep.total_random_enabled} enabled for random townies) out of {rep.scanned_packages} scanned."
+        )
+
+    def run_fixes(self, *, dry_run: bool, sync: bool = False) -> Any:
+        fix_ids = self.selected_fix_ids()
+        if not fix_ids:
+            self.feedback_label.setText("Check at least one batch fix above first.")
+            return None
+
+        def _work() -> Any:
+            return self.controller.apply_cas_batch_fix(
+                fix_ids, dry_run=dry_run, create_backup=not dry_run
+            )
+
+        def _done(rep: Any) -> Any:
+            verb = "Dry run: would patch" if rep.dry_run else "Patched"
+            bak_note = f" (backup: {rep.backup_id})" if rep.backup_id else ""
+            msg = (
+                f"{verb} {rep.total_modified_casps} CASP(s) across {len(rep.modified_packages)} "
+                f".package file(s) ({rep.unchanged_packages} unchanged).{bak_note}"
+            )
+            self.feedback_label.setText(msg)
+            parent = self.parent()
+            if parent is not None and hasattr(parent, "statusBar"):
+                parent.statusBar().showMessage(msg)
+            if not rep.dry_run:
+                self._refresh_backups()
+                if self.on_changed is not None:
+                    self.on_changed()
+                self.start_inspect(sync=sync)
+            return rep
+
+        if sync:
+            return _done(_work())
+
+        self.btn_preview.setEnabled(False)
+        self.btn_apply.setEnabled(False)
+        self.feedback_label.setText(
+            "Running dry-run preview..." if dry_run else "Backing up & applying CAS batch fixes..."
+        )
+        worker = _WorkerThread(_work, self)
+        self._workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._workers:
+                self._workers.remove(worker)
+            self.btn_preview.setEnabled(True)
+            self.btn_apply.setEnabled(True)
+
+        worker.finished_ok.connect(lambda rep: (_cleanup(), _done(rep)))
+        worker.failed.connect(lambda msg: (_cleanup(), self.feedback_label.setText(f"Error: {msg}")))
+        worker.start()
+        return None
+
+    def restore_selected_backup(self, *, sync: bool = False) -> Any:
+        bid = self.backup_combo.currentData()
+        if not bid:
+            return None
+        try:
+            res = self.controller.restore_cas_backup(str(bid))
+            msg = f"Restored {len(res.restored_files)} .package file(s) from backup {res.backup_id}."
+            self.feedback_label.setText(msg)
+            parent = self.parent()
+            if parent is not None and hasattr(parent, "statusBar"):
+                parent.statusBar().showMessage(msg)
+            if self.on_changed is not None:
+                self.on_changed()
+            self.start_inspect(sync=sync)
+            return res
+        except Exception as exc:
+            self.feedback_label.setText(f"Restore error: {exc}")
+            return None
+
+
 class CompatCheckDialog(QtWidgets.QDialog):
     """Patch Compatibility Status Checker dialog (Community Broken-Mod JSON Feeds)."""
 
@@ -8157,6 +8445,13 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         _add_menu_action(
             cc_menu,
+            "CAS CC Batch Fixer...",
+            "edit",
+            self._on_cas_batch_fixer,
+            tooltip="Inspect CAS CC flags & swatches and apply backed-up batch fixes (Disallow for Random, Gender/Age flags)",
+        )
+        _add_menu_action(
+            cc_menu,
             "CC Bundler (Merge / Unmerge)...",
             "add",
             self._on_cc_bundler,
@@ -8297,6 +8592,15 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self.controller,
             self,
             on_changed=self.refresh_all,
+        )
+        dialog.exec()
+
+    def _on_cas_batch_fixer(self) -> None:
+        dialog = CasBatchFixerDialog(
+            self.controller,
+            self,
+            on_changed=self.refresh_all,
+            auto_scan=True,
         )
         dialog.exec()
 

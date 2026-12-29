@@ -4726,6 +4726,12 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         "Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
                     ),
                     (
+                        "edit",
+                        "CAS CC Batch Fixer...",
+                        self._on_cas_batch_fixer,
+                        "Inspect CAS CC flags & swatches and apply backed-up batch fixes (Disallow for Random, Gender/Age flags)",
+                    ),
+                    (
                         "add",
                         "CC Bundler (Merge / Unmerge)...",
                         self._on_cc_bundler,
@@ -6140,6 +6146,280 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             dlg.set_child(outer)
             dlg.present()
+            _do_scan()
+
+        def _on_cas_batch_fixer(self) -> None:
+            from llamapkg.cas_fixer import CAS_BATCH_FIXES
+
+            dlg = Gtk.Window(
+                title=f"CAS CC Batch Fixer (Sims 4 Studio-lite) — {__app_name__}",
+                transient_for=self.window,
+                modal=True,
+            )
+            dlg.set_default_size(960, 620)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.set_margin_start(14)
+            outer.set_margin_end(14)
+            outer.set_margin_top(14)
+            outer.set_margin_bottom(14)
+
+            intro = Gtk.Label(
+                label=(
+                    "Pure-Python DBPF 2.1 / CASP batch fixer. Patches fixed-size CASP flags losslessly "
+                    "and saves an automatic rollback backup before modifying any .package file."
+                ),
+                xalign=0.0,
+                wrap=True,
+            )
+            intro.add_css_class("llamapkg-subtitle")
+            outer.append(intro)
+
+            fixes_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            fixes_card.add_css_class("llamapkg-card")
+            fix_cbs: dict[str, Any] = {}
+            for spec in CAS_BATCH_FIXES:
+                cb = Gtk.CheckButton(label=f"{spec.title} — {spec.description}")
+                cb.set_active(spec.fix_id == "disallow_random")
+                set_gtk_a11y(cb, Gtk, label=spec.title, description=spec.description)
+                fix_cbs[spec.fix_id] = cb
+                fixes_card.append(cb)
+            outer.append(fixes_card)
+
+            top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            sum_lbl = Gtk.Label(label="Inspecting CAS .package files in Mods/...", xalign=0.0, wrap=True)
+            sum_lbl.add_css_class("llamapkg-subtitle")
+            sum_lbl.set_hexpand(True)
+            top.append(sum_lbl)
+
+            btn_scan = make_gtk_icon_button(
+                "search",
+                "Rescan CAS CC",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Re-scan Mods/ for CAS .package flags, ages, genders, and swatch colors",
+            )
+            top.append(btn_scan)
+            outer.append(top)
+
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_vexpand(True)
+            listbox = Gtk.ListBox()
+            listbox.add_css_class("llamapkg-list")
+            listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            scrolled.set_child(listbox)
+            outer.append(scrolled)
+
+            bak_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            bak_lbl = Gtk.Label(label="Rollback Backup:", xalign=0.0)
+            bak_lbl.add_css_class("llamapkg-subtitle")
+            bak_row.append(bak_lbl)
+            bak_dd = Gtk.DropDown.new_from_strings(["(No CAS batch-fix backups yet)"])
+            bak_dd.set_hexpand(True)
+            bak_row.append(bak_dd)
+            btn_restore = make_gtk_icon_button(
+                "update",
+                "Restore Backup",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Restore original .package files from the selected CAS batch-fix backup",
+            )
+            btn_restore.set_sensitive(False)
+            bak_row.append(btn_restore)
+            outer.append(bak_row)
+
+            status_lbl = Gtk.Label(label="", xalign=0.0, wrap=True)
+            status_lbl.add_css_class("llamapkg-subtitle")
+            outer.append(status_lbl)
+
+            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_prev = make_gtk_icon_button(
+                "search",
+                "Preview (Dry Run)",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Preview how many CASP resources and .package files would change without mutating files",
+            )
+            bar.append(btn_prev)
+
+            btn_apply = make_gtk_icon_button(
+                "check",
+                "Apply Fixes (Auto-Backup)",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-primary",
+                tooltip="Save an automatic rollback backup and apply checked CAS batch fixes to Mods/",
+            )
+            bar.append(btn_apply)
+
+            bsp = Gtk.Box()
+            bsp.set_hexpand(True)
+            bar.append(bsp)
+
+            btn_close = self._make_plain_btn(
+                "Close",
+                description="Close the CAS CC Batch Fixer dialog",
+                shortcut="Esc",
+            )
+            btn_close.connect("clicked", lambda _: dlg.close())
+            bar.append(btn_close)
+            outer.append(bar)
+
+            bak_ids: list[str] = []
+
+            def _refresh_backups() -> None:
+                nonlocal bak_ids
+                recs = self.controller.list_cas_backups()
+                bak_ids = [b.backup_id for b in recs]
+                if not recs:
+                    bak_dd.set_model(Gtk.StringList.new(["(No CAS batch-fix backups yet)"]))
+                    btn_restore.set_sensitive(False)
+                else:
+                    labels = [
+                        f"{b.backup_id} ({b.file_count} file(s), {format_size_bytes(b.total_bytes)}) [{', '.join(b.fix_ids)}]"
+                        for b in recs
+                    ]
+                    bak_dd.set_model(Gtk.StringList.new(labels))
+                    btn_restore.set_sensitive(True)
+
+            def _clear_rows() -> None:
+                while True:
+                    row = listbox.get_row_at_index(0)
+                    if row is None:
+                        break
+                    listbox.remove(row)
+
+            def _do_scan() -> None:
+                btn_scan.set_sensitive(False)
+                sum_lbl.set_label("Inspecting CAS .package files in Mods/...")
+
+                def _done(rep: Any) -> None:
+                    btn_scan.set_sensitive(True)
+                    _clear_rows()
+                    if not rep.cas_packages:
+                        empty = Gtk.Label(
+                            label=f"No CASP .package files found across {rep.scanned_packages} scanned package(s).",
+                            xalign=0.0,
+                        )
+                        empty.add_css_class("llamapkg-subtitle")
+                        empty.set_margin_top(12)
+                        empty.set_margin_bottom(12)
+                        empty.set_margin_start(10)
+                        listbox.append(empty)
+                    else:
+                        for pkg in rep.cas_packages:
+                            rbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                            rbox.set_margin_start(10)
+                            rbox.set_margin_end(10)
+                            rbox.set_margin_top(6)
+                            rbox.set_margin_bottom(6)
+                            owner = pkg.owner_slug or "unmanaged"
+                            bt = ", ".join(pkg.body_types[:3]) or "-"
+                            hdr = Gtk.Label(
+                                label=f"{pkg.rel_path} [{owner}] — {pkg.casp_count} CASP(s), {pkg.random_enabled_count} random-enabled · {bt}",
+                                xalign=0.0,
+                                wrap=True,
+                            )
+                            hdr.add_css_class("llamapkg-brand-title")
+                            ag = f"{'/'.join(pkg.genders) or '-'} · {', '.join(pkg.ages[:4]) or '-'}"
+                            sw = f" · Swatches: {' '.join(pkg.swatch_colors[:8])}" if pkg.swatch_colors else ""
+                            det = Gtk.Label(label=f"{ag}{sw}", xalign=0.0, wrap=True)
+                            det.add_css_class("llamapkg-subtitle")
+                            rbox.append(hdr)
+                            rbox.append(det)
+                            listbox.append(rbox)
+                    sum_lbl.set_label(
+                        f"Found {len(rep.cas_packages)} CAS .package(s) ({rep.total_casps} CASP entries, "
+                        f"{rep.total_random_enabled} enabled for random townies)."
+                    )
+
+                def _worker() -> None:
+                    try:
+                        rep = self.controller.inspect_cas_cc()
+                        GLib.idle_add(lambda r=rep: (_done(r), False)[1])
+                    except Exception as exc:
+                        err = str(exc)
+                        GLib.idle_add(
+                            lambda m=err: (
+                                btn_scan.set_sensitive(True),
+                                status_lbl.set_label(f"Error: {m}"),
+                                False,
+                            )[2]
+                        )
+
+                threading.Thread(target=_worker, daemon=True).start()
+
+            def _do_fix(*, dry_run: bool) -> None:
+                chosen = [fid for fid, cb in fix_cbs.items() if cb.get_active()]
+                if not chosen:
+                    status_lbl.set_label("Select at least one batch fix above first.")
+                    return
+                btn_prev.set_sensitive(False)
+                btn_apply.set_sensitive(False)
+                status_lbl.set_label(
+                    "Running dry-run preview..." if dry_run else "Backing up & applying CAS batch fixes..."
+                )
+
+                def _done(rep: Any) -> None:
+                    btn_prev.set_sensitive(True)
+                    btn_apply.set_sensitive(True)
+                    verb = "Dry run: would patch" if rep.dry_run else "Patched"
+                    bak_note = f" (backup: {rep.backup_id})" if rep.backup_id else ""
+                    msg = (
+                        f"{verb} {rep.total_modified_casps} CASP(s) across {len(rep.modified_packages)} "
+                        f".package file(s) ({rep.unchanged_packages} unchanged).{bak_note}"
+                    )
+                    status_lbl.set_label(msg)
+                    self._set_status(msg)
+                    if not rep.dry_run:
+                        _refresh_backups()
+                        self._refresh_all()
+                        _do_scan()
+
+                def _worker() -> None:
+                    try:
+                        rep = self.controller.apply_cas_batch_fix(
+                            chosen, dry_run=dry_run, create_backup=not dry_run
+                        )
+                        GLib.idle_add(lambda r=rep: (_done(r), False)[1])
+                    except Exception as exc:
+                        err = str(exc)
+                        GLib.idle_add(
+                            lambda m=err: (
+                                btn_prev.set_sensitive(True),
+                                btn_apply.set_sensitive(True),
+                                status_lbl.set_label(f"Error: {m}"),
+                                False,
+                            )[3]
+                        )
+
+                threading.Thread(target=_worker, daemon=True).start()
+
+            def _do_restore(_: Any) -> None:
+                idx = bak_dd.get_selected()
+                if not (0 <= idx < len(bak_ids)):
+                    return
+                try:
+                    res = self.controller.restore_cas_backup(bak_ids[idx])
+                    msg = f"Restored {len(res.restored_files)} .package file(s) from backup {res.backup_id}."
+                    status_lbl.set_label(msg)
+                    self._set_status(msg)
+                    self._refresh_all()
+                    _do_scan()
+                except Exception as exc:
+                    status_lbl.set_label(f"Restore error: {exc}")
+
+            btn_scan.connect("clicked", lambda _: _do_scan())
+            btn_prev.connect("clicked", lambda _: _do_fix(dry_run=True))
+            btn_apply.connect("clicked", lambda _: _do_fix(dry_run=False))
+            btn_restore.connect("clicked", _do_restore)
+            self._attach_esc_close(dlg)
+            dlg.set_child(outer)
+            dlg.present()
+            _refresh_backups()
             _do_scan()
 
         def _on_cc_bundler(self) -> None:

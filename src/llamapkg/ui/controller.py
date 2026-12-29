@@ -1235,6 +1235,47 @@ class LlamaPkgController:
             game_install_dir=game_install_dir,
         )
 
+    def inspect_cas_cc(self, target: Path | None = None) -> Any:
+        """Inspect CASP flags, ages, genders, body types, and swatch colors across Mods/ or a package."""
+        from llamapkg.cas_fixer import inspect_cas_packages
+
+        resolved = target.expanduser() if target is not None else self._require_mods_dir()
+        return inspect_cas_packages(resolved, db=self.db)
+
+    def apply_cas_batch_fix(
+        self,
+        fix_ids: list[str],
+        *,
+        target_paths: list[Path] | None = None,
+        dry_run: bool = False,
+        create_backup: bool = True,
+    ) -> Any:
+        """Preview or apply safe CAS CC batch fixes with automatic backup."""
+        from llamapkg.cas_fixer import apply_cas_batch_fix
+
+        mods_dir = self._require_mods_dir()
+        return apply_cas_batch_fix(
+            fix_ids,
+            mods_dir=mods_dir,
+            paths=self.paths,
+            db=self.db,
+            target_paths=target_paths,
+            dry_run=dry_run,
+            create_backup=create_backup,
+        )
+
+    def list_cas_backups(self) -> list[Any]:
+        """List saved CAS batch-fix rollback backups."""
+        from llamapkg.cas_fixer import list_cas_backups
+
+        return list_cas_backups(self.paths)
+
+    def restore_cas_backup(self, backup_id: str) -> Any:
+        """Restore original `.package` files from a CAS batch-fix backup."""
+        from llamapkg.cas_fixer import restore_cas_backup
+
+        return restore_cas_backup(backup_id, paths=self.paths)
+
     def trash_health_issues(
         self,
         issues: list[HealthIssue],

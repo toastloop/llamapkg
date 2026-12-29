@@ -106,6 +106,8 @@ class LlamaPkgTUI:
         self.showing_security_scan: bool = False
         self.cached_compat: Any = None
         self.showing_compat: bool = False
+        self.cached_cas_fix: Any = None
+        self.showing_cas_fix: bool = False
         self.showing_priorities: bool = False
         self.showing_packs: bool = False
         self.showing_saves: bool = False
@@ -427,12 +429,14 @@ class LlamaPkgTUI:
             return " [r]RescanBrokenCC [D]TrashBrokenErrors [b/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2 and self.showing_cas_check:
             return " [f/Enter]QuickFix [r]RescanCASCC [c/Esc]BackToDoctor [?]Help [q]Quit"
+        if self.tab == 2 and self.showing_cas_fix:
+            return " [F]DisallowRandom(Backup) [R]RestoreLatestBackup [r]Rescan [C/Esc]BackToDoctor [?]Help"
         if self.tab == 2 and self.showing_compat:
             return " [r]RefreshFeed [D]DisableBroken [K/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2 and self.showing_security_scan:
             return " [r]RescanSecurity [D]QuarantineCritical [s/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2:
-            return " [r]RunDoctor [K]Compat [s]Security [d]Dups [p]Poly [b]BrokenCC [c]CASMeshes [F]FixAll [?]Help"
+            return " [r]RunDoctor [K]Compat [C]CASFixer [s]Security [d]Dups [p]Poly [b]BrokenCC [c]CASMeshes [F]FixAll"
         if self.tab == 3 and self.showing_priorities:
             return " [+]/[-]Priority±100 [0]Reset500 [S]SyncResourceCfg [P/Esc]BackToConflicts [?]Help [q]Quit"
         if self.tab == 3:
@@ -796,6 +800,31 @@ class LlamaPkgTUI:
                 details = [
                     f"Broken CC & Wrong-Game Scanner: {cur_detail}",
                     "Keys: [D] move broken error files to Trash  [r] rescan  [b/Esc] back to Doctor",
+                ]
+                return rows, details
+
+            if self.showing_cas_fix:
+                if self.cached_cas_fix is None:
+                    self.cached_cas_fix = self.controller.inspect_cas_cc()
+                cf = self.cached_cas_fix
+                for pkg in cf.cas_packages:
+                    bt = ", ".join(pkg.body_types[:2]) or "-"
+                    rows.append(
+                        (
+                            f"[CAS] {pkg.rel_path:28.28s} | {pkg.casp_count} CASP ({pkg.random_enabled_count} random) | {bt}",
+                            curses.A_BOLD if pkg.random_enabled_count > 0 else 0,
+                        )
+                    )
+                if not rows:
+                    rows.append((f"[OK] No CASP .package files found in {cf.scanned_packages} scanned.", 0))
+                cur_det = (
+                    f"Swatches: {' '.join(cf.cas_packages[self.selected].swatch_colors[:6]) or '-'}"
+                    if cf.cas_packages and 0 <= self.selected < len(cf.cas_packages)
+                    else f"{len(cf.cas_packages)} CAS packages, {cf.total_random_enabled} random-enabled CASPs."
+                )
+                details = [
+                    f"CAS CC Batch Fixer (Sims 4 Studio-lite): {cur_det}",
+                    "Keys: [F] Disallow for Random (auto-backup)  [R] Restore latest backup  [r] rescan  [C/Esc] back",
                 ]
                 return rows, details
 
@@ -1859,6 +1888,48 @@ class LlamaPkgTUI:
                     self.status_message = "Opened Duplicate Finder."
                 else:
                     self.status_message = "Returned to Doctor."
+            elif ch == ord("C") or (self.showing_cas_fix and ch == 27):
+                self.showing_cas_fix = not self.showing_cas_fix
+                if self.showing_cas_fix:
+                    self.showing_duplicates = False
+                    self.showing_poly_scan = False
+                    self.showing_health_scan = False
+                    self.showing_cas_check = False
+                    self.showing_security_scan = False
+                    self.showing_compat = False
+                self.selected = 0
+                self.scroll = 0
+                if self.showing_cas_fix:
+                    self.cached_cas_fix = self.controller.inspect_cas_cc()
+                    self.status_message = (
+                        f"CAS CC Fixer: {len(self.cached_cas_fix.cas_packages)} CAS package(s), "
+                        f"{self.cached_cas_fix.total_random_enabled} random-enabled CASP(s)."
+                    )
+                else:
+                    self.status_message = "Returned to Doctor."
+            elif self.showing_cas_fix and ch == ord("r"):
+                self.cached_cas_fix = self.controller.inspect_cas_cc()
+                self.selected = 0
+                self.scroll = 0
+                self.status_message = f"Rescanned CAS CC: {len(self.cached_cas_fix.cas_packages)} package(s)."
+            elif self.showing_cas_fix and ch == ord("F"):
+                rep = self.controller.apply_cas_batch_fix(["disallow_random"], dry_run=False, create_backup=True)
+                self.cached_cas_fix = self.controller.inspect_cas_cc()
+                self.status_message = (
+                    f"Disallowed random on {rep.total_modified_casps} CASP(s) in "
+                    f"{len(rep.modified_packages)} file(s)"
+                    + (f" (backup: {rep.backup_id})." if rep.backup_id else ".")
+                )
+            elif self.showing_cas_fix and ch == ord("R"):
+                baks = self.controller.list_cas_backups()
+                if not baks:
+                    self.status_message = "No CAS batch-fix backups to restore."
+                    return
+                res = self.controller.restore_cas_backup(baks[0].backup_id)
+                self.cached_cas_fix = self.controller.inspect_cas_cc()
+                self.status_message = (
+                    f"Restored {len(res.restored_files)} file(s) from CAS backup {res.backup_id}."
+                )
             elif ch == ord("K") or (self.showing_compat and ch == 27):
                 self.showing_compat = not self.showing_compat
                 if self.showing_compat:
@@ -1867,6 +1938,7 @@ class LlamaPkgTUI:
                     self.showing_health_scan = False
                     self.showing_cas_check = False
                     self.showing_security_scan = False
+                    self.showing_cas_fix = False
                 self.selected = 0
                 self.scroll = 0
                 if self.showing_compat:

@@ -7,7 +7,7 @@ Active roadmap and planned features for upcoming LlamaPkg releases. Completed wo
 ## Up Next: Sims 4 Power-User Features
 
 - [x] **Patch Compatibility Status Checker (Community Broken-Mod Feeds):** Cross-reference installed mods against user-configurable remote `https://` or local `.json` community status feeds (`BROKEN` / `UPDATE` / `UPDATED` / `COMPATIBLE` badges on Mod cards, Doctor, Patch Day Safe Mode, Settings, TUI `K`, and `llamapkg compat`).
-- [ ] **CAS CC Batch Fixer (Sims 4 Studio-lite):** Safe, backed-up pure-Python DBPF 2.1 / CASP batch fixes including **Disallow for Random (Townies)**, swatch color & tag inspection, and fixing missing occult/gender flags.
+- [x] **CAS CC Batch Fixer (Sims 4 Studio-lite):** Safe, automatically backed-up pure-Python DBPF 2.1 / CASP inspector & batch fixer (**Disallow/Allow for Random (Townies)**, **Enable Both Genders**, **Enable Teen → Elder**, **Clear Deprecated/ShowInUI**, swatch color & tag inspection, and 1-click rollback via `llamapkg cas-fix`, Qt6, GTK4, and TUI `C`).
 - [ ] **Save-Linked Profiles & Launch Presets:** Tie a Mod Profile + Pack Disabler preset to a specific Sims 4 Save slot (e.g., *Legacy Save*, *Medieval Save*, *Build Mode*) so one click switches mods, applies `-disablepacks`, clears stale cache, and launches the game.
 - [ ] **Pre-Update Version Rollback:** Automatically keep the previous version of a mod in staging when applying an update so users can roll back in one click if an update breaks a save.
 
