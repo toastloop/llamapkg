@@ -12,6 +12,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Lint Python sources with Ruff
+        uses: astral-sh/ruff-action@v3
+        with:
+          args: "check src tests packaging/pyinstaller"
+
       - name: Install system Qt6, GTK4, libadwaita, desktop-file-utils, and ffmpeg
         run: |
           sudo apt-get update

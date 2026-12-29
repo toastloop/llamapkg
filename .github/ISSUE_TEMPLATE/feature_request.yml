@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new Sims 4 mod management feature, provider, or UI improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Workflow Need
+      description: What Sims 4 modding pain point would this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should it work across CLI, TUI, and/or Qt6 & GTK4 GUIs?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered (optional)
+      description: Any existing workarounds or similar tools you've used.

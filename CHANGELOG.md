@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to LlamaPkg are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Native Windows (x64 `.exe` installer + portable `.zip`) and macOS (`universal2` Apple Silicon + Intel `.dmg`) OS abstractions, CI test suites, and automated release builds.
+- Rolling `nightly` GitHub Pre-release workflow (`04:00 UTC` daily when `main` changes) sharing a reusable build pipeline with versioned Stable Releases.
+- NixOS / Nix flake (`flake.nix`), Homebrew formula (`packaging/homebrew/llamapkg.rb`), AUR binary `PKGBUILD-bin`, opt-in PyPI Trusted Publishing, and Dependabot config.
+- Developer pipeline tooling: `packaging/bump-version.sh`, `Makefile`, `ruff` CI linting, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, and GitHub issue/PR templates.
+
+## [0.1.0] - 2026-12-28
+
+### Added
+- Core zero-dependency Python library, CLI (`llamapkg`), curses TUI (`llamapkg tui`), and native Qt6 & GTK4/libadwaita GUIs (`llamapkg gui`) with full AT-SPI2 / Orca accessibility and keyboard shortcuts.
+- Auto-detection for Steam (native, Debian, Flatpak, `libraryfolders.vdf`), Heroic Games Launcher, Lutris, and Bottles prefixes (`AppID 1222670`).
+- Safe staging with `.ts4script` depth enforcement, symlink ownership checks, duplicate import guards, Recoverable Trash / Undo Delete, and Adopt Preview & Grouping.
+- CurseForge Core API v1 (plus MurmurHash2 auto-matching), Patreon (URL/RSS/API v2), and custom creator website / GitHub Releases tracking with update changelogs, browser handoff, and `notify-send` + `systemd --user` timers.
+- Visual Cover Card Grid View (`.package`, `localthumbcache.package`, and Tray embedded thumbnails), Quick Preview Lightbox, GUI Multi-Select & Batch Actions, and Tray Manager with Sims 4 Tray Importer-style CC Inspector & ZIP Exporter.
+- Deep DBPF 2.1 `.package` conflict scanner, Load-Order Priority Rules (`Resource.cfg` sync), Reversible `.package` Merger (CC Bundler), Deep Broken-File & Wrong-Game CC Scanner, Missing-Mesh & Required-Pack CAS CC Checker, High-Poly CC Mesh Scanner, Duplicate Finder, and `lastException.txt` inspector.
+- Patch Day Safe Mode (whole script mods + transitive dependency cascade + `Options.ini` repair), Automatic Patch Detection (`GameVersion.txt`), Mod Notes & Dependencies, Saves Backup & Rollback, 50/50 Bisect, Profiles & Portable Lockfiles, Pack Disabler (`-disablepacks:...`), and one-click Launch The Sims 4.
+- Multi-format Linux packaging (`.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz`, `.AppImage`, `.flatpak`, `.snap`) with `SHA256SUMS.txt`.
+
+[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/toastloop/llamapkg/releases/tag/v0.1.0

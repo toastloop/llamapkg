@@ -1,0 +1,70 @@
+name: Bug Report
+description: Report a crash, incorrect mod detection, or UI/packaging issue in LlamaPkg.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please fill out the details below so we can reproduce it quickly.
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (Ubuntu / Debian / Mint / Pop!_OS)
+        - Linux (Fedora / Nobara / RHEL / openSUSE)
+        - Linux (Arch / EndeavourOS / CachyOS / Manjaro)
+        - SteamOS (Steam Deck) / Bazzite
+        - Linux (NixOS / Other)
+        - Windows 10 / 11
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Frontend & Install Method
+      options:
+        - Qt6 GUI
+        - GTK4 / libadwaita GUI
+        - Curses TUI
+        - CLI (`llamapkg`)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: LlamaPkg Version & Package Format
+      placeholder: "e.g. v0.1.0 (.deb / Flatpak / AppImage / Windows .exe / macOS .dmg / source)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Run `...` or click `...`
+        2. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics / Error Output (optional)
+      description: Paste relevant output from `llamapkg doctor` or terminal tracebacks (API keys are automatically masked, but double-check before posting).
+      render: shell

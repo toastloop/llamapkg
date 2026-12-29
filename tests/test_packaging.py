@@ -146,6 +146,34 @@ class TestPackagingAndMetadata(unittest.TestCase):
         dependabot = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         self.assertIn("github-actions", dependabot)
 
+        # Verify developer pipeline and community files exist.
+        for rel in (
+            "Makefile",
+            "CHANGELOG.md",
+            "CONTRIBUTING.md",
+            "SECURITY.md",
+            ".github/pull_request_template.md",
+            ".github/ISSUE_TEMPLATE/bug_report.yml",
+            ".github/ISSUE_TEMPLATE/feature_request.yml",
+            "packaging/bump-version.sh",
+        ):
+            self.assertTrue((REPO_ROOT / rel).is_file(), f"Missing expected repo file: {rel}")
+
+        if os.name != "nt":
+            bump = REPO_ROOT / "packaging" / "bump-version.sh"
+            self.assertTrue(bool(bump.stat().st_mode & 0o111), "bump-version.sh must be executable")
+            bump_syntax = subprocess.run(["bash", "-n", str(bump)], capture_output=True, text=True, check=False)
+            self.assertEqual(bump_syntax.returncode, 0, msg=bump_syntax.stderr)
+            bump_dry = subprocess.run(
+                [str(bump), "9.9.9", "--dry-run"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bump_dry.returncode, 0, msg=bump_dry.stdout + bump_dry.stderr)
+            self.assertIn("DRY-RUN", bump_dry.stdout)
+            self.assertIn("10 file(s)", bump_dry.stdout)
+
         if os.name != "nt":
             tools_check = subprocess.run(
                 [str(script), "--check-tools"],
