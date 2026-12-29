@@ -32,11 +32,13 @@ def _render_svg_to_png_bytes(svg_path: Path, size: int) -> bytes:
         painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform, True)
         renderer.render(painter)
         painter.end()
-    except ImportError:
+    except ImportError as exc:
         icon = QtGui.QIcon(str(svg_path))
         pm = icon.pixmap(size, size)
         if pm.isNull():
-            raise RuntimeError(f"Qt6 could not render SVG without PyQt6.QtSvg or qt6-svg-plugins: {svg_path}")
+            raise RuntimeError(
+                f"Qt6 could not render SVG without PyQt6.QtSvg or qt6-svg-plugins: {svg_path}"
+            ) from exc
         img = pm.toImage()
 
     buf = QtCore.QBuffer()
