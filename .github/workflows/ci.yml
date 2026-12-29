@@ -47,3 +47,80 @@ jobs:
           python3 -m pip install --break-system-packages --no-build-isolation --no-deps .
           llamapkg --help > /dev/null
           llamapkg completion bash | bash -n
+
+  test-macos:
+    name: macOS (Qt6 + Core + Packaging)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyQt6
+        run: python3 -m pip install --upgrade pip PyQt6
+
+      - name: Run cross-platform & Qt6 offscreen test suite on macOS
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src:tests
+        run: |
+          python3 -W error::ResourceWarning -m unittest \
+            test_cross_platform \
+            test_config_and_detect \
+            test_dbpf_conflicts \
+            test_bundler \
+            test_cas_cc \
+            test_health \
+            test_tray_cc \
+            test_duplicates \
+            test_gameversion \
+            test_saves \
+            test_packs \
+            test_logs \
+            test_priority \
+            test_changelogs \
+            test_packaging \
+            -v
+
+  test-windows:
+    name: Windows (Qt6 + Core + Packaging)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyQt6
+        run: python -m pip install --upgrade pip PyQt6
+
+      - name: Run cross-platform & Qt6 offscreen test suite on Windows
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src;tests
+        run: |
+          python -W error::ResourceWarning -m unittest `
+            test_cross_platform `
+            test_config_and_detect `
+            test_dbpf_conflicts `
+            test_bundler `
+            test_cas_cc `
+            test_health `
+            test_tray_cc `
+            test_duplicates `
+            test_gameversion `
+            test_saves `
+            test_packs `
+            test_logs `
+            test_priority `
+            test_changelogs `
+            test_packaging `
+            -v

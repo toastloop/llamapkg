@@ -25,6 +25,7 @@ from llamapkg.installer import (
     DeploymentConflictError,
     DeploymentError,
     LlamaPkgError,
+    deploy_single_file,
     is_owned_deployed_file,
 )
 from llamapkg.logs import clear_log_files, discover_log_files
@@ -307,20 +308,14 @@ def add_tray_item(
         # Deploy flat into Tray/.
         tray_dir.mkdir(parents=True, exist_ok=True)
         created: list[Path] = []
+        effective_mode = config.deploy_mode
         try:
             for tf in tray_files:
                 src = (item_stage_dir / tf.name).resolve()
                 dest = tray_dir / tf.name
                 if dest.exists() or dest.is_symlink():
                     dest.unlink()
-                if config.deploy_mode == "symlink":
-                    os.symlink(src, dest)
-                elif config.deploy_mode == "hardlink":
-                    os.link(src, dest)
-                elif config.deploy_mode == "copy":
-                    shutil.copy2(src, dest)
-                else:
-                    raise DeploymentError(f"Unsupported deploy_mode: {config.deploy_mode!r}")
+                effective_mode = deploy_single_file(src, dest, config.deploy_mode)
                 created.append(dest)
         except OSError as exc:
             for p in reversed(created):
@@ -331,7 +326,7 @@ def add_tray_item(
             slug=item_slug,
             name=display_name,
             files=[tf.name for tf in tray_files],
-            deploy_mode=config.deploy_mode,
+            deploy_mode=effective_mode,
             installed_at=utc_now_iso(),
             has_companion_mods=companion_mod_count > 0,
         )

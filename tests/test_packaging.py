@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import shutil
 import subprocess
+import tempfile
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -85,15 +87,32 @@ class TestPackagingAndMetadata(unittest.TestCase):
     def test_multi_format_packaging_metadata_and_script(self) -> None:
         script = REPO_ROOT / "packaging" / "build-packages.sh"
         self.assertTrue(script.is_file())
-        self.assertTrue(bool(script.stat().st_mode & 0o111), "build-packages.sh must be executable")
+        if os.name != "nt":
+            self.assertTrue(bool(script.stat().st_mode & 0o111), "build-packages.sh must be executable")
+            syntax = subprocess.run(
+                ["bash", "-n", str(script)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(syntax.returncode, 0, msg=syntax.stderr)
 
-        syntax = subprocess.run(
-            ["bash", "-n", str(script)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(syntax.returncode, 0, msg=syntax.stderr)
+            mac_script = REPO_ROOT / "packaging" / "macos" / "build-macos.sh"
+            self.assertTrue(mac_script.is_file())
+            mac_syntax = subprocess.run(
+                ["bash", "-n", str(mac_script)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(mac_syntax.returncode, 0, msg=mac_syntax.stderr)
+
+        # Verify Windows & macOS packaging scripts and frozen entry point exist.
+        self.assertTrue((REPO_ROOT / "packaging" / "pyinstaller" / "llamapkg_entry.py").is_file())
+        self.assertTrue((REPO_ROOT / "packaging" / "pyinstaller" / "render_icons.py").is_file())
+        self.assertTrue((REPO_ROOT / "packaging" / "windows" / "build-windows.ps1").is_file())
+        iss_text = (REPO_ROOT / "packaging" / "windows" / "llamapkg.iss").read_text(encoding="utf-8")
+        self.assertIn("io.github.toastloop.LlamaPkg", iss_text)
 
         # Verify packaging metadata files exist and track the current version.
         pkgbuild = (REPO_ROOT / "packaging" / "arch" / "PKGBUILD").read_text(encoding="utf-8")
@@ -126,20 +145,23 @@ class TestPackagingAndMetadata(unittest.TestCase):
         dependabot = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         self.assertIn("github-actions", dependabot)
 
-        tools_check = subprocess.run(
-            [str(script), "--check-tools"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(tools_check.returncode, 0, msg=tools_check.stderr)
-        for fmt in ("tar.gz", "deb", "rpm", "pkg.tar.zst", "appimage", "flatpak", "snap"):
-            self.assertIn(fmt, tools_check.stdout)
+        if os.name != "nt":
+            tools_check = subprocess.run(
+                [str(script), "--check-tools"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(tools_check.returncode, 0, msg=tools_check.stderr)
+            for fmt in ("tar.gz", "deb", "rpm", "pkg.tar.zst", "appimage", "flatpak", "snap"):
+                self.assertIn(fmt, tools_check.stdout)
 
         # Verify GitHub Actions CI, shared builder, Stable Release, and Nightly workflows.
         wf_dir = REPO_ROOT / ".github" / "workflows"
         ci_yml = (wf_dir / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("unittest discover", ci_yml)
+        self.assertIn("test-macos:", ci_yml)
+        self.assertIn("test-windows:", ci_yml)
 
         builder_yml = (wf_dir / "build-release-packages.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_call:", builder_yml)
@@ -147,6 +169,9 @@ class TestPackagingAndMetadata(unittest.TestCase):
         self.assertIn("--formats flatpak", builder_yml)
         self.assertIn("snapcore/action-build", builder_yml)
         self.assertIn("librsvg2-bin", builder_yml)
+        self.assertIn("build-windows:", builder_yml)
+        self.assertIn("build-macos:", builder_yml)
+        self.assertIn("--target-arch universal2", builder_yml)
 
         release_yml = (wf_dir / "release.yml").read_text(encoding="utf-8")
         self.assertIn("tags:", release_yml)
@@ -163,7 +188,8 @@ class TestPackagingAndMetadata(unittest.TestCase):
         self.assertIn("tag_name: nightly", nightly_yml)
 
     def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
-        import tempfile
+        if os.name == "nt":
+            self.skipTest("Linux shell packager runs on POSIX hosts")
 
         script = REPO_ROOT / "packaging" / "build-packages.sh"
         requested: list[str] = ["tar.gz"]

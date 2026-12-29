@@ -80,6 +80,46 @@ def _prune_empty_parents(start_dir: Path, stop_root: Path) -> None:
         current = current.parent
 
 
+def deploy_single_file(
+    src: Path,
+    dest: Path,
+    deploy_mode: str,
+    *,
+    allow_fallback: bool | None = None,
+) -> str:
+    """Deploy a single staged file to `dest` and return the effective deploy mode used.
+
+    On Windows (where symlinks require Developer Mode/Admin) or when hardlinks fail
+    across drives (EXDEV), gracefully falls back: symlink -> hardlink -> copy.
+    """
+    fallback = (os.name == "nt") if allow_fallback is None else allow_fallback
+
+    if deploy_mode == "symlink":
+        try:
+            os.symlink(src, dest)
+            return "symlink"
+        except OSError:
+            if not fallback:
+                raise
+            try:
+                os.link(src, dest)
+                return "hardlink"
+            except OSError:
+                shutil.copy2(src, dest)
+                return "copy"
+    if deploy_mode == "hardlink":
+        try:
+            os.link(src, dest)
+            return "hardlink"
+        except OSError:
+            shutil.copy2(src, dest)
+            return "copy"
+    if deploy_mode == "copy":
+        shutil.copy2(src, dest)
+        return "copy"
+    raise DeploymentError(f"Unsupported deploy_mode: {deploy_mode!r}")
+
+
 def _symlink_points_within(link_path: Path, allowed_root: Path) -> bool:
     """Return True if `link_path` is a symlink whose target lies inside `allowed_root`."""
     try:
@@ -170,6 +210,7 @@ class ModManager:
         self.db = db
         self.mods_dir = mods_dir.expanduser()
         self.last_skipped_unowned: list[str] = []
+        self.last_effective_deploy_mode: str = config.deploy_mode
 
     def _plan_files(
         self,
@@ -347,14 +388,8 @@ class ModManager:
                     else:
                         dest.unlink()
 
-                if deploy_mode == "symlink":
-                    os.symlink(src, dest)
-                elif deploy_mode == "hardlink":
-                    os.link(src, dest)
-                elif deploy_mode == "copy":
-                    shutil.copy2(src, dest)
-                else:
-                    raise DeploymentError(f"Unsupported deploy_mode: {deploy_mode!r}")
+                effective_mode = deploy_single_file(src, dest, deploy_mode)
+                self.last_effective_deploy_mode = effective_mode
                 created.append(dest)
         except OSError as exc:
             for path in reversed(created):
@@ -522,6 +557,7 @@ class ModManager:
                 new_stage_tmp.rename(target_stage_dir)
 
                 deployed_count = 0
+                effective_deploy_mode = self.config.deploy_mode
                 if enabled:
                     deployed_count = self._deploy_files(
                         target_stage_dir,
@@ -529,6 +565,7 @@ class ModManager:
                         deploy_mode=self.config.deploy_mode,
                         force=force,
                     )
+                    effective_deploy_mode = self.last_effective_deploy_mode
 
                 now = utc_now_iso()
                 if categories is not None:
@@ -569,7 +606,7 @@ class ModManager:
                     category=resolved_cats[0] if resolved_cats else None,
                     categories=resolved_cats,
                     staging_path=mod_slug,
-                    deploy_mode=self.config.deploy_mode,
+                    deploy_mode=effective_deploy_mode,
                     archive_sha256=archive_hash,
                     installed_at=existing.installed_at if existing else now,
                     updated_at=now,

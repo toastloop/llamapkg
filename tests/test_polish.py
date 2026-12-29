@@ -66,7 +66,7 @@ class TestReleasePolishFeatures(unittest.TestCase):
             conn.commit()
             conn.close()
 
-            found = detect_prefixes(home=home)
+            found = detect_prefixes(home=home, platform="linux")
             by_kind = {(p.source_kind, p.mods_dir) for p in found}
             self.assertIn(("heroic", h_mods), by_kind)
             self.assertIn(("lutris", l_mods), by_kind)

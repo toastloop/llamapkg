@@ -75,11 +75,12 @@ def resolve_gui_toolkit(
     *,
     desktop_env: str | None = None,
     probe: ToolkitProbe | None = None,
+    platform: str | None = None,
 ) -> tuple[str, str]:
     """Select the active GUI toolkit ('qt' or 'gtk') and explain why.
 
-    Honors explicit `qt`/`gtk` choice, or uses `$XDG_CURRENT_DESKTOP` in `auto` mode
-    with automatic fallback to whichever toolkit is installed.
+    Honors explicit `qt`/`gtk` choice, prefers Qt6 on Windows/macOS, or uses
+    `$XDG_CURRENT_DESKTOP` on Linux in `auto` mode with automatic fallback.
     """
     choice = preferred.strip().lower()
     if choice not in VALID_GUI_TOOLKITS:
@@ -108,13 +109,16 @@ def resolve_gui_toolkit(
             "or run `llamapkg tui`."
         )
 
-    # Auto mode: match user's Linux desktop environment first.
-    desktop = (
-        desktop_env
-        if desktop_env is not None
-        else (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "")
-    ).lower()
-    prefers_qt = any(token in desktop for token in ("kde", "plasma", "lxqt"))
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win") or plat == "darwin":
+        prefers_qt = True
+    else:
+        desktop = (
+            desktop_env
+            if desktop_env is not None
+            else (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "")
+        ).lower()
+        prefers_qt = any(token in desktop for token in ("kde", "plasma", "lxqt"))
     order = ("qt", "gtk") if prefers_qt else ("gtk", "qt")
 
     for candidate in order:

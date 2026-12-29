@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
 from typing import Any
 import webbrowser
@@ -43,14 +44,22 @@ def resolve_browser_downloads_dir(
     *,
     explicit: Path | None = None,
     env: dict[str, str] | None = None,
+    platform: str | None = None,
 ) -> Path:
-    """Resolve the user's browser downloads directory (respecting XDG user-dirs)."""
+    """Resolve the user's browser downloads directory across Linux, macOS, and Windows."""
     if explicit is not None:
         return explicit.expanduser()
     if config.browser_downloads_dir is not None:
         return config.browser_downloads_dir.expanduser()
 
     environ = os.environ if env is None else env
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win"):
+        home = Path(
+            environ.get("USERPROFILE") or environ.get("HOME") or str(Path.home())
+        ).expanduser()
+        return home / "Downloads"
+
     home = Path(environ.get("HOME", str(Path.home()))).expanduser()
 
     if environ.get("XDG_DOWNLOAD_DIR"):
@@ -71,20 +80,43 @@ def resolve_browser_downloads_dir(
     return home / "Downloads"
 
 
-def open_in_browser(url: str) -> tuple[bool, str]:
+def open_in_browser(url: str, *, platform: str | None = None) -> tuple[bool, str]:
     """Open an official download page in the user's desktop browser."""
-    xdg_open = shutil.which("xdg-open")
-    if xdg_open:
-        try:
-            subprocess.Popen(
-                [xdg_open, url],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-            return True, f"Opened {url} via xdg-open"
-        except OSError as exc:
-            return False, f"Failed to launch xdg-open: {exc}"
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win"):
+        startfile = getattr(os, "startfile", None)
+        if startfile is not None:
+            try:
+                startfile(url)
+                return True, f"Opened {url} via Windows shell"
+            except OSError:
+                pass
+    elif plat == "darwin":
+        mac_open = shutil.which("open")
+        if mac_open:
+            try:
+                subprocess.Popen(
+                    [mac_open, url],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True, f"Opened {url} via open"
+            except OSError as exc:
+                return False, f"Failed to launch open: {exc}"
+    else:
+        xdg_open = shutil.which("xdg-open")
+        if xdg_open:
+            try:
+                subprocess.Popen(
+                    [xdg_open, url],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True, f"Opened {url} via xdg-open"
+            except OSError as exc:
+                return False, f"Failed to launch xdg-open: {exc}"
 
     try:
         opened = webbrowser.open(url, new=2)
@@ -95,34 +127,64 @@ def open_in_browser(url: str) -> tuple[bool, str]:
         return False, f"Failed to open browser: {exc}"
 
 
-def open_in_file_manager(path: Path) -> tuple[bool, str]:
+def open_in_file_manager(path: Path, *, platform: str | None = None) -> tuple[bool, str]:
     """Open a local directory in the desktop's default file manager."""
     target = path.expanduser()
     if not target.exists():
         return False, f"Folder does not exist yet: {target}"
 
-    for launcher in ("xdg-open", "gio"):
-        exe = shutil.which(launcher)
-        if not exe:
-            continue
-        cmd = [exe, "open", str(target)] if launcher == "gio" else [exe, str(target)]
-        try:
-            subprocess.Popen(
-                cmd,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-            return True, f"Opened {target} via {launcher}"
-        except OSError as exc:
-            return False, f"Failed to launch {launcher}: {exc}"
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win"):
+        startfile = getattr(os, "startfile", None)
+        if startfile is not None:
+            try:
+                startfile(str(target))
+                return True, f"Opened {target} in File Explorer"
+            except OSError as exc:
+                return False, f"Failed to open File Explorer: {exc}"
+        explorer = shutil.which("explorer")
+        if explorer:
+            try:
+                subprocess.Popen([explorer, str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True, f"Opened {target} via explorer"
+            except OSError as exc:
+                return False, f"Failed to launch explorer: {exc}"
+    elif plat == "darwin":
+        mac_open = shutil.which("open")
+        if mac_open:
+            try:
+                subprocess.Popen(
+                    [mac_open, str(target)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True, f"Opened {target} in Finder"
+            except OSError as exc:
+                return False, f"Failed to launch Finder (open): {exc}"
+    else:
+        for launcher in ("xdg-open", "gio"):
+            exe = shutil.which(launcher)
+            if not exe:
+                continue
+            cmd = [exe, "open", str(target)] if launcher == "gio" else [exe, str(target)]
+            try:
+                subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True, f"Opened {target} via {launcher}"
+            except OSError as exc:
+                return False, f"Failed to launch {launcher}: {exc}"
 
     try:
         if webbrowser.open(target.as_uri()):
             return True, f"Opened {target}"
     except Exception as exc:
         return False, f"Failed to open folder: {exc}"
-    return False, f"Could not find xdg-open or gio to open {target}"
+    return False, f"Could not find a system file manager launcher to open {target}"
 
 
 def _is_partial_download(path: Path) -> bool:

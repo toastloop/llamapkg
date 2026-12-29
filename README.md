@@ -42,10 +42,16 @@
 
 ### Download Prebuilt Packages (Recommended)
 
-- **Stable Release (recommended for most users):** Download `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.flatpak`, `.snap`, or portable `.tar.gz` + `SHA256SUMS.txt` from the **[Latest Stable Release](https://github.com/toastloop/llamapkg/releases/latest)**.
+- **Stable Release (recommended for most users):** Download from the **[Latest Stable Release](https://github.com/toastloop/llamapkg/releases/latest)**:
+  - **Linux:** `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.flatpak`, `.snap`, and portable `.tar.gz`
+  - **Windows (x64):** `.exe` installer and portable `.zip`
+  - **macOS (Universal — Apple Silicon & Intel):** `.dmg` (`LlamaPkg.app`)
+  - Verify any download with `sha256sum -c SHA256SUMS.txt`
 - **Nightly Build (bleeding edge / testers):** Automated rolling pre-release built from `main` whenever new commits land is available at the **[Nightly Pre-release](https://github.com/toastloop/llamapkg/releases/tag/nightly)**.
 - **Nix / NixOS:** Run directly via flake: `nix run github:toastloop/llamapkg` (GTK4 default), `nix run github:toastloop/llamapkg#llamapkg-qt` (Qt6), or `nix run github:toastloop/llamapkg#llamapkg-cli`.
 - **Homebrew / Linuxbrew (Bazzite / Universal Blue):** Formula available at [packaging/homebrew/llamapkg.rb](packaging/homebrew/llamapkg.rb).
+
+> **Note for Windows & macOS users:** Releases are currently unsigned community builds. On Windows, click **More info → Run anyway** on the SmartScreen prompt; on macOS, right-click `LlamaPkg.app` → **Open** (or run `xattr -cr /Applications/LlamaPkg.app`) on first launch.
 
 ### 1. Run Directly from a Git Checkout (Zero Dependencies)
 

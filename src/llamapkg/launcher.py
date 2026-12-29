@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from typing import Any
 from urllib import parse as urllib_parse
 
@@ -53,17 +54,49 @@ def _has_flatpak_steam() -> bool:
     return any(p.exists() for p in candidates)
 
 
+def _build_steam_uri(game_args: list[str]) -> str:
+    if game_args:
+        encoded = urllib_parse.quote(" ".join(game_args), safe="")
+        return f"steam://run/{SIMS4_STEAM_APP_ID}//{encoded}/"
+    return f"steam://rungameid/{SIMS4_STEAM_APP_ID}"
+
+
 def build_sims4_launch_command(
     *,
     disable_packs_flag: str = "",
     extra_args: list[str] | None = None,
+    platform: str | None = None,
 ) -> tuple[str, list[str]]:
-    """Build the best available Linux Steam launch command for The Sims 4."""
+    """Build the best available Steam launch command for The Sims 4 across Linux, Windows, and macOS."""
     game_args: list[str] = []
     if disable_packs_flag:
         game_args.append(disable_packs_flag)
     if extra_args:
         game_args.extend(a for a in extra_args if a and a.strip())
+
+    plat = (platform or sys.platform).lower()
+
+    if plat.startswith("win"):
+        steam_bin = shutil.which("steam") or shutil.which("steam.exe")
+        if not steam_bin:
+            for cand in (
+                Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Steam" / "steam.exe",
+                Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Steam" / "steam.exe",
+            ):
+                if cand.is_file():
+                    steam_bin = str(cand)
+                    break
+        if steam_bin:
+            return "steam", [steam_bin, "-applaunch", SIMS4_STEAM_APP_ID, *game_args]
+        uri = _build_steam_uri(game_args)
+        return "win-steam-uri", ["cmd", "/c", "start", "", uri]
+
+    if plat == "darwin":
+        mac_open = shutil.which("open") or "/usr/bin/open"
+        steam_app = Path("/Applications/Steam.app/Contents/MacOS/steam_osx")
+        if steam_app.is_file():
+            return "steam", [str(steam_app), "-applaunch", SIMS4_STEAM_APP_ID, *game_args]
+        return "mac-steam-uri", [mac_open, _build_steam_uri(game_args)]
 
     steam_bin = shutil.which("steam")
     if steam_bin:
@@ -78,11 +111,7 @@ def build_sims4_launch_command(
 
     opener = shutil.which("xdg-open") or shutil.which("gio")
     if opener:
-        if game_args:
-            encoded = urllib_parse.quote(" ".join(game_args), safe="")
-            uri = f"steam://run/{SIMS4_STEAM_APP_ID}//{encoded}/"
-        else:
-            uri = f"steam://rungameid/{SIMS4_STEAM_APP_ID}"
+        uri = _build_steam_uri(game_args)
         cmd = [opener, "open", uri] if Path(opener).name == "gio" else [opener, uri]
         return "xdg-steam-uri", cmd
 
@@ -183,12 +212,18 @@ def launch_sims4(
         )
 
     try:
-        subprocess.Popen(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        popen_kwargs: dict[str, Any] = {
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = (
+                getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
+        else:
+            popen_kwargs["start_new_session"] = True
+        subprocess.Popen(cmd, **popen_kwargs)
     except OSError as exc:
         return LaunchResult(
             launched=False,

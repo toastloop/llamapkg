@@ -35,12 +35,12 @@ class TestToolkitResolutionAndController(unittest.TestCase):
         gtk_only = ToolkitProbe(qt_binding=None, gtk4_available=True, adwaita_available=True)
         none_avail = ToolkitProbe(qt_binding=None, gtk4_available=False, adwaita_available=False)
 
-        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="KDE", probe=both)[0], "qt")
-        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="GNOME", probe=both)[0], "gtk")
-        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="GNOME", probe=qt_only)[0], "qt")
-        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="KDE", probe=gtk_only)[0], "gtk")
-        self.assertEqual(resolve_gui_toolkit("qt", desktop_env="GNOME", probe=both)[0], "qt")
-        self.assertEqual(resolve_gui_toolkit("gtk", desktop_env="KDE", probe=both)[0], "gtk")
+        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="KDE", probe=both, platform="linux")[0], "qt")
+        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="GNOME", probe=both, platform="linux")[0], "gtk")
+        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="GNOME", probe=qt_only, platform="linux")[0], "qt")
+        self.assertEqual(resolve_gui_toolkit("auto", desktop_env="KDE", probe=gtk_only, platform="linux")[0], "gtk")
+        self.assertEqual(resolve_gui_toolkit("qt", desktop_env="GNOME", probe=both, platform="linux")[0], "qt")
+        self.assertEqual(resolve_gui_toolkit("gtk", desktop_env="KDE", probe=both, platform="linux")[0], "gtk")
 
         with self.assertRaises(ToolkitUnavailableError):
             resolve_gui_toolkit("gtk", probe=qt_only)

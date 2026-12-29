@@ -41,8 +41,53 @@ def send_desktop_notification(
     *,
     urgency: str = "normal",
     icon: str = __app_id__,
+    platform: str | None = None,
 ) -> tuple[bool, str]:
-    """Send a native Linux desktop notification using `notify-send` (libnotify)."""
+    """Send a native desktop notification (Linux notify-send, macOS osascript, Windows PowerShell)."""
+    plat = (platform or sys.platform).lower()
+
+    if plat == "darwin":
+        osascript = shutil.which("osascript")
+        if not osascript:
+            return False, "osascript not found for macOS notifications."
+        esc_title = title.replace("\\", "\\\\").replace('"', '\\"')
+        esc_body = body.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'display notification "{esc_body}" with title "{esc_title}"'
+        try:
+            proc = subprocess.run([osascript, "-e", script], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, f"Failed running osascript: {exc}"
+        if proc.returncode != 0:
+            return False, f"osascript exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()}"
+        return True, "Sent macOS desktop notification."
+
+    if plat.startswith("win"):
+        ps = shutil.which("powershell") or shutil.which("pwsh")
+        if not ps:
+            return False, "PowerShell not found for Windows desktop notifications."
+        ps_title = title.replace("'", "''")
+        ps_body = body.replace("'", "''")
+        ps_script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$n = New-Object System.Windows.Forms.NotifyIcon; "
+            "$n.Icon = [System.Drawing.SystemIcons]::Information; "
+            "$n.Visible = $true; "
+            f"$n.ShowBalloonTip(5000, '{ps_title}', '{ps_body}', [System.Windows.Forms.ToolTipIcon]::Info); "
+            "Start-Sleep -Milliseconds 300; $n.Dispose()"
+        )
+        try:
+            proc = subprocess.run(
+                [ps, "-NoProfile", "-NonInteractive", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, f"Failed running Windows notification: {exc}"
+        if proc.returncode != 0:
+            return False, f"Windows notification exited {proc.returncode}"
+        return True, "Sent Windows desktop notification."
+
     exe = shutil.which("notify-send")
     if not exe:
         return False, "notify-send not found (install libnotify-bin / libnotify for desktop notifications)."

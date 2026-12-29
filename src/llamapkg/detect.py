@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import sys
 
 from llamapkg.config import AppConfig
 from llamapkg.models import DetectedPrefix
@@ -334,13 +335,61 @@ def _inspect_compatdata(
     ]
 
 
+def _collect_native_documents_prefixes(
+    base_home: Path,
+    *,
+    platform: str,
+    env: dict[str, str] | None = None,
+) -> list[DetectedPrefix]:
+    """Discover native Windows or macOS `Documents/Electronic Arts/The Sims 4` directories."""
+    environ = os.environ if env is None else env
+    doc_roots: list[tuple[str, Path]] = []
+
+    if platform.startswith("win"):
+        doc_roots.append(("windows-native", base_home / "Documents"))
+        for od_key in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+            od_val = environ.get(od_key)
+            if od_val:
+                doc_roots.append(("windows-onedrive", Path(od_val).expanduser() / "Documents"))
+        doc_roots.append(("windows-onedrive", base_home / "OneDrive" / "Documents"))
+    elif platform == "darwin":
+        doc_roots.append(("macos-native", base_home / "Documents"))
+
+    found: list[DetectedPrefix] = []
+    seen: set[str] = set()
+    for kind, docs_dir in doc_roots:
+        ea_dir = docs_dir / "Electronic Arts"
+        if not ea_dir.is_dir():
+            continue
+        for game_name in SIMS4_GAME_DIR_NAMES:
+            game_dir = ea_dir / game_name
+            if not game_dir.is_dir():
+                continue
+            key = os.path.realpath(game_dir)
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(
+                _build_prefix_record(
+                    source_kind=kind,
+                    game_data_dir=game_dir,
+                    prefix_root=docs_dir,
+                    is_flatpak=False,
+                )
+            )
+    return found
+
+
 def detect_prefixes(
     *,
     home: Path | None = None,
     explicit_mods_dir: Path | None = None,
     extra_steam_roots: list[Path] | None = None,
+    platform: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> list[DetectedPrefix]:
-    """Discover all Sims 4 Linux/Proton prefixes and Mods directories on the system."""
+    """Discover all Sims 4 Mods directories on Linux (Steam/Proton/Heroic/Lutris/Bottles), Windows, or macOS."""
+    plat = (platform or sys.platform).lower()
     base_home = (home or Path.home()).expanduser()
     results: list[DetectedPrefix] = []
     seen_mods_realpaths: set[str] = set()
@@ -363,6 +412,11 @@ def detect_prefixes(
                 is_flatpak=".var/app/com.valvesoftware.Steam" in str(mods_path),
             )
         )
+
+    if plat.startswith("win") or plat == "darwin":
+        for rec in _collect_native_documents_prefixes(base_home, platform=plat, env=env):
+            _add(rec)
+        return results
 
     steam_roots: list[tuple[str, Path, bool]] = [
         ("steam-native", base_home / ".local" / "share" / "Steam", False),

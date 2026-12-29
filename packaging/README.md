@@ -11,6 +11,8 @@ The reusable script [build-packages.sh](build-packages.sh) packages LlamaPkg fro
 | `appimage` | Universal single-file AppImage | `LlamaPkg-<ver>-<arch>.AppImage` | `appimagetool` |
 | `flatpak` | Flathub / Universal Flatpak bundle | `LlamaPkg-<ver>-<arch>.flatpak` | `flatpak-builder` + `flatpak` |
 | `snap` | Ubuntu / Snapcraft Store | `llamapkg_<ver>_<arch>.snap` | `snapcraft` |
+| Windows | Windows 10/11 (x64) | `LlamaPkg-<ver>-windows-x64-setup.exe` & `.zip` | PyInstaller + Inno Setup (`packaging/windows/build-windows.ps1`) |
+| macOS | macOS Universal (Apple Silicon + Intel) | `LlamaPkg-<ver>-macos-universal.dmg` | Universal2 Python + PyInstaller + `hdiutil` (`packaging/macos/build-macos.sh`) |
 
 ## Usage
 

@@ -20,7 +20,8 @@ class TestConfigAndPaths(unittest.TestCase):
                     "XDG_CONFIG_HOME": str(root / "cfg"),
                     "XDG_DATA_HOME": str(root / "data"),
                     "XDG_CACHE_HOME": str(root / "cache"),
-                }
+                },
+                platform="linux",
             )
             self.assertEqual(paths.config_dir, root / "cfg" / "llamapkg")
             self.assertEqual(paths.data_dir, root / "data" / "llamapkg")
@@ -31,7 +32,8 @@ class TestConfigAndPaths(unittest.TestCase):
                     "HOME": str(root),
                     "LLAMAPKG_CONFIG_DIR": str(root / "custom_cfg"),
                     "LLAMAPKG_DATA_DIR": str(root / "custom_data"),
-                }
+                },
+                platform="linux",
             )
             self.assertEqual(direct.config_dir, root / "custom_cfg")
             self.assertEqual(direct.data_dir, root / "custom_data")
@@ -166,7 +168,7 @@ class TestPrefixDetection(unittest.TestCase):
             )
             (bottle_sims / "Mods").mkdir(parents=True)
 
-            found = detect_prefixes(home=home)
+            found = detect_prefixes(home=home, platform="linux")
             kinds = {p.source_kind for p in found}
             self.assertEqual(len(found), 3)
             self.assertIn("steam-native-library", kinds)

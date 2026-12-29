@@ -417,21 +417,17 @@ def restore_trash_item(
             if target_stage.exists():
                 shutil.rmtree(target_stage)
             shutil.move(str(payload_dir), str(target_stage))
+            from llamapkg.installer import deploy_single_file
+
             created: list[Path] = []
+            effective_mode = config.deploy_mode
             try:
                 for fname in trec.files:
                     src = (target_stage / fname).resolve()
                     dest = tray_dir / fname
                     if dest.exists() or dest.is_symlink():
                         dest.unlink()
-                    if config.deploy_mode == "symlink":
-                        os.symlink(src, dest)
-                    elif config.deploy_mode == "hardlink":
-                        os.link(src, dest)
-                    elif config.deploy_mode == "copy":
-                        shutil.copy2(src, dest)
-                    else:
-                        raise DeploymentError(f"Unsupported deploy_mode: {config.deploy_mode!r}")
+                    effective_mode = deploy_single_file(src, dest, config.deploy_mode)
                     created.append(dest)
             except OSError as exc:
                 for p in reversed(created):
@@ -439,7 +435,7 @@ def restore_trash_item(
                 if target_stage.exists() and not payload_dir.exists():
                     shutil.move(str(target_stage), str(payload_dir))
                 raise DeploymentError(f"Failed restoring Tray files: {exc}") from exc
-            trec.deploy_mode = config.deploy_mode
+            trec.deploy_mode = effective_mode
 
         index[key] = trec
         _save_tray_index(paths, index)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
+import sys
 import tomllib
 from typing import Any
 
@@ -15,39 +16,87 @@ VALID_GUI_TOOLKITS = ("auto", "qt", "gtk")
 DEFAULT_CURSEFORGE_BASE_URL = "https://api.curseforge.com"
 DEFAULT_CURSEFORGE_GAME_ID = 78062  # The Sims 4
 DEFAULT_PATREON_BASE_URL = "https://www.patreon.com"
-DEFAULT_USER_AGENT = f"LlamaPkg/{__version__} (+https://github.com/toastloop/LlamaPkg)"
+DEFAULT_USER_AGENT = f"LlamaPkg/{__version__} (+https://github.com/toastloop/llamapkg)"
+
+
+def default_deploy_mode(platform: str | None = None) -> str:
+    """Return the safest zero-privilege default deploy mode for the host OS."""
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win"):
+        return "hardlink"
+    return "symlink"
 
 
 @dataclass(slots=True)
 class AppPaths:
-    """Resolved XDG directory layout for LlamaPkg."""
+    """Resolved OS-native directory layout for LlamaPkg (XDG / macOS Library / Windows AppData)."""
 
     config_dir: Path
     data_dir: Path
     cache_dir: Path
 
     @classmethod
-    def resolve(cls, env: dict[str, str] | None = None) -> "AppPaths":
+    def resolve(
+        cls,
+        env: dict[str, str] | None = None,
+        *,
+        platform: str | None = None,
+    ) -> "AppPaths":
         environ = os.environ if env is None else env
-        home = Path(environ.get("HOME", str(Path.home()))).expanduser()
+        plat = (platform or sys.platform).lower()
 
-        if "LLAMAPKG_CONFIG_DIR" in environ and environ["LLAMAPKG_CONFIG_DIR"]:
+        if plat.startswith("win"):
+            home = Path(
+                environ.get("USERPROFILE") or environ.get("HOME") or str(Path.home())
+            ).expanduser()
+            roaming = Path(environ.get("APPDATA") or (home / "AppData" / "Roaming")).expanduser()
+            local = Path(environ.get("LOCALAPPDATA") or (home / "AppData" / "Local")).expanduser()
+            default_config = roaming / "LlamaPkg"
+            default_data = local / "LlamaPkg"
+            default_cache = local / "LlamaPkg" / "Cache"
+        elif plat == "darwin":
+            home = Path(environ.get("HOME", str(Path.home()))).expanduser()
+            app_support = home / "Library" / "Application Support" / "LlamaPkg"
+            default_config = (
+                Path(environ["XDG_CONFIG_HOME"]).expanduser() / __cli_name__
+                if environ.get("XDG_CONFIG_HOME")
+                else app_support
+            )
+            default_data = (
+                Path(environ["XDG_DATA_HOME"]).expanduser() / __cli_name__
+                if environ.get("XDG_DATA_HOME")
+                else app_support
+            )
+            default_cache = (
+                Path(environ["XDG_CACHE_HOME"]).expanduser() / __cli_name__
+                if environ.get("XDG_CACHE_HOME")
+                else (home / "Library" / "Caches" / "LlamaPkg")
+            )
+        else:
+            home = Path(environ.get("HOME", str(Path.home()))).expanduser()
+            xdg_config = Path(environ.get("XDG_CONFIG_HOME") or (home / ".config")).expanduser()
+            xdg_data = Path(
+                environ.get("XDG_DATA_HOME") or (home / ".local" / "share")
+            ).expanduser()
+            xdg_cache = Path(environ.get("XDG_CACHE_HOME") or (home / ".cache")).expanduser()
+            default_config = xdg_config / __cli_name__
+            default_data = xdg_data / __cli_name__
+            default_cache = xdg_cache / __cli_name__
+
+        if environ.get("LLAMAPKG_CONFIG_DIR"):
             config_dir = Path(environ["LLAMAPKG_CONFIG_DIR"]).expanduser()
         else:
-            xdg_config = Path(environ.get("XDG_CONFIG_HOME") or (home / ".config")).expanduser()
-            config_dir = xdg_config / __cli_name__
+            config_dir = default_config
 
-        if "LLAMAPKG_DATA_DIR" in environ and environ["LLAMAPKG_DATA_DIR"]:
+        if environ.get("LLAMAPKG_DATA_DIR"):
             data_dir = Path(environ["LLAMAPKG_DATA_DIR"]).expanduser()
         else:
-            xdg_data = Path(environ.get("XDG_DATA_HOME") or (home / ".local" / "share")).expanduser()
-            data_dir = xdg_data / __cli_name__
+            data_dir = default_data
 
-        if "LLAMAPKG_CACHE_DIR" in environ and environ["LLAMAPKG_CACHE_DIR"]:
+        if environ.get("LLAMAPKG_CACHE_DIR"):
             cache_dir = Path(environ["LLAMAPKG_CACHE_DIR"]).expanduser()
         else:
-            xdg_cache = Path(environ.get("XDG_CACHE_HOME") or (home / ".cache")).expanduser()
-            cache_dir = xdg_cache / __cli_name__
+            cache_dir = default_cache
 
         return cls(config_dir=config_dir, data_dir=data_dir, cache_dir=cache_dir)
 
@@ -174,7 +223,7 @@ class AppConfig:
 
     mods_dir: Path | None = None
     tray_dir: Path | None = None
-    deploy_mode: str = "symlink"
+    deploy_mode: str = field(default_factory=default_deploy_mode)
     browser_downloads_dir: Path | None = None
     curseforge: CurseForgeConfig = field(default_factory=CurseForgeConfig)
     patreon: PatreonConfig = field(default_factory=PatreonConfig)

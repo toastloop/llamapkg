@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-import curses
+try:
+    import curses  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - Windows without windows-curses
+    curses = None  # type: ignore[assignment]
 import os
 from pathlib import Path
 from typing import Any
@@ -48,7 +51,7 @@ def _safe_addstr(win: Any, y: int, x: int, text: str, attr: int = 0) -> None:
         return
     try:
         win.addnstr(y, x, text, avail, attr)
-    except curses.error:
+    except Exception:
         pass
 
 
@@ -2171,5 +2174,11 @@ class LlamaPkgTUI:
 
 
 def run_tui(controller: LlamaPkgController) -> int:
+    if curses is None:
+        raise RuntimeError(
+            "Python's `curses` module is not available on this platform. "
+            "On Windows, install `windows-curses` (`pip install windows-curses`) "
+            "or launch the desktop GUI with `llamapkg gui`."
+        )
     app = LlamaPkgTUI(controller)
     return int(curses.wrapper(app.run))

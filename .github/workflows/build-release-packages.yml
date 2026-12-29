@@ -160,3 +160,83 @@ jobs:
           name: packages-snap
           path: dist-snap/*.snap
           if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x64 (.exe + .zip)
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyQt6 and PyInstaller
+        run: python -m pip install --upgrade pip PyQt6 pyinstaller
+
+      - name: Build Windows portable ZIP and Inno Setup installer
+        shell: pwsh
+        run: |
+          .\packaging\windows\build-windows.ps1 `
+            -Version "${{ inputs.version }}" `
+            -OutDir dist-windows
+
+      - name: Smoke-test frozen Windows binary (--version)
+        shell: pwsh
+        run: |
+          $out = & .\build-win\dist\LlamaPkg\LlamaPkg.exe --version
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows
+          path: dist-windows/*
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS universal2 (.dmg)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install official python.org universal2 Python 3.12
+        run: |
+          PYTHON_VER="3.12.10"
+          curl -fsSL \
+            "https://www.python.org/ftp/python/${PYTHON_VER}/python-${PYTHON_VER}-macos11.pkg" \
+            -o "${RUNNER_TEMP}/python-universal2.pkg"
+          sudo installer -pkg "${RUNNER_TEMP}/python-universal2.pkg" -target /
+          /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 --version
+          file /Library/Frameworks/Python.framework/Versions/3.12/bin/python3
+
+      - name: Create universal2 build venv and install PyQt6 + PyInstaller
+        run: |
+          /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 -m venv "${RUNNER_TEMP}/venv-mac"
+          "${RUNNER_TEMP}/venv-mac/bin/python3" -m pip install --upgrade pip PyQt6 pyinstaller
+
+      - name: Build macOS universal2 LlamaPkg.app and .dmg
+        run: |
+          chmod +x packaging/macos/build-macos.sh
+          ./packaging/macos/build-macos.sh \
+            --version "${{ inputs.version }}" \
+            --out-dir dist-macos \
+            --target-arch universal2 \
+            --python "${RUNNER_TEMP}/venv-mac/bin/python3"
+
+      - name: Smoke-test frozen macOS universal2 binary (--version)
+        run: |
+          ./build-macos/dist/LlamaPkg.app/Contents/MacOS/LlamaPkg --version
+
+      - name: Upload macOS universal2 DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: dist-macos/*.dmg
+          if-no-files-found: error
