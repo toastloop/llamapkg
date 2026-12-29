@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Sims 4 lastException / lastUIException parser and mod attribution engine."""
 
 from __future__ import annotations

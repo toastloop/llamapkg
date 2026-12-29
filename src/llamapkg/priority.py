@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Sims 4 Load-Order / Override Priority rules and Resource.cfg conflict resolution.
 
 In The Sims 4, `Mods/Resource.cfg` assigns numeric `Priority` tiers to `.package`

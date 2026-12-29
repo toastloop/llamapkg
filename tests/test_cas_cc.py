@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Missing-Mesh & Required-Pack Warnings for CAS CC."""
 
 from __future__ import annotations

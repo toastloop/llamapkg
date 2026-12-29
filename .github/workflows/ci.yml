@@ -15,6 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Verify REUSE 3.3 licensing compliance
+        uses: fsfe/reuse-action@v6
+
       - name: Lint Python sources with Ruff
         uses: astral-sh/ruff-action@v3
         with:
@@ -64,7 +67,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -102,7 +105,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """FreeDesktop `.desktop` launcher & scalable SVG icon installation for Linux desktops."""
 
 from __future__ import annotations

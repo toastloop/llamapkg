@@ -8,6 +8,7 @@ Thank you for your interest in contributing to LlamaPkg!
 - **No anti-bot / CAPTCHA bypassing:** Never scrape around Cloudflare or bypass creator distribution flags (`allowModDistribution=false`); use the official browser handoff workflow instead.
 - **Accessibility first:** Every new GUI control must expose an accessible name, description, tooltip, and keyboard shortcut via `src/llamapkg/ui/a11y.py`.
 - **Feature parity:** Keep core workflows accessible from the CLI (`--json` supported), TUI, Qt6 GUI, and GTK4 GUI wherever practical.
+- **REUSE 3.3 licensing compliance:** New Python or shell source files must include `SPDX-FileCopyrightText` and `SPDX-License-Identifier: MIT` headers (verified automatically in CI by `fsfe/reuse-action`).
 
 ## Local Development Setup
 

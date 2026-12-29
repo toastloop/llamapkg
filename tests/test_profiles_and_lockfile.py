@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for mod profiles (`llamapkg profile`) and portable lockfile export/restore."""
 
 from __future__ import annotations

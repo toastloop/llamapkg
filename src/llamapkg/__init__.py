@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """LlamaPkg: A Linux-native package manager for The Sims 4."""
 
 __app_name__ = "LlamaPkg"

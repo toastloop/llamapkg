@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Unified LlamaPkg 'Moodlet Studio' design tokens, Qt6 QSS, and GTK4/libadwaita CSS."""
 
 from __future__ import annotations

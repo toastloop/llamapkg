@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Patreon URL parsing, RSS/Atom & API v2 checks, DB migration, and CLI workflows."""
 
 from __future__ import annotations

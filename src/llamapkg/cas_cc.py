@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Pure-Python Sims 4 CAS CC Scanner: Missing-Mesh & Required-Pack Warnings.
 
 Inspects `CASP (0x034AEECB)` resources inside `.package` files in `Mods/`:

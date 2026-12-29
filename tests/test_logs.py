@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Sims 4 lastException / lastUIException inspector (`llamapkg logs`)."""
 
 from __future__ import annotations

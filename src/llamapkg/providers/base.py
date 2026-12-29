@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Base contracts and data models for pluggable remote mod providers."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Safe discovery and adoption of existing unmanaged mods in The Sims 4 Mods/ folder."""
 
 from __future__ import annotations

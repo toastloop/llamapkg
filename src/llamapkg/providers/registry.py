@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Provider registry enabling CurseForge in v1 and clean plug-ins (Patreon, GitHub, URLs)."""
 
 from __future__ import annotations

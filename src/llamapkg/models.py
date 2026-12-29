@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Core data models shared across LlamaPkg library, providers, and CLI."""
 
 from __future__ import annotations

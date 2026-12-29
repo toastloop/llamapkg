@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 """Generate SHA-256-verified store manifests (Homebrew, AUR PKGBUILD/.SRCINFO, Flathub) for a release.
 
 Zero third-party dependencies. Used automatically by `.github/workflows/release.yml`

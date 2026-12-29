@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Multi-source / alternate mod link helpers (stored in ModRecord.source_meta['alt_links']).
 
 Allows a mod tracked via one primary provider (e.g. CurseForge or local) to keep

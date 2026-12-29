@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Pluggable remote mod providers (CurseForge in v1; extensible to Patreon/GitHub/URLs)."""
 
 from llamapkg.providers.base import (

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Pure-Python DBPF 2.1 (.package) index parser and Sims 4 resource conflict detector."""
 
 from __future__ import annotations

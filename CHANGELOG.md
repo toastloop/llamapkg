@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **REUSE 3.3 Licensing Compliance (`reuse.software`):** Added `LICENSES/MIT.txt` and `LICENSES/CC0-1.0.txt`, root `REUSE.toml`, explicit `SPDX-FileCopyrightText` and `SPDX-License-Identifier` headers across all Python and shell files, and automated `fsfe/reuse-action@v6` verification in CI.
+
 ## [0.2.2] - 2026-12-29
 
 ### Added

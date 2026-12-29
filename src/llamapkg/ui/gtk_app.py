@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Native GTK4 / libadwaita GUI frontend styled with LlamaPkg's unified Moodlet Studio theme."""
 
 from __future__ import annotations

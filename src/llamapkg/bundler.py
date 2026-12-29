@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Pure-Python Sims 4 DBPF 2.1 .package merger & 100% reversible CC Bundler.
 
 Merges multiple pure-.package CC mods into a single fast-loading Sims 4 DBPF 2.1

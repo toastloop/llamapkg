@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Frozen PyInstaller entry point for LlamaPkg (Windows .exe & macOS .app)."""
 
 from __future__ import annotations

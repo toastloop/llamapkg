@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests validating pyproject.toml, AppStream metainfo, desktop entry, Flatpak manifest, and README."""
 
 from __future__ import annotations
@@ -152,6 +155,9 @@ class TestPackagingAndMetadata(unittest.TestCase):
         # Verify developer pipeline and community files exist.
         for rel in (
             "Makefile",
+            "REUSE.toml",
+            "LICENSES/MIT.txt",
+            "LICENSES/CC0-1.0.txt",
             "CHANGELOG.md",
             "CONTRIBUTING.md",
             "SECURITY.md",
@@ -211,6 +217,7 @@ class TestPackagingAndMetadata(unittest.TestCase):
         # Verify GitHub Actions CI, shared builder, Stable Release, and Nightly workflows.
         wf_dir = REPO_ROOT / ".github" / "workflows"
         ci_yml = (wf_dir / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("fsfe/reuse-action", ci_yml)
         self.assertIn("unittest discover", ci_yml)
         self.assertIn("test-macos:", ci_yml)
         self.assertIn("test-windows:", ci_yml)
@@ -314,6 +321,14 @@ class TestPackagingAndMetadata(unittest.TestCase):
             self.assertIn("archive/refs/tags/v0.2.0.tar.gz", fh_yml)
             self.assertIn(f"sha256: {src_sha}", fh_yml)
             self.assertNotIn("type: dir", fh_yml)
+
+        reuse_data = tomllib.loads((REPO_ROOT / "REUSE.toml").read_text(encoding="utf-8"))
+        self.assertEqual(reuse_data["version"], 1)
+        self.assertTrue(reuse_data.get("annotations"))
+        for py_file in (REPO_ROOT / "src" / "llamapkg").rglob("*.py"):
+            head = py_file.read_text(encoding="utf-8")[:300]
+            self.assertIn("SPDX-FileCopyrightText:", head, msg=f"Missing SPDX copyright header in {py_file}")
+            self.assertIn("SPDX-License-Identifier:", head, msg=f"Missing SPDX license header in {py_file}")
 
     def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
         if not sys.platform.startswith("linux"):

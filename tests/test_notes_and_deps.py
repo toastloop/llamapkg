@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Mod Notes, Library Dependency Guardrails, Doctor checks, and CLI `meta`."""
 
 from __future__ import annotations

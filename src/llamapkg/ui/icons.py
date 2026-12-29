@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Self-contained custom SVG icon set shared across LlamaPkg Qt6 and GTK4 frontends.
 
 Playfully inspired by life-sim mood diamonds and parcel packaging without using

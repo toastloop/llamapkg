@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Duplicate mod/CC file detector (exact SHA-256 + same-filename collisions) and safe Trash cleanup."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for UI toolkit resolution, shared controller, curses TUI, and offscreen Qt6 GUI."""
 
 from __future__ import annotations

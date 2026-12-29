@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Shared accessibility helpers, ARIA/AT-SPI metadata utilities, and keyboard shortcut catalog.
 
 Used across Qt6, GTK4/libadwaita, and the curses TUI so screen readers (Orca/AT-SPI2),

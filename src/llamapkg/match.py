@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Auto-match local and adopted Sims 4 mods against CurseForge via MurmurHash2 fingerprints."""
 
 from __future__ import annotations

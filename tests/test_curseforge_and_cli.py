@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for CurseForge API diagnostics, search/install/update, and end-to-end CLI."""
 
 from __future__ import annotations

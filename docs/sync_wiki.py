@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 """Render LlamaPkg `docs/content/*.md` guides into GitHub Wiki Markdown pages.
 
 Usage:

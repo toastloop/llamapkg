@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """3-Layer Mod Security Scanner for The Sims 4 archives, Mods/, and Tray/ folders.
 
 Zero-dependency core implementation:

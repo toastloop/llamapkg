@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Shell tab-completion script generators for bash, zsh, and fish."""
 
 from __future__ import annotations

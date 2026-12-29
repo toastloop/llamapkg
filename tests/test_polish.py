@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Heroic/Lutris prefix detection, Options.ini doctor fix, notify/timer, Markdown export, and CI."""
 
 from __future__ import annotations

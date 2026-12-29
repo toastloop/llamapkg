@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Interactive Duplicate Finder, safe Trash cleanup, and Import Duplicate Check."""
 
 from __future__ import annotations

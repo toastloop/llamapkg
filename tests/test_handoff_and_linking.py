@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for CurseForge ID linking, hash-verified ~/Downloads import, and browser handoff."""
 
 from __future__ import annotations

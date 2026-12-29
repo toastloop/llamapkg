@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Browser handoff and hash-verified ~/Downloads scanner for manual-download mods."""
 
 from __future__ import annotations

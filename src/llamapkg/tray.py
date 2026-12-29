@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Sims 4 Tray/ item manager and safe cache cleaner (`llamapkg tray` & `llamapkg cache clear`)."""
 
 from __future__ import annotations

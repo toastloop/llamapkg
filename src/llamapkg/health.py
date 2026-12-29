@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Deep broken-file and wrong-game CC scanner for The Sims 4 `Mods/`."""
 
 from __future__ import annotations

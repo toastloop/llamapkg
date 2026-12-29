@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 # Build LlamaPkg.app and LlamaPkg-<ver>-macos-<arch>.dmg (universal2 by default on universal2 Python).
 set -euo pipefail
 umask 022

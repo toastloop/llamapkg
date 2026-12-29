@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Sims 4 Pack Disabler (`-disablepacks:...` helper & CLI)."""
 
 from __future__ import annotations

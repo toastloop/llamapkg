@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Sims 4 Load-Order / Override Priority Rules & Resource.cfg Conflict Resolution."""
 
 from __future__ import annotations

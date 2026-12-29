@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Sims 4 Tray CC Inspector & Exporter (Sims 4 Tray Importer style, pure Python).
 
 Parses `.householdbinary`, `.blueprint`, `.room`, and `.trayitem` binary/protobuf

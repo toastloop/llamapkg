@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for automated 50/50 mod bisect (`llamapkg bisect`)."""
 
 from __future__ import annotations

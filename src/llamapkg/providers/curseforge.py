@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """CurseForge Core API v1 provider for The Sims 4 with transparent HTTP diagnostics."""
 
 from __future__ import annotations

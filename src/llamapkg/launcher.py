@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Linux Steam launcher for The Sims 4 (App ID 1222670) with `-disablepacks:...` and stale cache cleanup."""
 
 from __future__ import annotations

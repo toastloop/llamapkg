@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for XDG paths, TOML config management, and Sims 4 Linux/Proton prefix detection."""
 
 from __future__ import annotations

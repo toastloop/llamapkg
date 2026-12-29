@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Core package manager operations: stage, enforce Sims 4 depth rules, link, toggle, remove."""
 
 from __future__ import annotations

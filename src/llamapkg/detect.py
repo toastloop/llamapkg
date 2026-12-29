@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Auto-detection for Linux Steam, Flatpak, Debian, and Wine/Proton Sims 4 prefixes."""
 
 from __future__ import annotations

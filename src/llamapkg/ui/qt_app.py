@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Native Qt6 GUI frontend (`PyQt6` with `PySide6` fallback) styled with LlamaPkg's unified theme."""
 
 from __future__ import annotations

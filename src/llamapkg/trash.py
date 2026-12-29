@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Recoverable local Trash bin for safely deleted LlamaPkg mods and Tray items."""
 
 from __future__ import annotations

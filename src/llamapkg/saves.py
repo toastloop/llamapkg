@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Sims 4 Saves Backup & Rollback manager (`The Sims 4/saves/`)."""
 
 from __future__ import annotations

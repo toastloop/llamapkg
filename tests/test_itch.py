@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for the dedicated itch.io (`itch`) provider, CLI, controller, config, and Qt6 UI."""
 
 from __future__ import annotations

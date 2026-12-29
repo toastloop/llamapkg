@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Tray CC Inspector & Exporter (Sims 4 Tray Importer style)."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Patch Day Safe Mode (whole script mods + transitive dependency cascade) and Options.ini helper."""
 
 from __future__ import annotations

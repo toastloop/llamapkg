@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Cross-platform tests for Windows and macOS paths, detection, deployment, launchers, and UI defaults."""
 
 from __future__ import annotations

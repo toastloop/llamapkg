@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Dedicated itch.io (`itch`) provider for Sims 4 mods & CC hosted on itch.io.
 
 Supports:

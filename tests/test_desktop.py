@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Linux `.desktop` launcher & scalable Llama + Crate SVG app icon integration."""
 
 from __future__ import annotations

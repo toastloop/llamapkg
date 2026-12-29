@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: CC0-1.0
+
+version = 1
+SPDX-PackageName = "LlamaPkg"
+SPDX-PackageSupplier = "toastloop <toastloop@users.noreply.github.com>"
+SPDX-PackageDownloadLocation = "https://github.com/toastloop/llamapkg"
+
+# AppStream metadata (explicitly CC0-1.0 per <metadata_license>CC0-1.0</metadata_license>)
+[[annotations]]
+path = "assets/io.github.toastloop.LlamaPkg.metainfo.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 toastloop"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Trivial repository configuration & GitHub templates
+[[annotations]]
+path = [
+    ".gitignore",
+    "MANIFEST.in",
+    "REUSE.toml",
+    ".github/dependabot.yml",
+    ".github/pull_request_template.md",
+    ".github/ISSUE_TEMPLATE/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 toastloop"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Root license copy
+[[annotations]]
+path = "LICENSE"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 toastloop"
+SPDX-License-Identifier = "MIT"
+
+# Documentation, changelogs, workflows, assets, icons, screenshots, and packaging specs
+[[annotations]]
+path = [
+    "*.md",
+    "Makefile",
+    "pyproject.toml",
+    "flake.nix",
+    ".github/workflows/**",
+    "assets/**",
+    "docs/**",
+    "packaging/**",
+    "src/llamapkg/ui/assets/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 toastloop"
+SPDX-License-Identifier = "MIT"

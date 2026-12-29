@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 # Reusable multi-format Linux packager for LlamaPkg.
 # Builds: tar.gz, deb, rpm, pkg.tar.zst (Arch), AppImage, Flatpak, and Snap.
 set -euo pipefail

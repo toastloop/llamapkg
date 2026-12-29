@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Command-line interface for LlamaPkg (`llamapkg`)."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for the 3-Layer Mod Security Scanner (Layer 1, Layer 2, Layer 3, install guard, CLI, TUI, Qt6)."""
 
 from __future__ import annotations

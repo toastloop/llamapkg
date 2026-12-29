@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Multi-Source / Alternate Mod Links (core, CLI, update fallback, TUI, and Qt6)."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Reversible .package Merger (CC Bundler): DBPF 2.1 binary round-trip, CLI, TUI, and Qt6."""
 
 from __future__ import annotations

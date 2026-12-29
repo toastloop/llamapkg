@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Update Changelogs Before Applying across providers, CLI, Controller, TUI, and Qt6."""
 
 from __future__ import annotations

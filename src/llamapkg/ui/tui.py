@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Zero-dependency curses terminal UI (`llamapkg tui`) with full GUI feature parity."""
 
 from __future__ import annotations

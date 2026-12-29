@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for Linux Steam Sims 4 Launcher (`llamapkg play`, `-disablepacks:...`, stale cache clear)."""
 
 from __future__ import annotations

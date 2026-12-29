@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Safe archive extraction, file classification, and hashing utilities."""
 
 from __future__ import annotations

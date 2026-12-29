@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Automated 50/50 mod bisect troubleshooting (`llamapkg bisect`) for The Sims 4."""
 
 from __future__ import annotations

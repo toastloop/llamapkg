@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Mod profiles (named enabled loadouts) and portable lockfile export/parsing."""
 
 from __future__ import annotations

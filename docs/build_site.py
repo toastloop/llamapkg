@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 """Zero-dependency Moodlet Studio static documentation site builder for LlamaPkg GitHub Pages."""
 
 from __future__ import annotations

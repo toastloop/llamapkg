@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Sims 4 Patch Day Safe Mode: disable whole script mods + transitive dependency cascade."""
 
 from __future__ import annotations

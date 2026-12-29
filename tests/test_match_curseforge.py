@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for CurseForge MurmurHash2 fingerprinting and auto-matching adopted/local mods."""
 
 from __future__ import annotations

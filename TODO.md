@@ -56,4 +56,5 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 
 - [x] **Automated Docs → GitHub Wiki Sync via CI:** `docs/sync_wiki.py` + `sync-wiki` job in `.github/workflows/pages.yml` automatically keep the GitHub Wiki in sync with `docs/content/`.
 - [x] **Cryptographic Release Provenance (Free):** Sigstore build provenance attestations (`actions/attest-build-provenance`) signed automatically on every GitHub Release.
+- [x] **REUSE Software Compliance (`reuse.software`):** Added `REUSE.toml` (v1), `LICENSES/MIT.txt` + `LICENSES/CC0-1.0.txt`, SPDX copyright/license headers across all Python & shell files, and `fsfe/reuse-action@v6` in CI.
 - [ ] Optional paid code-signing certificates for Windows (`.exe`) and macOS (`.dmg` notarization) if user adoption grows.

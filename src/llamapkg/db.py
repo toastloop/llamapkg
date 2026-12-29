@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """SQLite persistence layer for LlamaPkg staged and deployed mods."""
 
 from __future__ import annotations

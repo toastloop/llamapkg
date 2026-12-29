@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for mod categories: tagging, filtering, toggling, bisect --keep-category, and migration."""
 
 from __future__ import annotations

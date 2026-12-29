@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Shared toolkit-agnostic UI controller used by LlamaPkg TUI, Qt6, and GTK4 frontends."""
 
 from __future__ import annotations

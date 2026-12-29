@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 # Atomically bump LlamaPkg's version across source, AppStream metainfo, and all packaging specs.
 # Usage: ./packaging/bump-version.sh <new-version> [--dry-run] [--no-test]
 set -euo pipefail

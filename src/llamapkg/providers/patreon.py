@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Patreon provider: URL tracking, RSS/Atom & API v2 update checks, and browser handoff."""
 
 from __future__ import annotations

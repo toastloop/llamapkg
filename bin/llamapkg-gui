@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
 """Local GUI launcher for running llamapkg directly from a git checkout."""
 
 from pathlib import Path

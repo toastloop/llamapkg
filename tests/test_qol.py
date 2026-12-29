@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for CLI QoL shortcuts: enable/disable --all, cache clear, tray, and shell completions."""
 
 from __future__ import annotations

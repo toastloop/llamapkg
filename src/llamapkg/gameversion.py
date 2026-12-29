@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Automatic Sims 4 patch detection via `The Sims 4/GameVersion.txt`."""
 
 from __future__ import annotations

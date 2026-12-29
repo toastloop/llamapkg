@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """XDG paths and TOML configuration management for LlamaPkg."""
 
 from __future__ import annotations

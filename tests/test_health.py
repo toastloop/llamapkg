@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for the Deep Broken-File & Wrong-Game CC Scanner."""
 
 from __future__ import annotations

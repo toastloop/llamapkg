@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for archive extraction, .ts4script depth enforcement, staging/linking, and doctor."""
 
 from __future__ import annotations

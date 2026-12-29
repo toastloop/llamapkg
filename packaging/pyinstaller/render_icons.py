@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Render LlamaPkg's SVG icon into Windows .ico and macOS .iconset PNGs using PyQt6."""
 
 from __future__ import annotations

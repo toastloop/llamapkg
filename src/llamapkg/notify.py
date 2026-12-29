@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Linux desktop notifications (`notify-send`) and optional `systemd --user` update timer."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Custom website (`web`) provider: direct URLs, RSS/Atom feeds, JSON/GitHub manifests, and bookmarks."""
 
 from __future__ import annotations

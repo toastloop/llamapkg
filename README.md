@@ -100,4 +100,4 @@ Full guides, CLI commands, and troubleshooting are available on the **[LlamaPkg 
 - **Contributing & Development:** See [CONTRIBUTING.md](CONTRIBUTING.md) (`make test`, `make lint`, `make pkg`).
 - **Changelog:** See [CHANGELOG.md](CHANGELOG.md).
 - **Security:** Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
-- **License:** [MIT](LICENSE).
+- **License:** [MIT](LICENSE) ([REUSE 3.3 compliant](REUSE.toml), `LICENSES/`).

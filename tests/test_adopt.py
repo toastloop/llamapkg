@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Tests for `llamapkg adopt`: scanning, dry-run, depth hoisting, grouping, and rollback safety."""
 
 from __future__ import annotations

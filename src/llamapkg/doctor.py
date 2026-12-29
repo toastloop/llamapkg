@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """Diagnostics engine (`llamapkg doctor`) for Sims 4 Mods/ and Linux/Proton setups."""
 
 from __future__ import annotations

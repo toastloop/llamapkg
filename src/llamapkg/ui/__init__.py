@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+
 """LlamaPkg UI package: pluggable TUI (curses) and GUI (Qt6 / GTK4) frontends."""
 
 from __future__ import annotations

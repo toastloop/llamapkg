@@ -1,6 +1,8 @@
 include LICENSE
+include REUSE.toml
 include README.md
 include pyproject.toml
+recursive-include LICENSES *.txt
 recursive-include assets *.svg *.desktop *.xml
 recursive-include bin *
 recursive-include packaging *.yml *.md
