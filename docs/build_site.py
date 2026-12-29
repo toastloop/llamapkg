@@ -77,6 +77,14 @@ PAGES: tuple[PageSpec, ...] = (
         source_file="architecture.md",
         accent="amber",
     ),
+    PageSpec(
+        slug="roadmap",
+        title="Roadmap & Planned Features",
+        nav_label="Roadmap",
+        summary="Upcoming Sims 4 mod hosting providers (itch.io, Tumblr, SimFileShare, MTS, TSR) and store channels (Flathub, AUR, PyPI).",
+        source_file="roadmap.md",
+        accent="emerald",
+    ),
 )
 
 

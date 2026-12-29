@@ -1,18 +1,31 @@
 # LlamaPkg Roadmap & Ideas
 
-Tracking planned features, provider integrations, and distribution milestones.
+Tracking planned features, Sims 4 mod hosting integrations, and distribution milestones.
 
 ---
 
-## Up Next
+## Up Next: New Mod & CC Providers
 
-### Dedicated `itch.io` (`itch`) Provider
+### 1. Dedicated `itch.io` (`itch`) Provider
 - [ ] Add `ItchConfig` (`itch.api_key` / `ITCH_API_KEY`, `chmod 600`) to `config.py` and `ItchProvider` to `src/llamapkg/providers/itch.py` + `registry.py`.
-- [ ] Parse `https://<creator>.itch.io/<project>` URLs cleanly (strict hostname validation for `itch.io` / `*.itch.io`).
+- [ ] Parse `https://<creator>.itch.io/<project>` URLs with strict hostname validation (`itch.io` / `*.itch.io`).
 - [ ] Zero-auth public tracking via `/data.json` (title, author, cover image, game ID) + `/devlog.rss` (new releases & update changelogs).
 - [ ] Optional authenticated uploads & direct downloads via itch.io API (`/api/1/<key>/game/<id>/uploads`) with transparent `llamapkg api check itch` diagnostics.
 - [ ] Browser handoff (`--open` + `~/Downloads` pattern import) for pay-what-you-want / browser-only Sims 4 downloads.
 - [ ] Full frontend support: CLI (`--itch-url`, `api check itch`), Qt6 & GTK4 (Edit/Link dialog, Settings tab, Updates changelog preview), TUI, docs/Wiki, and unit tests (`tests/test_itch.py`).
+
+### 2. Smart `web` Provider Auto-Detection (GitHub Repos & Creator WordPress Feeds)
+- [ ] Auto-convert bare `https://github.com/<owner>/<repo>` URLs into the GitHub Releases API automatically (no manual `api.github.com/...` URL needed), pulling release changelogs and direct `.zip`/`.ts4script` assets.
+- [ ] Auto-probe standard WordPress `/feed/` RSS endpoints on standalone creator sites (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.) when adding a `--url` without an explicit `--feed-url`.
+
+### 3. Tumblr & SimFileShare Support (Indie CC Creators)
+- [ ] **Tumblr (`*.tumblr.com`):** Auto-derive built-in public RSS feeds (`<blog>.tumblr.com/rss` and `/tagged/<tag>/rss`) for creator update alerts & previews + `--open` browser handoff.
+- [ ] **SimFileShare (`simfileshare.net`):** Recognize `/download/<id>` and `/folder/<id>` URLs, inspect `Content-Disposition` & ETag headers for updates and direct downloads where allowed, with automatic `--open` browser handoff fallback.
+
+### 4. Mod The Sims (MTS), The Sims Resource (TSR) & File Hosts
+- [ ] **Mod The Sims (`modthesims.info/d/<id>`):** URL parser, public last-updated/changelog metadata tracking, and `--open` browser handoff + `~/Downloads` auto-import (respects Cloudflare & session downloads).
+- [ ] **The Sims Resource (`thesimsresource.com/downloads/<id>`):** URL bookmarking, item metadata/thumbnail preview, and `--open` browser handoff + `~/Downloads` auto-import (respects wait timers & VIP gates).
+- [ ] **LoversLab, Google Drive, Dropbox, Mega & MediaFire:** Clean URL bookmarking, filename-pattern `~/Downloads` auto-import, optional direct `?dl=1` for public Dropbox links, and `--open` browser handoff.
 
 ---
 
