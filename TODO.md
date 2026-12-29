@@ -31,8 +31,8 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 - [x] Auto-probe standard WordPress `/feed/` RSS endpoints on standalone creator sites (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.) when adding a `--url` without an explicit `--feed-url`.
 
 ### 3. Tumblr & SimFileShare Support (Indie CC Creators)
-- [ ] **Tumblr (`*.tumblr.com`):** Auto-derive built-in public RSS feeds (`<blog>.tumblr.com/rss` and `/tagged/<tag>/rss`) for creator update alerts & previews + `--open` browser handoff.
-- [ ] **SimFileShare (`simfileshare.net`):** Recognize `/download/<id>` and `/folder/<id>` URLs, inspect `Content-Disposition` & ETag headers for updates and direct downloads where allowed, with automatic `--open` browser handoff fallback.
+- [x] **Tumblr (`*.tumblr.com`):** Auto-derive built-in public RSS feeds (`<blog>.tumblr.com/rss` and `/tagged/<tag>/rss`) for creator update alerts & previews + `--open` browser handoff.
+- [x] **SimFileShare (`simfileshare.net`):** Recognize `/download/<id>` and `/folder/<id>` URLs, inspect `Content-Disposition` & ETag headers for updates and direct downloads where allowed, with automatic `--open` browser handoff fallback.
 
 ### 4. Mod The Sims (MTS), The Sims Resource (TSR) & File Hosts
 - [ ] **Mod The Sims (`modthesims.info/d/<id>`):** URL parser, public last-updated/changelog metadata tracking, and `--open` browser handoff + `~/Downloads` auto-import (respects Cloudflare & session downloads).

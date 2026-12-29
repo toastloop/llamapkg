@@ -23,7 +23,9 @@ from llamapkg.providers.web import (
     WebProvider,
     candidate_wordpress_feed_urls,
     derive_github_releases_manifest,
+    derive_tumblr_rss_url,
     extract_html_feed_links,
+    parse_simfileshare_url,
     parse_web_url,
 )
 
@@ -458,6 +460,159 @@ class TestWebCLIEndToEnd(unittest.TestCase):
             upd_wp = json.loads(out)["updates"][0]
             self.assertTrue(upd_wp["update_available"])
             self.assertIn("Patch 1.114", upd_wp["note"])
+
+    def test_tumblr_rss_and_simfileshare_support(self) -> None:
+        # 1. Tumblr RSS derivation & strict hostname/path validation
+        self.assertEqual(
+            derive_tumblr_rss_url("https://simblreen.tumblr.com/"),
+            "https://simblreen.tumblr.com/rss",
+        )
+        self.assertEqual(
+            derive_tumblr_rss_url("https://simblreen.tumblr.com/tagged/ts4cc"),
+            "https://simblreen.tumblr.com/tagged/ts4cc/rss",
+        )
+        self.assertEqual(
+            derive_tumblr_rss_url("https://www.tumblr.com/simblreen/tagged/hair"),
+            "https://simblreen.tumblr.com/tagged/hair/rss",
+        )
+        self.assertEqual(
+            derive_tumblr_rss_url("https://www.tumblr.com/simblreen"),
+            "https://simblreen.tumblr.com/rss",
+        )
+        self.assertIsNone(derive_tumblr_rss_url("https://www.tumblr.com/explore"))
+        self.assertIsNone(derive_tumblr_rss_url("https://assets.tumblr.com/logo.png"))
+        self.assertIsNone(derive_tumblr_rss_url("https://evil-tumblr.com/simblreen"))
+
+        t_tumblr = parse_web_url("https://simblreen.tumblr.com/tagged/ts4cc")
+        self.assertEqual(t_tumblr.site_kind, "tumblr")
+        self.assertEqual(t_tumblr.auto_feed_url, "https://simblreen.tumblr.com/tagged/ts4cc/rss")
+
+        # 2. SimFileShare /download/<id> and /folder/<id> recognition
+        self.assertEqual(
+            parse_simfileshare_url("https://simfileshare.net/download/123456/"),
+            ("download", "https://simfileshare.net/download/123456/"),
+        )
+        self.assertEqual(
+            parse_simfileshare_url("https://www.simfileshare.net/d/123456"),
+            ("download", "https://simfileshare.net/download/123456/"),
+        )
+        self.assertEqual(
+            parse_simfileshare_url("https://simfileshare.net/folder/7890/"),
+            ("folder", "https://simfileshare.net/folder/7890/"),
+        )
+        self.assertIsNone(parse_simfileshare_url("https://evil-simfileshare.net/download/123/"))
+
+        t_sfs_dl = parse_web_url("https://simfileshare.net/download/123456/")
+        self.assertEqual(t_sfs_dl.site_kind, "simfileshare-download")
+        self.assertTrue(t_sfs_dl.is_direct_download)
+        self.assertEqual(t_sfs_dl.auto_download_url, "https://simfileshare.net/download/123456/")
+
+        t_sfs_fld = parse_web_url("https://simfileshare.net/folder/7890/")
+        self.assertEqual(t_sfs_fld.site_kind, "simfileshare-folder")
+        self.assertFalse(t_sfs_fld.is_direct_download)
+
+        # 3. End-to-end Tumblr RSS update detection & SimFileShare ETag/Content-Disposition direct update + HTML fallback
+        tumblr_rss = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Simblreen CC</title>
+<item><title>Boho Hair Pack v2</title>
+<link>https://simblreen.tumblr.com/post/999111</link>
+<guid>tumblr-post-999111</guid>
+<description>&lt;p&gt;Added 18 EA swatches + toddler conversion&lt;/p&gt;</description>
+</item></channel></rss>"""
+        sfs_v1 = _zip_bytes({"boho_hair.package": b"sfs-v1"})
+        sfs_v2 = _zip_bytes({"boho_hair.package": b"sfs-v2"})
+
+        sfs_mode = ["direct"]
+
+        def fake_urlopen(req, timeout=20):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            method = req.get_method() if hasattr(req, "get_method") else "GET"
+            if url == "https://simblreen.tumblr.com/tagged/ts4cc/rss":
+                return _FakeHTTPResponse(tumblr_rss, headers={"Content-Type": "application/rss+xml"})
+            if url == "https://simblreen.tumblr.com/tagged/ts4cc":
+                return _FakeHTTPResponse(b"<html>Tumblr Tag Page</html>", headers={"Content-Type": "text/html"})
+            if url == "https://simfileshare.net/download/123456/":
+                if sfs_mode[0] == "html":
+                    return _FakeHTTPResponse(b"<html>Please wait...</html>", headers={"Content-Type": "text/html"})
+                hdrs = {
+                    "Content-Type": "application/zip",
+                    "Content-Disposition": 'attachment; filename="BohoHair_v2.zip"',
+                    "ETag": '"sfs-etag-v2"',
+                    "Content-Length": str(len(sfs_v2)),
+                }
+                return _FakeHTTPResponse(b"" if method == "HEAD" else sfs_v2, headers=hdrs)
+            if url == "https://simfileshare.net/folder/7890/":
+                return _FakeHTTPResponse(b"<html>SimFileShare Folder</html>", headers={"Content-Type": "text/html"})
+            raise urllib_error.HTTPError(url, 404, "Not Found", Message(), io.BytesIO(b""))
+
+        provider = WebProvider(WebConfig())
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            d_t = provider.probe_url("https://simblreen.tumblr.com/tagged/ts4cc")
+            self.assertIn("Auto-detected Tumblr RSS feed", d_t.hint or "")
+
+            d_sfs = provider.probe_url("https://simfileshare.net/download/123456/")
+            self.assertIn("BohoHair_v2.zip", d_sfs.diagnosis)
+            self.assertIn("SimFileShare direct download ready", d_sfs.hint or "")
+
+            d_fld = provider.probe_url("https://simfileshare.net/folder/7890/")
+            self.assertIn("SimFileShare folder detected", d_fld.hint or "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            env = {
+                "LLAMAPKG_CONFIG_DIR": str(root / "cfg"),
+                "LLAMAPKG_DATA_DIR": str(root / "data"),
+                "LLAMAPKG_CACHE_DIR": str(root / "cache"),
+                "LLAMAPKG_MODS_DIR": str(mods_dir),
+            }
+
+            # Tumblr add -> auto feed_url -> update --check-only detects post + changelog
+            z_t = root / "BohoHair_v1.zip"
+            z_t.write_bytes(sfs_v1)
+            code, out, err = self._run_cli(
+                ["add", str(z_t), "--name", "boho-tumblr", "--url", "https://simblreen.tumblr.com/tagged/ts4cc", "--json"],
+                env,
+            )
+            self.assertEqual(code, 0, msg=err)
+            self.assertEqual(
+                json.loads(out)["mod"]["source_meta"]["feed_url"],
+                "https://simblreen.tumblr.com/tagged/ts4cc/rss",
+            )
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "boho-tumblr", "--check-only", "--json"], env)
+            self.assertEqual(code, 0, msg=err)
+            t_upd = json.loads(out)["updates"][0]
+            self.assertTrue(t_upd["update_available"])
+            self.assertIn("18 EA swatches", t_upd["changelog"] or "")
+
+            # SimFileShare /download/<id> -> auto download_url -> direct update succeeds
+            z_s = root / "SfsHair_v1.zip"
+            z_s.write_bytes(sfs_v1)
+            code, out, err = self._run_cli(
+                ["add", str(z_s), "--name", "boho-sfs", "--url", "https://simfileshare.net/download/123456/", "--json"],
+                env,
+            )
+            self.assertEqual(code, 0, msg=err)
+            self.assertEqual(
+                json.loads(out)["mod"]["source_meta"]["download_url"],
+                "https://simfileshare.net/download/123456/",
+            )
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "boho-sfs"], env)
+            self.assertEqual(code, 0, msg=err)
+            self.assertEqual((mods_dir / "boho-sfs" / "boho_hair.package").read_bytes(), b"sfs-v2")
+
+            # SimFileShare HTML interstitial gracefully falls back to browser handoff
+            sfs_mode[0] = "html"
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "boho-sfs", "--check-only", "--json"], env)
+            self.assertEqual(code, 0, msg=err)
+            html_upd = json.loads(out)["updates"][0]
+            self.assertTrue(html_upd["requires_manual_download"])
+            self.assertIn("browser handoff", html_upd["note"])
 
 
 if __name__ == "__main__":

@@ -69,6 +69,87 @@ _GITHUB_RESERVED_OWNERS: frozenset[str] = frozenset(
     }
 )
 
+_TUMBLR_RESERVED_SUBDOMAINS: frozenset[str] = frozenset(
+    {"www", "api", "assets", "media", "static", "tx", "embed", "help", "support"}
+)
+_TUMBLR_RESERVED_PATHS: frozenset[str] = frozenset(
+    {
+        "about",
+        "blog",
+        "communities",
+        "dashboard",
+        "explore",
+        "help",
+        "inbox",
+        "likes",
+        "login",
+        "messaging",
+        "policy",
+        "privacy",
+        "register",
+        "search",
+        "settings",
+        "tagged",
+        "terms",
+    }
+)
+
+
+def derive_tumblr_rss_url(url: str) -> str | None:
+    """Derive a public Tumblr RSS feed URL from `*.tumblr.com` or `tumblr.com/<blog>` URLs.
+
+    Examples:
+      https://simblreen.tumblr.com/ -> https://simblreen.tumblr.com/rss
+      https://simblreen.tumblr.com/tagged/ts4cc -> https://simblreen.tumblr.com/tagged/ts4cc/rss
+      https://www.tumblr.com/simblreen/tagged/hair -> https://simblreen.tumblr.com/tagged/hair/rss
+    """
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    parts = [p for p in parsed.path.split("/") if p]
+
+    blog: str | None = None
+    tag: str | None = None
+
+    if host in {"tumblr.com", "www.tumblr.com"}:
+        if not parts:
+            return None
+        cand_blog = parts[0].strip()
+        if not cand_blog or cand_blog.lower() in _TUMBLR_RESERVED_PATHS:
+            return None
+        blog = cand_blog
+        if len(parts) >= 3 and parts[1].lower() == "tagged":
+            tag = parts[2].strip() or None
+    elif host.endswith(".tumblr.com"):
+        sub = host[: -len(".tumblr.com")]
+        if not sub or "." in sub or sub in _TUMBLR_RESERVED_SUBDOMAINS:
+            return None
+        blog = sub
+        if len(parts) >= 2 and parts[0].lower() == "tagged":
+            tag = parts[1].strip() or None
+    else:
+        return None
+
+    if tag:
+        return f"https://{blog}.tumblr.com/tagged/{tag}/rss"
+    return f"https://{blog}.tumblr.com/rss"
+
+
+def parse_simfileshare_url(url: str) -> tuple[str, str] | None:
+    """Recognize SimFileShare `/download/<id>` and `/folder/<id>` URLs.
+
+    Returns `("download", canonical_url)` or `("folder", canonical_url)`, or `None`.
+    """
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in {"simfileshare.net", "www.simfileshare.net"}:
+        return None
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) >= 2 and parts[0].lower() in {"download", "d"} and parts[1].isdigit():
+        return "download", f"https://simfileshare.net/download/{parts[1]}/"
+    if len(parts) >= 2 and parts[0].lower() == "folder" and parts[1].isdigit():
+        return "folder", f"https://simfileshare.net/folder/{parts[1]}/"
+    return None
+
 
 class _FeedLinkHTMLParser(HTMLParser):
     """Lightweight stdlib HTML parser to extract <link rel='alternate' type='application/rss+xml'>."""
@@ -176,6 +257,9 @@ class WebTarget:
     is_direct_download: bool = False
     suggested_filename: str | None = None
     auto_manifest_url: str | None = None
+    auto_feed_url: str | None = None
+    auto_download_url: str | None = None
+    site_kind: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -204,6 +288,29 @@ def parse_web_url(raw_url: str) -> WebTarget:
     )
     source_id = normalized
     auto_manifest = None if is_direct else derive_github_releases_manifest(normalized)
+    auto_feed = None if (is_direct or auto_manifest) else derive_tumblr_rss_url(normalized)
+    auto_download: str | None = None
+    site_kind: str | None = None
+
+    if auto_manifest:
+        site_kind = "github"
+    elif auto_feed:
+        site_kind = "tumblr"
+    else:
+        sfs = parse_simfileshare_url(normalized)
+        if sfs is not None:
+            sfs_kind, sfs_canon = sfs
+            if sfs_kind == "download":
+                site_kind = "simfileshare-download"
+                is_direct = True
+                auto_download = sfs_canon
+                normalized = sfs_canon
+                source_id = sfs_canon
+            else:
+                site_kind = "simfileshare-folder"
+                normalized = sfs_canon
+                source_id = sfs_canon
+
     return WebTarget(
         url=normalized,
         host=host,
@@ -211,6 +318,9 @@ def parse_web_url(raw_url: str) -> WebTarget:
         is_direct_download=is_direct,
         suggested_filename=path_name or None,
         auto_manifest_url=auto_manifest,
+        auto_feed_url=auto_feed,
+        auto_download_url=auto_download,
+        site_kind=site_kind,
     )
 
 
@@ -417,7 +527,9 @@ class WebProvider(ModProvider):
         Never raises on network errors; returns the first validated RSS/Atom feed URL or None.
         """
         target = parse_web_url(page_url)
-        if target.is_direct_download or target.auto_manifest_url:
+        if target.auto_feed_url:
+            return target.auto_feed_url
+        if target.is_direct_download or target.auto_manifest_url or target.site_kind == "simfileshare-folder":
             return None
 
         candidates: list[str] = []
@@ -505,9 +617,30 @@ class WebProvider(ModProvider):
                 extras.append(f"last-modified={lower_h['last-modified']}")
             if lower_h.get("content-type"):
                 extras.append(f"content-type={lower_h['content-type'].split(';')[0]}")
+            cd_name = _extract_filename_from_cd(lower_h.get("content-disposition"))
+            if cd_name:
+                extras.append(f"filename={cd_name}")
             if extras:
                 diag.diagnosis = f"HTTP {diag.status_code} {diag.reason} ({', '.join(extras)})"
-            if not target.is_direct_download:
+            if target.site_kind == "tumblr" and target.auto_feed_url:
+                diag.hint = f"Auto-detected Tumblr RSS feed: {target.auto_feed_url}"
+            elif target.site_kind == "simfileshare-download":
+                if "text/html" in lower_h.get("content-type", "").lower():
+                    diag.hint = (
+                        "SimFileShare download returned HTML — use `--open` for browser handoff "
+                        "and `import-downloads`."
+                    )
+                else:
+                    diag.hint = (
+                        f"SimFileShare direct download ready{f' ({cd_name})' if cd_name else ''} "
+                        "(tracks ETag/Content-Disposition with automatic browser fallback)."
+                    )
+            elif target.site_kind == "simfileshare-folder":
+                diag.hint = (
+                    "SimFileShare folder detected — use `llamapkg update --open` for browser "
+                    "handoff and `import-downloads`."
+                )
+            elif not target.is_direct_download:
                 html_text = raw.decode("utf-8", errors="replace") if raw else ""
                 discovered = self.discover_feed_url(target.url, html_body=html_text)
                 if discovered:
@@ -628,6 +761,16 @@ class WebProvider(ModProvider):
             if auto_gh:
                 manifest_url = auto_gh
 
+        # Auto-derive Tumblr RSS feed or SimFileShare direct download URL for already-linked URLs!
+        if not (isinstance(feed_url, str) and feed_url.strip()) and page_url:
+            auto_tumblr = derive_tumblr_rss_url(page_url)
+            if auto_tumblr:
+                feed_url = auto_tumblr
+        if not (isinstance(download_url, str) and download_url.strip()) and page_url:
+            sfs = parse_simfileshare_url(page_url)
+            if sfs is not None and sfs[0] == "download":
+                download_url = sfs[1]
+
         # 1. JSON / GitHub Releases manifest check (strongest structured metadata).
         if isinstance(manifest_url, str) and manifest_url.strip():
             payload = self._fetch_manifest_json(manifest_url.strip())
@@ -712,6 +855,28 @@ class WebProvider(ModProvider):
         if isinstance(download_url, str) and download_url.strip():
             headers = self._head_direct_url(download_url.strip())
             lower_h = {k.lower(): v for k, v in headers.items()}
+            content_type = lower_h.get("content-type", "").lower()
+            if "text/html" in content_type:
+                return UpdateCheckResult(
+                    slug=installed.slug,
+                    provider=self.name,
+                    source_id=installed.source_id or "",
+                    installed_version=installed.version,
+                    installed_file_id=installed.source_file_id,
+                    update_available=False,
+                    latest_file=RemoteFile(
+                        file_id=installed.source_file_id or "",
+                        display_name=installed.name,
+                        file_name=str(file_pattern),
+                        download_url=None,
+                    ),
+                    manual_download_url=page_url or download_url.strip(),
+                    requires_manual_download=True,
+                    note=(
+                        "Download URL returned an HTML page (browser handoff required). "
+                        f"Run `llamapkg update {installed.slug} --open` to download in your browser."
+                    ),
+                )
             etag = lower_h.get("etag", "").strip()
             last_mod = lower_h.get("last-modified", "").strip()
             content_len = lower_h.get("content-length", "").strip()

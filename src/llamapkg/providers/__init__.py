@@ -33,7 +33,9 @@ from llamapkg.providers.web import (
     WebTarget,
     candidate_wordpress_feed_urls,
     derive_github_releases_manifest,
+    derive_tumblr_rss_url,
     extract_html_feed_links,
+    parse_simfileshare_url,
     parse_web_url,
 )
 
@@ -63,10 +65,12 @@ __all__ = [
     "compute_curseforge_fingerprint_file",
     "derive_file_pattern",
     "derive_github_releases_manifest",
+    "derive_tumblr_rss_url",
     "extract_html_feed_links",
     "infer_version_from_filename",
     "parse_feed_xml",
     "parse_itch_url",
     "parse_patreon_url",
+    "parse_simfileshare_url",
     "parse_web_url",
 ]

@@ -433,10 +433,14 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         }
         if args.download_url:
             source_meta["download_url"] = parse_web_url(args.download_url).url
+        elif target.auto_download_url and not (args.manifest_url or auto_manifest):
+            source_meta["download_url"] = target.auto_download_url
         elif target.is_direct_download and not (args.manifest_url or auto_manifest):
             source_meta["download_url"] = target.url
         if args.feed_url:
             source_meta["feed_url"] = args.feed_url.strip()
+        elif target.auto_feed_url:
+            source_meta["feed_url"] = target.auto_feed_url
         if args.manifest_url:
             source_meta["manifest_url"] = parse_web_url(args.manifest_url).url
         elif auto_manifest:
@@ -635,10 +639,14 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         }
         if args.download_url:
             new_meta["download_url"] = parse_web_url(args.download_url).url
+        elif target.auto_download_url and not (args.manifest_url or target.auto_manifest_url):
+            new_meta["download_url"] = target.auto_download_url
         elif target.is_direct_download and not (args.manifest_url or target.auto_manifest_url):
             new_meta["download_url"] = target.url
         if args.feed_url:
             new_meta["feed_url"] = args.feed_url.strip()
+        elif target.auto_feed_url and not new_meta.get("feed_url"):
+            new_meta["feed_url"] = target.auto_feed_url
         if args.manifest_url:
             new_meta["manifest_url"] = parse_web_url(args.manifest_url).url
         elif target.auto_manifest_url and not new_meta.get("manifest_url"):

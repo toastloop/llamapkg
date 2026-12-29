@@ -314,13 +314,15 @@ def check_alt_links_for_updates(
                         "message": chk.note or (latest_ver or "Up to date"),
                     }
                 )
-            elif prov in {"web", "github", "tumblr"}:
+            elif prov in {"web", "github", "tumblr", "simfileshare"}:
                 target = parse_web_url(url)
                 meta: dict[str, Any] = {"host": target.host}
-                if target.is_direct_download:
-                    meta["download_url"] = target.url
+                if target.auto_download_url or target.is_direct_download:
+                    meta["download_url"] = target.auto_download_url or target.url
                 elif target.auto_manifest_url:
                     meta["manifest_url"] = target.auto_manifest_url
+                elif target.auto_feed_url:
+                    meta["feed_url"] = target.auto_feed_url
                 elif "api.github.com" in target.url.lower() or target.url.lower().endswith(".json"):
                     meta["manifest_url"] = target.url
                 elif target.url.lower().endswith((".xml", ".rss", ".atom", "/feed", "/feed/")):
