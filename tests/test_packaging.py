@@ -6,6 +6,7 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -188,8 +189,8 @@ class TestPackagingAndMetadata(unittest.TestCase):
         self.assertIn("tag_name: nightly", nightly_yml)
 
     def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
-        if os.name == "nt":
-            self.skipTest("Linux shell packager runs on POSIX hosts")
+        if not sys.platform.startswith("linux"):
+            self.skipTest("Linux multi-format packager runs on Linux hosts")
 
         script = REPO_ROOT / "packaging" / "build-packages.sh"
         requested: list[str] = ["tar.gz"]
