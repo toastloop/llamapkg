@@ -682,7 +682,11 @@ class ModManager:
             deploy_mode=self.config.deploy_mode,
             force=force,
         )
-        updated = self.db.set_enabled(mod.slug, True)
+        updated = self.db.set_enabled(
+            mod.slug,
+            True,
+            deploy_mode=self.last_effective_deploy_mode,
+        )
         assert updated is not None
         if updated.load_priority != DEFAULT_LOAD_PRIORITY:
             from llamapkg.priority import sync_resource_cfg_priorities
@@ -798,6 +802,7 @@ class ModManager:
             )
 
         stage_renamed = False
+        moved_covers: list[tuple[Path, Path]] = []
         try:
             if old_stage_dir.exists():
                 old_stage_dir.rename(new_stage_dir)
@@ -810,6 +815,24 @@ class ModManager:
                     deploy_mode=mod.deploy_mode,
                     force=False,
                 )
+
+            # Migrate any uploaded custom cover photo and cached thumbnails to the new slug.
+            old_cover_key = normalize_slug(mod.slug)
+            new_cover_key = normalize_slug(target_slug)
+            if old_cover_key != new_cover_key:
+                for cover_dir in (self.paths.data_dir / "covers", self.paths.cache_dir / "covers"):
+                    if not cover_dir.is_dir():
+                        continue
+                    # Drop stale negative-cache marker for target slug before migrating.
+                    (cover_dir / f"{new_cover_key}.none").unlink(missing_ok=True)
+                    for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
+                        old_cov = cover_dir / f"{old_cover_key}{ext}"
+                        if old_cov.is_file():
+                            new_cov = cover_dir / f"{new_cover_key}{ext}"
+                            if new_cov.exists():
+                                new_cov.unlink(missing_ok=True)
+                            old_cov.rename(new_cov)
+                            moved_covers.append((old_cov, new_cov))
 
             # Update DB atomically: delete old row and insert updated slug row preserving metadata.
             self.db.delete_mod(mod.slug)
@@ -834,11 +857,18 @@ class ModManager:
                     notes=mod.notes,
                     requires=list(mod.requires),
                     game_version=mod.game_version,
+                    load_priority=mod.load_priority,
                     files=new_files,
                 )
             )
             return saved
         except Exception:
+            for old_cov, new_cov in reversed(moved_covers):
+                try:
+                    if new_cov.is_file() and not old_cov.exists():
+                        new_cov.rename(old_cov)
+                except OSError:
+                    pass
             if stage_renamed and new_stage_dir.exists() and not old_stage_dir.exists():
                 new_stage_dir.rename(old_stage_dir)
             if was_enabled and old_stage_dir.exists():

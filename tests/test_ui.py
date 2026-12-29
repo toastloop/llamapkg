@@ -862,6 +862,44 @@ class TestQt6OffscreenGUI(unittest.TestCase):
                 self.assertGreaterEqual(len(win._grid_cards), 2)
                 win._on_select_grid_card("rpo")
                 self.assertEqual(win._selected_mod_slug(), "rpo")
+
+                # Regression test for Issue #6: editing mod metadata AND renaming slug must preserve custom cover photo!
+                controller.set_mod_priority("rpo", 700)
+                ed_same = EditModDialog(controller, "rpo", win)
+                self.assertTrue(ed_same.btn_clear_cover.isEnabled())
+                self.assertFalse(ed_same.btn_clear_cover.autoDefault())
+                ed_same.name_input.setText("RPO Edited")
+                ed_same.notes_input.setText("Still has cover photo")
+                ed_same._on_save()
+                ed_same.close()
+                self.assertTrue(controller.has_custom_cover("rpo"))
+                self.assertEqual(controller.get_mod_cover_path("rpo"), saved_cover)
+
+                # Renaming the mod's slug migrates the uploaded cover photo & preserves load_priority.
+                ed_ren = EditModDialog(controller, "rpo", win)
+                ed_ren.slug_input.setText("rpo-renamed")
+                ed_ren.name_input.setText("RPO Renamed")
+                ed_ren._on_save()
+                ed_ren.close()
+                self.assertTrue(controller.has_custom_cover("rpo-renamed"))
+                self.assertFalse(controller.has_custom_cover("rpo"))
+                migrated_cover = controller.get_mod_cover_path("rpo-renamed")
+                self.assertIsNotNone(migrated_cover)
+                assert migrated_cover is not None
+                self.assertTrue(migrated_cover.is_file())
+                renamed_mod = controller.db.get_mod("rpo-renamed")
+                self.assertIsNotNone(renamed_mod)
+                assert renamed_mod is not None
+                self.assertEqual(renamed_mod.load_priority, 700)
+
+                # Re-selecting the already-stored cover file itself must never self-delete.
+                re_saved = controller.set_mod_cover("rpo-renamed", migrated_cover)
+                self.assertTrue(re_saved.is_file())
+
+                # Rename back to "rpo" so subsequent test assertions keep using "rpo".
+                controller.update_and_link_mod("rpo-renamed", new_slug="rpo", name="RPO", provider="local")
+                self.assertTrue(controller.has_custom_cover("rpo"))
+
                 win.set_mods_view_mode("list")
                 self.assertEqual(win.mods_view_stack.currentIndex(), 0)
 

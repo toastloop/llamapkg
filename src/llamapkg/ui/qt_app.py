@@ -720,15 +720,18 @@ class EditModDialog(QtWidgets.QDialog):
             "image",
             description="Select a custom PNG, JPEG, or WebP cover image for this mod",
         )
+        btn_pick_cover.setAutoDefault(False)
         btn_pick_cover.clicked.connect(self._on_pick_cover)
         cover_row.addWidget(btn_pick_cover)
-        btn_clear_cover = _make_plain_btn(
+        self.btn_clear_cover = _make_plain_btn(
             "Clear",
             accessible_name="Clear Custom Cover Photo",
             description="Remove custom cover image and revert to automatic .package thumbnail",
         )
-        btn_clear_cover.clicked.connect(self._on_clear_cover)
-        cover_row.addWidget(btn_clear_cover)
+        self.btn_clear_cover.setAutoDefault(False)
+        self.btn_clear_cover.setEnabled(self.controller.has_custom_cover(self.mod.slug))
+        self.btn_clear_cover.clicked.connect(self._on_clear_cover)
+        cover_row.addWidget(self.btn_clear_cover)
         details_form.addRow("Cover Photo:", cover_row)
         root.addWidget(details_box)
 
@@ -797,6 +800,7 @@ class EditModDialog(QtWidgets.QDialog):
             description="Discard unsaved changes and close this dialog",
             shortcut="Esc",
         )
+        btn_cancel.setAutoDefault(False)
         btn_cancel.clicked.connect(self.reject)
         btn_row.addWidget(btn_cancel)
 
@@ -807,6 +811,8 @@ class EditModDialog(QtWidgets.QDialog):
             description="Save mod name, slug, categories, dependencies, notes, cover photo, and source link",
             shortcut="Ctrl+Return",
         )
+        btn_save.setDefault(True)
+        btn_save.setAutoDefault(True)
         btn_save.setShortcut(QtGui.QKeySequence("Ctrl+Return"))
         btn_save.clicked.connect(self._on_save)
         btn_row.addWidget(btn_save)
@@ -848,11 +854,13 @@ class EditModDialog(QtWidgets.QDialog):
         if chosen:
             self._pending_cover_path = Path(chosen)
             self._clear_cover_requested = False
+            self.btn_clear_cover.setEnabled(True)
             self.cover_status_label.setText(self._describe_cover())
 
     def _on_clear_cover(self) -> None:
         self._pending_cover_path = None
         self._clear_cover_requested = True
+        self.btn_clear_cover.setEnabled(False)
         self.cover_status_label.setText(self._describe_cover())
 
     def _on_save(self) -> None:
@@ -6364,8 +6372,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         try:
             dialog = EditModDialog(self.controller, slug, self)
             if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted and dialog.saved_mod:
-                self.refresh_all()
                 m = dialog.saved_mod
+                self._selected_grid_slug = m.slug
+                self.refresh_all()
                 self.statusBar().showMessage(
                     f"Updated {m.name} ({m.slug}) — source: {m.source_provider}."
                 )

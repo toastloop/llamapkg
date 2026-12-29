@@ -9,7 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Native Windows (x64 `.exe` installer + portable `.zip`) and macOS (`universal2` Apple Silicon + Intel `.dmg`) OS abstractions, CI test suites, and automated release builds.
 - Rolling `nightly` GitHub Pre-release workflow (`04:00 UTC` daily when `main` changes) sharing a reusable build pipeline with versioned Stable Releases.
 - NixOS / Nix flake (`flake.nix`), Homebrew formula (`packaging/homebrew/llamapkg.rb`), AUR binary `PKGBUILD-bin`, opt-in PyPI Trusted Publishing, and Dependabot config.
-- Developer pipeline tooling: `packaging/bump-version.sh`, `Makefile`, `ruff` CI linting, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, and GitHub issue/PR templates.
+- Developer pipeline tooling: `packaging/bump-version.sh`, `Makefile`, `ruff` CI linting, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates, and a GitHub Pages documentation site (`gh-pages`).
+- Defaulted Mods and Tray views to Card Grid View across Qt6 and GTK4 GUIs.
+
+### Fixed
+- Fixed uploaded cover photos being lost when editing or renaming a mod (#6), preserved `load_priority` across slug renames, prevented Qt6 `EditModDialog` from triggering `Clear` on `Enter`, and persisted updated `deploy_mode` on `enable()`.
+- Fixed all 6 GitHub CodeQL alerts (Patreon ReDoS regex, strict hostname check, non-leaking secret masking, and CI workflow permissions).
 
 ## [0.1.0] - 2026-12-28
 

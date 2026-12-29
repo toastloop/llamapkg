@@ -2709,25 +2709,29 @@ class LlamaPkgController:
         if not src.is_file():
             raise FileNotFoundError(f"Cover image not found: {src}")
         ext = src.suffix.lower()
-        raw_head = src.read_bytes()[:32]
-        sniffed = self._sniff_image_format(raw_head)
+        raw_bytes = src.read_bytes()
+        sniffed = self._sniff_image_format(raw_bytes[:32])
         if ext not in {".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".bmp"} and sniffed is None:
             raise ValueError(f"Unsupported cover image format {ext!r}; use PNG, JPG, or WebP.")
-        self.clear_mod_cover(mod.slug, clear_cache=True)
-        self.custom_covers_dir.mkdir(parents=True, exist_ok=True)
 
-        # Normalize WebP/AVIF (including WebP files saved with a .jpg/.png extension!) to PNG so
-        # both Qt6 and GTK4/gdk-pixbuf decode them reliably without needing webp-pixbuf-loader.
+        norm = normalize_slug(mod.slug)
+        # Normalize WebP/AVIF (including WebP files saved with a .jpg/.png extension!) to PNG BEFORE
+        # clearing existing cover files so re-picking an already-stored file can never delete itself.
+        png_bytes: bytes | None = None
         if sniffed in {"webp", "avif"} or ext in {".webp", ".avif"}:
             png_bytes = self.transcode_image_to_png_bytes(src)
-            if png_bytes:
-                dest = self.custom_covers_dir / f"{mod.slug}.png"
-                dest.write_bytes(png_bytes)
-                return dest
+
+        self.clear_mod_cover(norm, clear_cache=True)
+        self.custom_covers_dir.mkdir(parents=True, exist_ok=True)
+
+        if png_bytes:
+            dest = self.custom_covers_dir / f"{norm}.png"
+            dest.write_bytes(png_bytes)
+            return dest
 
         true_ext = f".{sniffed}" if sniffed in {"png", "jpg"} else (ext if ext in {".png", ".jpg", ".jpeg", ".webp"} else ".png")
-        dest = self.custom_covers_dir / f"{mod.slug}{true_ext}"
-        shutil.copy2(src, dest)
+        dest = self.custom_covers_dir / f"{norm}{true_ext}"
+        dest.write_bytes(raw_bytes)
         return dest
 
     def clear_mod_cover(self, slug: str, *, clear_cache: bool = False) -> None:

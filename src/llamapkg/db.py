@@ -421,12 +421,24 @@ class Database:
             files = self._fetch_files(conn, mod_id)
             return self._row_to_mod(row, files)
 
-    def set_enabled(self, slug: str, enabled: bool) -> ModRecord | None:
+    def set_enabled(
+        self,
+        slug: str,
+        enabled: bool,
+        *,
+        deploy_mode: str | None = None,
+    ) -> ModRecord | None:
         with self._connect() as conn:
-            conn.execute(
-                "UPDATE mods SET enabled = ?, updated_at = ? WHERE LOWER(slug) = LOWER(?)",
-                (1 if enabled else 0, utc_now_iso(), slug),
-            )
+            if deploy_mode is not None:
+                conn.execute(
+                    "UPDATE mods SET enabled = ?, deploy_mode = ?, updated_at = ? WHERE LOWER(slug) = LOWER(?)",
+                    (1 if enabled else 0, deploy_mode, utc_now_iso(), slug),
+                )
+            else:
+                conn.execute(
+                    "UPDATE mods SET enabled = ?, updated_at = ? WHERE LOWER(slug) = LOWER(?)",
+                    (1 if enabled else 0, utc_now_iso(), slug),
+                )
             row = conn.execute(
                 "SELECT * FROM mods WHERE LOWER(slug) = LOWER(?)",
                 (slug,),

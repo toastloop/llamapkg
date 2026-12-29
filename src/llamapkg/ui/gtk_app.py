@@ -2169,6 +2169,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 accessible_label="Clear Custom Cover Photo",
                 description="Remove custom cover image and revert to automatic .package thumbnail",
             )
+            btn_cov_clr.set_sensitive(self.controller.has_custom_cover(mod.slug))
 
             def _pick_cov(_: Any) -> None:
                 fdlg = Gtk.FileDialog(title="Choose Cover Photo (PNG/JPG/WebP)")
@@ -2179,6 +2180,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         if gf is not None and gf.get_path():
                             cover_state["new_path"] = Path(gf.get_path())
                             cover_state["clear"] = False
+                            btn_cov_clr.set_sensitive(True)
                             cov_status.set_label(_cover_text())
                     except Exception:
                         pass
@@ -2188,6 +2190,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             def _clr_cov(_: Any) -> None:
                 cover_state["new_path"] = None
                 cover_state["clear"] = True
+                btn_cov_clr.set_sensitive(False)
                 cov_status.set_label(_cover_text())
 
             btn_cov_pick.connect("clicked", _pick_cov)
