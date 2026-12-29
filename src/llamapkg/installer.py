@@ -469,6 +469,7 @@ class ModManager:
         requires: list[str] | str | None = None,
         reject_duplicates: bool = False,
         allow_unsafe: bool = False,
+        keep_rollback: bool = True,
     ) -> InstallReport:
         """Extract, enforce Sims 4 depth rules, stage, record, and optionally link a mod."""
         source_path = source_path.expanduser()
@@ -653,8 +654,21 @@ class ModManager:
 
                     sync_resource_cfg_priorities(self.mods_dir, self.db)
 
+                rollback_snapshot_id: str | None = None
                 if backup_stage_dir and backup_stage_dir.exists():
-                    shutil.rmtree(backup_stage_dir)
+                    if existing is not None and replace and keep_rollback:
+                        from llamapkg.rollback import capture_rollback_snapshot
+
+                        snap = capture_rollback_snapshot(
+                            existing,
+                            backup_stage_dir,
+                            paths=self.paths,
+                            replaced_by_version=saved.version,
+                            move_stage_dir=True,
+                        )
+                        rollback_snapshot_id = snap.snapshot_id
+                    else:
+                        shutil.rmtree(backup_stage_dir)
 
                 return InstallReport(
                     mod=saved,
@@ -663,6 +677,7 @@ class ModManager:
                     skipped_tray_files=skipped_tray,
                     ignored_junk_count=ignored_junk,
                     warnings=warnings,
+                    rollback_snapshot_id=rollback_snapshot_id,
                 )
             except Exception:
                 if new_stage_tmp.exists():

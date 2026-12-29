@@ -131,6 +131,10 @@ class AppPaths:
     def bundles_dir(self) -> Path:
         return self.data_dir / "bundles"
 
+    @property
+    def rollbacks_dir(self) -> Path:
+        return self.data_dir / "rollbacks"
+
     def ensure_dirs(self) -> None:
         self.config_dir.mkdir(parents=True, exist_ok=True)
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -139,6 +143,7 @@ class AppPaths:
         self.profiles_dir.mkdir(parents=True, exist_ok=True)
         self.trash_dir.mkdir(parents=True, exist_ok=True)
         self.bundles_dir.mkdir(parents=True, exist_ok=True)
+        self.rollbacks_dir.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def to_dict(self) -> dict[str, str]:

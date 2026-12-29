@@ -846,6 +846,13 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         self._on_import_downloads,
                         "Scan your browser Downloads folder and import verified mod updates (Ctrl+D)",
                     ),
+                    None,
+                    (
+                        "update",
+                        "Version Rollback History...",
+                        self._on_rollbacks_dialog,
+                        "Inspect and roll back mods to their previous pre-update version in one click",
+                    ),
                 ],
                 accessible_label="Mod Updates and Downloads",
                 tooltip="Check linked mods for updates or import downloaded archives from ~/Downloads",
@@ -2099,6 +2106,10 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     f"Installed: {mod.installed_at[:19].replace('T', ' ')} UTC · Updated: {mod.updated_at[:19].replace('T', ' ')} UTC",
                 )
             )
+            rollbacks = self.controller.list_rollback_snapshots(mod.slug)
+            if rollbacks:
+                rb_txt = ", ".join(f"{r.version} ({r.captured_at[:10]})" for r in rollbacks[:3])
+                meta_lines.append(f"Rollback History: {len(rollbacks)} snapshot(s) — {rb_txt}")
             for line in meta_lines:
                 lbl = Gtk.Label(label=line, xalign=0.0, wrap=True, selectable=True)
                 lbl.add_css_class("llamapkg-subtitle")
@@ -2203,6 +2214,23 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 )
                 btn_url.connect("clicked", lambda _: self._on_open_url(mod.slug))
                 bar.append(btn_url)
+
+            if rollbacks:
+                latest_rb = rollbacks[0]
+                btn_rb = make_gtk_icon_button(
+                    "update",
+                    f"Roll Back ({latest_rb.version})...",
+                    Gtk,
+                    Gdk,
+                    GLib,
+                    css_class="llamapkg-amber",
+                    tooltip=f"Open pre-update version rollback history for {mod.name} (latest snapshot: {latest_rb.version})",
+                )
+                btn_rb.connect(
+                    "clicked",
+                    lambda _b, s=mod.slug: (dlg.close(), self._on_rollbacks_dialog(slug=s)),
+                )
+                bar.append(btn_rb)
 
             spacer = Gtk.Box()
             spacer.set_hexpand(True)
@@ -2931,6 +2959,172 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             outer.append(close_bar)
             self._attach_esc_close(dlg)
 
+            dlg.set_child(outer)
+            dlg.present()
+
+        def _on_rollbacks_dialog(self, slug: str | None = None) -> None:
+            scope = f" — {slug}" if slug else ""
+            dlg = Gtk.Window(
+                title=f"Pre-Update Version Rollback{scope} — {__app_name__}",
+                transient_for=self.window,
+                modal=True,
+            )
+            dlg.set_default_size(820, 480)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.set_margin_start(14)
+            outer.set_margin_end(14)
+            outer.set_margin_top(12)
+            outer.set_margin_bottom(12)
+
+            intro = Gtk.Label(
+                label="LlamaPkg automatically snapshots the previous version of every mod when you apply an update. "
+                "Click Roll Back to revert in one click (your current version is also saved so rollback is reversible).",
+                xalign=0.0,
+                wrap=True,
+            )
+            intro.add_css_class("llamapkg-subtitle")
+            outer.append(intro)
+
+            summary_lbl = Gtk.Label(label="", xalign=0.0)
+            summary_lbl.add_css_class("llamapkg-subtitle")
+            outer.append(summary_lbl)
+
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_vexpand(True)
+            rb_list = Gtk.ListBox()
+            rb_list.add_css_class("llamapkg-list")
+            rb_list.set_selection_mode(Gtk.SelectionMode.NONE)
+            scrolled.set_child(rb_list)
+            outer.append(scrolled)
+
+            def _refresh_list() -> None:
+                while True:
+                    row = rb_list.get_row_at_index(0)
+                    if row is None:
+                        break
+                    rb_list.remove(row)
+                snaps = self.controller.list_rollback_snapshots(slug=slug)
+                total_bytes = sum(s.size_bytes for s in snaps)
+                if not snaps:
+                    summary_lbl.set_label(
+                        "No pre-update rollback snapshots stored yet. Updating any mod automatically saves its previous version here."
+                    )
+                    empty = Gtk.Label(label="No rollback snapshots available.")
+                    empty.add_css_class("llamapkg-subtitle")
+                    empty.set_margin_top(16)
+                    empty.set_margin_bottom(16)
+                    rb_list.append(empty)
+                    return
+
+                summary_lbl.set_label(
+                    f"{len(snaps)} rollback snapshot(s) stored ({format_size_bytes(total_bytes)})."
+                )
+                for snap in snaps:
+                    rbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                    rbox.set_margin_start(10)
+                    rbox.set_margin_end(10)
+                    rbox.set_margin_top(6)
+                    rbox.set_margin_bottom(6)
+
+                    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                    col.set_hexpand(True)
+                    title = Gtk.Label(
+                        label=f"{snap.name} ({snap.slug}) — Saved v{snap.version}",
+                        xalign=0.0,
+                    )
+                    title.add_css_class("llamapkg-brand-title")
+                    sub = Gtk.Label(
+                        label=(
+                            f"Replaced by: {snap.replaced_by_version or '-'} · "
+                            f"{snap.file_count} file(s) ({format_size_bytes(snap.size_bytes)}) · "
+                            f"{snap.captured_at[:19].replace('T', ' ')} UTC"
+                        ),
+                        xalign=0.0,
+                    )
+                    sub.add_css_class("llamapkg-subtitle")
+                    col.append(title)
+                    col.append(sub)
+                    rbox.append(col)
+
+                    def _do_rb(_b: Any, s_slug: str = snap.slug, s_id: str = snap.snapshot_id) -> None:
+                        try:
+                            res = self.controller.rollback_mod(s_slug, s_id)
+                            self._refresh_all()
+                            _refresh_list()
+                            msg = f"Rolled back {res.mod.slug!r} ({res.previous_version or '-'} -> {res.mod.version})."
+                            summary_lbl.set_label(msg)
+                            self._set_status(msg)
+                        except Exception as exc:
+                            summary_lbl.set_label(f"Rollback error: {exc}")
+                            self._set_status(f"Error: {exc}")
+
+                    btn_rb = make_gtk_icon_button(
+                        "update",
+                        "Roll Back",
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        css_class="llamapkg-primary",
+                        icon_size=14,
+                        accessible_label=f"Roll back {snap.name} to version {snap.version}",
+                        tooltip=f"Restore {snap.name} back to version {snap.version}",
+                    )
+                    btn_rb.connect("clicked", _do_rb)
+                    rbox.append(btn_rb)
+
+                    def _do_del(_b: Any, s_slug: str = snap.slug, s_id: str = snap.snapshot_id) -> None:
+                        try:
+                            self.controller.delete_rollback_snapshot(s_slug, s_id)
+                            _refresh_list()
+                        except Exception as exc:
+                            summary_lbl.set_label(f"Delete error: {exc}")
+
+                    btn_del = make_gtk_icon_button(
+                        "trash",
+                        "",
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        css_class="llamapkg-danger",
+                        icon_size=14,
+                        accessible_label=f"Delete rollback snapshot {snap.snapshot_id}",
+                        tooltip=f"Permanently delete rollback snapshot {snap.snapshot_id}",
+                    )
+                    btn_del.connect("clicked", _do_del)
+                    rbox.append(btn_del)
+                    rb_list.append(rbox)
+
+            _refresh_list()
+
+            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_clear = self._make_plain_btn(
+                "Clear All History",
+                description="Permanently delete all stored rollback snapshots in this view",
+            )
+
+            def _do_clear(_b: Any) -> None:
+                removed, freed = self.controller.clear_rollback_snapshots(slug=slug, keep=0)
+                _refresh_list()
+                msg = f"Cleared {removed} rollback snapshot(s) ({format_size_bytes(freed)} freed)."
+                summary_lbl.set_label(msg)
+                self._set_status(msg)
+
+            btn_clear.connect("clicked", _do_clear)
+            bar.append(btn_clear)
+
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            bar.append(spacer)
+
+            btn_close = self._make_plain_btn(
+                "Close", description="Close the Pre-Update Version Rollback dialog", shortcut="Esc"
+            )
+            btn_close.connect("clicked", lambda _: dlg.close())
+            bar.append(btn_close)
+            outer.append(bar)
+
+            self._attach_esc_close(dlg)
             dlg.set_child(outer)
             dlg.present()
 

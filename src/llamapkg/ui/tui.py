@@ -514,6 +514,19 @@ class LlamaPkgTUI:
                     rows.append((f"  ArchiveSHA: {m.archive_sha256 or '-'}", curses.A_DIM))
                     rows.append((f"  Staging:    {info.staging_dir}", curses.A_DIM))
                     rows.append((f"  Timestamps: installed {m.installed_at[:19]} | updated {m.updated_at[:19]}", curses.A_DIM))
+                    rollbacks = self.controller.list_rollback_snapshots(m.slug)
+                    if rollbacks:
+                        rows.append(
+                            (f"  Rollback History ({len(rollbacks)} pre-update snapshot(s)):", curses.A_BOLD)
+                        )
+                        for idx, rb in enumerate(rollbacks[:3], 1):
+                            rows.append(
+                                (
+                                    f"    [{idx}] v{rb.version} (replaced by {rb.replaced_by_version or '-'}, "
+                                    f"{rb.file_count}f, {format_size_bytes(rb.size_bytes)}, {rb.captured_at[:19]})",
+                                    0,
+                                )
+                            )
                     rows.append((f"  Files ({len(info.files)}, {format_size_bytes(info.total_size_bytes)}):", curses.A_BOLD))
                     for f in info.files:
                         sha_s = f.sha256[:10] if f.sha256 else "-"
@@ -524,9 +537,10 @@ class LlamaPkgTUI:
                                 0 if f.deployed_exists else curses.A_DIM,
                             )
                         )
+                    rb_hint = "  [R] roll back to previous version" if rollbacks else ""
                     details = [
                         f"Inspecting {m.slug} — press [v], [Esc], or [Enter] to return to Mods list.",
-                        "Keys: [s] open staging folder  [o] open primary URL  [a] open alternate link",
+                        f"Keys: [s] open staging folder  [o] open primary URL  [a] open alternate link{rb_hint}",
                     ]
                     return rows, details
 
@@ -1411,6 +1425,12 @@ class LlamaPkgTUI:
                 elif ch == ord("a"):
                     _, msg = self.controller.open_mod_page(self.inspecting_slug, alt="__FIRST__")
                     self.status_message = msg
+                elif ch == ord("R"):
+                    res = self.controller.rollback_mod(self.inspecting_slug)
+                    self.status_message = (
+                        f"Rolled back {res.mod.slug!r} "
+                        f"({res.previous_version or '-'} -> {res.mod.version})."
+                    )
                 return
 
             if self.showing_updates:

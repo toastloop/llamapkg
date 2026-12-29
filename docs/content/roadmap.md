@@ -9,7 +9,7 @@ LlamaPkg is actively developed. Here is what's planned next—contributions, tra
 - **Patch Compatibility Status Checker (Available):** Cross-reference installed mods against user-configurable community status JSON feeds or local `.json` files (`BROKEN`, `UPDATE`, `UPDATED`, and `COMPATIBLE` badges on Mod cards, Doctor, Patch Day Safe Mode, TUI `K`, and `llamapkg compat`).
 - **CAS CC Batch Fixer (Available — Sims 4 Studio-lite):** Pure-Python DBPF 2.1 / CASP inspector & lossless batch fixer with automatic rollback backups (**Disallow for Random (Townies)**, **Enable Both Genders**, **Enable Teen → Elder**, **Clear Deprecated**, and `#RRGGBB` swatch/flag inspection via CLI, Qt6, GTK4, and TUI).
 - **Save-Linked Profiles & Launch Presets (Available):** Tie a Mod Profile, Pack Disabler override (`-disablepacks:...`), and optional pre-launch saves backup to a specific Sims 4 Save slot (`Slot_*.save`) so one click (or `llamapkg play --profile <name>`) switches mods, applies pack overrides, clears stale cache, backs up saves, and launches the game.
-- **Pre-Update Version Rollback:** Automatically keep the prior version of a mod in staging during updates so you can roll back in one click if a new release breaks a save.
+- **Pre-Update Version Rollback (Available):** Automatically snapshots the prior version of every mod when applying updates (keeping up to 3 versions per mod) so you can roll back in one click via `Mod Info`, `Updates ▾ → Version Rollback History...`, TUI Inspector `R`, or `llamapkg rollback apply <slug>`.
 
 ### Everyday UX & Polish
 

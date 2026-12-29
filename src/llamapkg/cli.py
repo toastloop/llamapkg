@@ -118,6 +118,12 @@ from llamapkg.providers import (
     parse_patreon_url,
     parse_web_url,
 )
+from llamapkg.rollback import (
+    delete_rollback_snapshot,
+    list_rollback_snapshots,
+    prune_rollback_snapshots,
+    rollback_mod,
+)
 from llamapkg.saves import (
     create_save_backup,
     delete_save_backup,
@@ -2041,6 +2047,94 @@ def _cmd_trash(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> 
             print("Trash is already empty.")
         else:
             print(f"Emptied Trash: permanently deleted {count} item(s) ({_format_size(freed)} freed).")
+        return 0
+
+    return 2
+
+
+def _cmd_rollback(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    action = args.rollback_action
+    if action == "list":
+        snaps = list_rollback_snapshots(paths, slug=getattr(args, "slug", None))
+        if _use_json(args):
+            _print_json({"snapshots": [s.to_dict() for s in snaps]})
+            return 0
+        if not snaps:
+            target = f" for {args.slug!r}" if getattr(args, "slug", None) else ""
+            print(f"No pre-update rollback snapshots found{target}.")
+            return 0
+        header = (
+            f"{'SNAPSHOT ID':34s} {'SLUG':18s} {'SAVED VER':12s} {'REPLACED BY':12s} "
+            f"{'FILES':>5s} {'SIZE':>9s}  CAPTURED"
+        )
+        print(header)
+        print("-" * len(header))
+        for snap in snaps:
+            print(
+                f"{snap.snapshot_id:34.34s} {snap.slug:18.18s} {snap.version:12.12s} "
+                f"{(snap.replaced_by_version or '-'):12.12s} "
+                f"{snap.file_count:5d} {_format_size(snap.size_bytes):>9s}  {snap.captured_at[:19]}"
+            )
+        return 0
+
+    if action == "apply":
+        db = Database(paths.db_file)
+        mods_dir, game_data_dir, _ = resolve_mods_dir(
+            config, explicit_mods_dir=_explicit_mods_dir(args)
+        )
+        res = rollback_mod(
+            args.slug,
+            paths=paths,
+            config=config,
+            db=db,
+            mods_dir=mods_dir,
+            snapshot_id=getattr(args, "snapshot_id", None),
+            game_data_dir=game_data_dir,
+            clear_cache=not bool(getattr(args, "no_clear_cache", False)),
+            snapshot_current=not bool(getattr(args, "no_snapshot_current", False)),
+            force=bool(getattr(args, "force", False)),
+        )
+        if _use_json(args):
+            _print_json(res.to_dict())
+            return 0
+        prev_str = f" from {res.previous_version}" if res.previous_version else ""
+        print(
+            f"Rolled back {res.mod.slug!r}{prev_str} -> {res.mod.version} "
+            f"({res.deployed_count} file(s) deployed)."
+        )
+        if res.saved_replaced_snapshot is not None:
+            print(
+                f"  Saved replaced version ({res.saved_replaced_snapshot.version}) as rollback "
+                f"{res.saved_replaced_snapshot.snapshot_id}."
+            )
+        if res.cache_cleared:
+            print("  Cleared localthumbcache.package.")
+        return 0
+
+    if action == "delete":
+        snap = delete_rollback_snapshot(paths, args.slug, args.snapshot_id)
+        if _use_json(args):
+            _print_json({"deleted": snap.to_dict()})
+            return 0
+        print(
+            f"Deleted rollback snapshot {snap.snapshot_id} for {snap.slug!r} "
+            f"({snap.version}, {_format_size(snap.size_bytes)})."
+        )
+        return 0
+
+    if action == "clear":
+        removed, freed = prune_rollback_snapshots(
+            paths,
+            slug=getattr(args, "slug", None),
+            keep=int(getattr(args, "keep", 0)),
+        )
+        if _use_json(args):
+            _print_json({"removed_count": removed, "freed_bytes": freed})
+            return 0
+        if removed == 0:
+            print("No rollback snapshots matched for removal.")
+        else:
+            print(f"Cleared {removed} rollback snapshot(s) ({_format_size(freed)} freed).")
         return 0
 
     return 2
@@ -5313,6 +5407,69 @@ def build_parser() -> argparse.ArgumentParser:
         help="Permanently delete all items in Trash.",
     )
     p_tr_empty.set_defaults(handler=_cmd_trash)
+
+    # rollback (Pre-Update Version Rollback)
+    p_rb = sub.add_parser(
+        "rollback",
+        parents=[common],
+        help="List, apply, or clear automatic pre-update mod version rollback snapshots.",
+    )
+    rb_sub = p_rb.add_subparsers(dest="rollback_action", required=True)
+
+    p_rb_list = rb_sub.add_parser(
+        "list",
+        parents=[common],
+        help="List stored pre-update version rollback snapshots (all mods or one slug).",
+    )
+    p_rb_list.add_argument("slug", nargs="?", help="Optional mod slug to filter snapshots.")
+    p_rb_list.set_defaults(handler=_cmd_rollback)
+
+    p_rb_apply = rb_sub.add_parser(
+        "apply",
+        parents=[common],
+        help="Roll back an updated mod to its previous captured version (or a specific snapshot ID).",
+    )
+    p_rb_apply.add_argument("slug", help="Mod slug to roll back.")
+    p_rb_apply.add_argument(
+        "snapshot_id",
+        nargs="?",
+        help="Optional snapshot ID, prefix, or saved version (defaults to the most recent snapshot).",
+    )
+    p_rb_apply.add_argument(
+        "--no-clear-cache",
+        action="store_true",
+        help="Do not delete localthumbcache.package after rolling back.",
+    )
+    p_rb_apply.add_argument(
+        "--no-snapshot-current",
+        action="store_true",
+        help="Do not keep a rollback snapshot of the currently active version before reverting.",
+    )
+    p_rb_apply.add_argument("--force", action="store_true", help="Overwrite conflicting unmanaged files.")
+    p_rb_apply.set_defaults(handler=_cmd_rollback)
+
+    p_rb_del = rb_sub.add_parser(
+        "delete",
+        parents=[common],
+        help="Permanently delete one stored rollback snapshot.",
+    )
+    p_rb_del.add_argument("slug", help="Mod slug.")
+    p_rb_del.add_argument("snapshot_id", help="Snapshot ID, prefix, or saved version.")
+    p_rb_del.set_defaults(handler=_cmd_rollback)
+
+    p_rb_clear = rb_sub.add_parser(
+        "clear",
+        parents=[common],
+        help="Clear stored rollback snapshots (for one mod or all mods) to reclaim disk space.",
+    )
+    p_rb_clear.add_argument("slug", nargs="?", help="Optional mod slug (omit to clear across all mods).")
+    p_rb_clear.add_argument(
+        "--keep",
+        type=int,
+        default=0,
+        help="Keep the N newest snapshots per mod (default: 0 = delete all).",
+    )
+    p_rb_clear.set_defaults(handler=_cmd_rollback)
 
     # completion
     p_open = sub.add_parser(

@@ -153,6 +153,14 @@ from llamapkg.providers import (
     parse_patreon_url,
     parse_web_url,
 )
+from llamapkg.rollback import (
+    RollbackResult,
+    RollbackSnapshot,
+    delete_rollback_snapshot,
+    list_rollback_snapshots,
+    prune_rollback_snapshots,
+    rollback_mod,
+)
 from llamapkg.saves import (
     SaveBackupRecord,
     SaveRestoreResult,
@@ -1538,6 +1546,48 @@ class LlamaPkgController:
 
     def empty_trash(self) -> tuple[int, int]:
         return empty_trash(paths=self.paths)
+
+    # ── Pre-Update Version Rollback ──────────────────────────────────────────
+
+    def list_rollback_snapshots(self, slug: str | None = None) -> list[RollbackSnapshot]:
+        return list_rollback_snapshots(self.paths, slug=slug)
+
+    def rollback_mod(
+        self,
+        slug: str,
+        snapshot_id: str | None = None,
+        *,
+        clear_cache: bool = True,
+        snapshot_current: bool = True,
+        force: bool = False,
+    ) -> RollbackResult:
+        mods_dir = self._require_mods_dir()
+        res = rollback_mod(
+            slug,
+            paths=self.paths,
+            config=self.config,
+            db=self.db,
+            mods_dir=mods_dir,
+            snapshot_id=snapshot_id,
+            game_data_dir=self.game_data_dir,
+            clear_cache=clear_cache,
+            snapshot_current=snapshot_current,
+            force=force,
+        )
+        if res.cache_cleared:
+            self._thumbcache_index = None
+        return res
+
+    def delete_rollback_snapshot(self, slug: str, snapshot_id: str) -> RollbackSnapshot:
+        return delete_rollback_snapshot(self.paths, slug, snapshot_id)
+
+    def clear_rollback_snapshots(
+        self,
+        slug: str | None = None,
+        *,
+        keep: int = 0,
+    ) -> tuple[int, int]:
+        return prune_rollback_snapshots(self.paths, slug=slug, keep=keep)
 
     def scan_tray(self) -> TrayScanReport:
         if self.tray_dir is None:

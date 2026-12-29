@@ -148,9 +148,10 @@ class InstallReport:
     skipped_tray_files: list[str] = field(default_factory=list)
     ignored_junk_count: int = 0
     warnings: list[str] = field(default_factory=list)
+    rollback_snapshot_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "mod": self.mod.to_dict(),
             "deployed_count": self.deployed_count,
             "hoisted_scripts": [
@@ -160,6 +161,9 @@ class InstallReport:
             "ignored_junk_count": self.ignored_junk_count,
             "warnings": list(self.warnings),
         }
+        if self.rollback_snapshot_id:
+            payload["rollback_snapshot_id"] = self.rollback_snapshot_id
+        return payload
 
 
 @dataclass(slots=True)

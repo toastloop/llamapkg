@@ -2076,9 +2076,12 @@ class ModInfoDialog(QtWidgets.QDialog):
         controller: LlamaPkgController,
         slug: str,
         parent: QtWidgets.QWidget | None = None,
+        *,
+        on_changed: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.controller = controller
+        self._on_changed = on_changed
         self.inspection = controller.inspect_mod(slug)
         mod = self.inspection.mod
 
@@ -2199,6 +2202,13 @@ class ModInfoDialog(QtWidgets.QDialog):
                 color=PALETTE["text_secondary"],
             ),
         )
+        rollbacks = self.controller.list_rollback_snapshots(mod.slug)
+        if rollbacks:
+            rb_summary = ", ".join(f"{r.version} ({r.captured_at[:10]})" for r in rollbacks[:3])
+            meta_form.addRow(
+                "Rollback History:",
+                _sel_label(f"{len(rollbacks)} snapshot(s): {rb_summary}", color=PALETTE["amber_light"]),
+            )
         root.addWidget(meta_box)
 
         # Deployed & staged files table
@@ -2279,6 +2289,17 @@ class ModInfoDialog(QtWidgets.QDialog):
             btn_url.clicked.connect(lambda: self.controller.open_mod_page(mod.slug))
             bar.addWidget(btn_url)
 
+        if rollbacks:
+            latest_rb = rollbacks[0]
+            btn_rb = _make_btn(
+                f"Roll Back ({latest_rb.version})...",
+                "update",
+                variant="amber",
+                description=f"Open pre-update version rollback history for {mod.name} (latest snapshot: {latest_rb.version})",
+            )
+            btn_rb.clicked.connect(self._on_open_rollbacks)
+            bar.addWidget(btn_rb)
+
         bar.addStretch(1)
         btn_close = _make_plain_btn(
             "Close",
@@ -2293,6 +2314,203 @@ class ModInfoDialog(QtWidgets.QDialog):
         ok, msg = self.controller.open_mod_staging_folder(self.inspection.mod.slug)
         if not ok:
             QtWidgets.QMessageBox.warning(self, __app_name__, msg)
+
+    def _on_open_rollbacks(self) -> None:
+        dlg = RollbackDialog(
+            self.controller,
+            self,
+            slug=self.inspection.mod.slug,
+            on_changed=self._on_changed,
+        )
+        dlg.exec()
+        if dlg.did_rollback:
+            self.accept()
+
+
+class RollbackDialog(QtWidgets.QDialog):
+    """Modal dialog to inspect and restore automatic pre-update mod version snapshots."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        parent: QtWidgets.QWidget | None = None,
+        *,
+        slug: str | None = None,
+        on_changed: Callable[[], None] | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.slug = slug
+        self._on_changed = on_changed
+        self.did_rollback = False
+        self._snapshots: list[Any] = []
+
+        scope = f" — {slug}" if slug else ""
+        self.setWindowTitle(f"Pre-Update Version Rollback{scope} — {__app_name__}")
+        self.resize(840, 460)
+        set_qt_a11y(
+            self,
+            name="Pre-Update Version Rollback History",
+            description="Restore a mod to a previously installed version captured automatically before an update",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        intro = QtWidgets.QLabel(
+            "LlamaPkg automatically snapshots the previous version of every mod when you apply an update. "
+            "Select a snapshot below to roll back in one click (your current version is also saved so rollback is reversible)."
+        )
+        intro.setObjectName("BannerSubtitle")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        self.summary_label = QtWidgets.QLabel("")
+        self.summary_label.setObjectName("BannerSubtitle")
+        root.addWidget(self.summary_label)
+
+        self.table = QtWidgets.QTableWidget(0, 6)
+        self.table.setItemDelegate(_NoFocusDelegate(self.table))
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(32)
+        self.table.setHorizontalHeaderLabels(
+            ["Mod", "Saved Version", "Replaced By", "Files / Size", "Captured (UTC)", "Snapshot ID"]
+        )
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        hdr = self.table.horizontalHeader()
+        hdr.setHighlightSections(False)
+        hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        hdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        set_qt_a11y(
+            self.table,
+            name="Pre-update rollback snapshots table",
+            description="List of previous mod versions available for one-click rollback",
+        )
+        root.addWidget(self.table, 1)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.setSpacing(8)
+        self.btn_rollback = _make_btn(
+            "Roll Back Selected",
+            "update",
+            variant="primary",
+            description="Restore the selected mod back to this captured pre-update version",
+        )
+        self.btn_rollback.clicked.connect(self._on_rollback_selected)
+        bar.addWidget(self.btn_rollback)
+
+        self.btn_delete = _make_btn(
+            "Delete Snapshot",
+            "trash",
+            variant="danger",
+            description="Permanently delete the selected rollback snapshot to reclaim disk space",
+        )
+        self.btn_delete.clicked.connect(self._on_delete_selected)
+        bar.addWidget(self.btn_delete)
+
+        self.btn_clear = _make_plain_btn(
+            "Clear All History",
+            description="Permanently delete all stored rollback snapshots in this view",
+        )
+        self.btn_clear.clicked.connect(self._on_clear_all)
+        bar.addWidget(self.btn_clear)
+
+        bar.addStretch(1)
+        btn_close = _make_plain_btn(
+            "Close",
+            description="Close the Pre-Update Version Rollback dialog",
+            shortcut="Esc",
+        )
+        btn_close.clicked.connect(self.accept)
+        bar.addWidget(btn_close)
+        root.addLayout(bar)
+
+        self._populate()
+
+    def _populate(self) -> None:
+        self._snapshots = self.controller.list_rollback_snapshots(slug=self.slug)
+        total_bytes = sum(s.size_bytes for s in self._snapshots)
+        self.table.setRowCount(len(self._snapshots))
+        for r, snap in enumerate(self._snapshots):
+            vals = [
+                f"{snap.name} ({snap.slug})",
+                snap.version,
+                snap.replaced_by_version or "-",
+                f"{snap.file_count}f · {format_size_bytes(snap.size_bytes)}",
+                snap.captured_at[:19].replace("T", " "),
+                snap.snapshot_id,
+            ]
+            for c, val in enumerate(vals):
+                item = QtWidgets.QTableWidgetItem(val)
+                if c == 1:
+                    item.setForeground(QtGui.QColor(PALETTE["emerald_light"]))
+                elif c == 2:
+                    item.setForeground(QtGui.QColor(PALETTE["amber_light"]))
+                elif c in (4, 5):
+                    item.setForeground(QtGui.QColor(PALETTE["text_secondary"]))
+                self.table.setItem(r, c, item)
+        if self._snapshots:
+            self.table.selectRow(0)
+            self.summary_label.setText(
+                f"{len(self._snapshots)} rollback snapshot(s) stored ({format_size_bytes(total_bytes)})."
+            )
+        else:
+            self.summary_label.setText(
+                "No pre-update rollback snapshots stored yet. Updating any mod automatically saves its previous version here."
+            )
+        has_any = bool(self._snapshots)
+        self.btn_rollback.setEnabled(has_any)
+        self.btn_delete.setEnabled(has_any)
+        self.btn_clear.setEnabled(has_any)
+
+    def _selected_snapshot(self) -> Any | None:
+        row = self.table.currentRow()
+        if 0 <= row < len(self._snapshots):
+            return self._snapshots[row]
+        return None
+
+    def _on_rollback_selected(self) -> None:
+        snap = self._selected_snapshot()
+        if snap is None:
+            return
+        try:
+            res = self.controller.rollback_mod(snap.slug, snap.snapshot_id)
+            self.did_rollback = True
+            self._populate()
+            if self._on_changed is not None:
+                self._on_changed()
+            self.summary_label.setText(
+                f"Rolled back {res.mod.slug!r} ({res.previous_version or '-'} -> {res.mod.version})."
+            )
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
+
+    def _on_delete_selected(self) -> None:
+        snap = self._selected_snapshot()
+        if snap is None:
+            return
+        try:
+            self.controller.delete_rollback_snapshot(snap.slug, snap.snapshot_id)
+            self._populate()
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
+
+    def _on_clear_all(self) -> None:
+        try:
+            removed, freed = self.controller.clear_rollback_snapshots(slug=self.slug, keep=0)
+            self._populate()
+            self.summary_label.setText(
+                f"Cleared {removed} rollback snapshot(s) ({format_size_bytes(freed)} freed)."
+            )
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
 
 
 class AdoptModsDialog(QtWidgets.QDialog):
@@ -6271,7 +6489,7 @@ class QuickPreviewDialog(QtWidgets.QDialog):
             return
         try:
             if self.kind == "mod":
-                ModInfoDialog(self.controller, slug, self).exec()
+                ModInfoDialog(self.controller, slug, self, on_changed=self.refresh_all).exec()
             else:
                 TrayInfoDialog(self.controller, slug, self).exec()
         except Exception as exc:
@@ -7231,6 +7449,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             tooltip="Scan your browser Downloads folder and import verified mod updates",
             shortcut="Ctrl+D",
         )
+        updates_menu.addSeparator()
+        _add_menu_action(
+            updates_menu,
+            "Version Rollback History...",
+            "update",
+            self._on_rollbacks,
+            tooltip="Inspect and roll back mods to their previous pre-update version in one click",
+        )
         top.addWidget(btn_updates_menu)
         layout.addLayout(top)
 
@@ -7730,7 +7956,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage("Select a mod first to inspect its files and metadata.")
             return
         try:
-            dialog = ModInfoDialog(self.controller, slug, self)
+            dialog = ModInfoDialog(self.controller, slug, self, on_changed=self.refresh_all)
             dialog.exec()
         except Exception as exc:
             self._show_error(str(exc))
@@ -8023,6 +8249,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self,
             on_changed=self.refresh_all,
             auto_check=True,
+        )
+        dialog.exec()
+
+    def _on_rollbacks(self) -> None:
+        dialog = RollbackDialog(
+            self.controller,
+            self,
+            on_changed=self.refresh_all,
         )
         dialog.exec()
 
