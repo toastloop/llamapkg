@@ -340,11 +340,16 @@ class PatreonProvider(ModProvider):
                 return body, diag
         except urllib_error.HTTPError as exc:
             elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+            resp_headers = dict(exc.headers.items()) if exc.headers else {}
             try:
                 err_body = exc.read().decode("utf-8", errors="replace")
             except Exception:
                 err_body = ""
-            resp_headers = dict(exc.headers.items()) if exc.headers else {}
+            finally:
+                try:
+                    exc.close()
+                except Exception:
+                    pass
             snippet = err_body[:BODY_SNIPPET_LIMIT]
 
             if _is_cloudflare_block(exc.code, resp_headers, snippet):

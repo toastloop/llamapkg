@@ -445,7 +445,7 @@ Installed-Size: ${installed_kb}
 Maintainer: ${MAINTAINER}
 Homepage: ${APP_URL}
 Depends: python3 (>= 3.11)
-Recommends: python3-pyqt6 | python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, p7zip-full, libnotify-bin, ffmpeg
+Recommends: python3-pyqt6 | python3-gi, qt6-svg-plugins, gir1.2-gtk-4.0, gir1.2-adw-1, p7zip-full, libnotify-bin, ffmpeg
 Description: ${APP_SUMMARY}
  LlamaPkg is an unofficial, fan-made, Linux-native package manager for
  The Sims 4 (Steam/Proton, Flatpak Steam, Heroic, Lutris, and Bottles).

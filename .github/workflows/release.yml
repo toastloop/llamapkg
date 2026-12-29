@@ -73,9 +73,11 @@ jobs:
             desktop-file-utils \
             ffmpeg \
             p7zip-full \
+            libqt6svg6 \
             dpkg-dev \
             libarchive-tools \
             zstd
+          sudo apt-get install -y --no-install-recommends qt6-svg-plugins || true
 
       - name: Run full test suite
         env:

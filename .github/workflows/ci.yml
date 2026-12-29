@@ -28,7 +28,12 @@ jobs:
             libxkbcommon0 \
             desktop-file-utils \
             ffmpeg \
-            p7zip-full
+            p7zip-full \
+            libqt6svg6 \
+            dpkg-dev \
+            libarchive-tools \
+            zstd
+          sudo apt-get install -y --no-install-recommends qt6-svg-plugins || true
 
       - name: Run full unit test suite (Qt6 offscreen + GTK4 CSS/icon/a11y + CLI + TUI)
         env:
