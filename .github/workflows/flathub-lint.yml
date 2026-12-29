@@ -35,10 +35,13 @@ jobs:
             org.gnome.Sdk//51 \
             org.flatpak.Builder
 
-      - name: Build Flatpak OSTree repo with official flathub-build
+      - name: Build Flatpak OSTree repo (with Flathub screenshot mirroring)
         run: |
-          flatpak run --command=flathub-build org.flatpak.Builder \
-            --disable-rofiles-fuse \
+          flatpak-builder --force-clean \
+            --mirror-screenshots-url=https://dl.flathub.org/media \
+            --compose-url-policy=full \
+            --repo=repo \
+            flatpak-build \
             packaging/flatpak/io.github.toastloop.LlamaPkg.yml
 
       - name: Run flatpak-builder-lint (manifest, appstream, repo)
