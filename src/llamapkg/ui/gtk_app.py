@@ -77,7 +77,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.mods_listbox: Any = None
             self.mods_grid_flow: Any = None
             self.mods_view_stack: Any = None
-            self._mods_view_mode: str = "list"
+            self._mods_view_mode: str = "grid"
             self.search_entry: Any = None
             self.cat_dropdown: Any = None
             self.state_dropdown: Any = None
@@ -88,7 +88,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.tray_listbox: Any = None
             self.tray_grid_flow: Any = None
             self.tray_view_stack: Any = None
-            self._tray_view_mode: str = "list"
+            self._tray_view_mode: str = "grid"
             self.tray_search_entry: Any = None
             self.tray_path_label: Any = None
             self.diag_buffer: Any = None
@@ -672,7 +672,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             btn_vlist = Gtk.ToggleButton()
             btn_vlist.add_css_class("llamapkg-nav-btn")
-            btn_vlist.set_active(True)
             btn_vlist.set_child(make_gtk_image("view_list", Gtk, Gdk, GLib, size=16))
             set_gtk_a11y(
                 btn_vlist,
@@ -685,6 +684,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             btn_vgrid = Gtk.ToggleButton()
             btn_vgrid.add_css_class("llamapkg-nav-btn")
             btn_vgrid.set_group(btn_vlist)
+            btn_vgrid.set_active(True)
             btn_vgrid.set_child(make_gtk_image("view_grid", Gtk, Gdk, GLib, size=16))
             set_gtk_a11y(
                 btn_vgrid,
@@ -829,7 +829,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.mods_view_stack.set_vexpand(True)
             self.mods_view_stack.add_named(scrolled, "list")
             self.mods_view_stack.add_named(grid_scroll, "grid")
-            self.mods_view_stack.set_visible_child_name("list")
+            self.mods_view_stack.set_visible_child_name("grid")
             box.append(self.mods_view_stack)
 
             # Contextual multi-select batch action bar (shown when 1+ mods are checked)
@@ -3273,7 +3273,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             btn_t_list = Gtk.ToggleButton()
             btn_t_list.add_css_class("llamapkg-nav-btn")
-            btn_t_list.set_active(True)
             btn_t_list.set_child(make_gtk_image("view_list", Gtk, Gdk, GLib, size=16))
             set_gtk_a11y(
                 btn_t_list,
@@ -3286,6 +3285,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             btn_t_grid = Gtk.ToggleButton()
             btn_t_grid.add_css_class("llamapkg-nav-btn")
             btn_t_grid.set_group(btn_t_list)
+            btn_t_grid.set_active(True)
             btn_t_grid.set_child(make_gtk_image("view_grid", Gtk, Gdk, GLib, size=16))
             set_gtk_a11y(
                 btn_t_grid,
@@ -3413,7 +3413,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.tray_view_stack.set_vexpand(True)
             self.tray_view_stack.add_named(scrolled, "list")
             self.tray_view_stack.add_named(tgrid_scroll, "grid")
-            self.tray_view_stack.set_visible_child_name("list")
+            self.tray_view_stack.set_visible_child_name("grid")
             box.append(self.tray_view_stack)
 
             # Contextual Tray multi-select batch bar (shown when 1+ Tray items are checked)

@@ -5800,8 +5800,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.state_filter.currentTextChanged.connect(self.refresh_mods_table)
         top.addWidget(self.state_filter)
 
-        # List / Card Grid view switcher
-        self._view_mode = "list"
+        # List / Card Grid view switcher (Card Grid is default)
+        self._view_mode = "grid"
         self._selected_grid_slug: str | None = None
         self._selected_grid_slugs: set[str] = set()
         self._grid_order: list[str] = []
@@ -5816,7 +5816,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         self.btn_view_list.setProperty("viewToggle", "true")
         self.btn_view_list.setCheckable(True)
-        self.btn_view_list.setChecked(True)
+        self.btn_view_list.setChecked(False)
         self.btn_view_list.clicked.connect(lambda: self.set_mods_view_mode("list"))
         top.addWidget(self.btn_view_list)
 
@@ -5829,6 +5829,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         self.btn_view_grid.setProperty("viewToggle", "true")
         self.btn_view_grid.setCheckable(True)
+        self.btn_view_grid.setChecked(True)
         self.btn_view_grid.clicked.connect(lambda: self.set_mods_view_mode("grid"))
         top.addWidget(self.btn_view_grid)
 
@@ -5945,6 +5946,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.mods_view_stack = QtWidgets.QStackedWidget()
         self.mods_view_stack.addWidget(self.mods_table)
         self.mods_view_stack.addWidget(self.mods_grid_scroll)
+        self.mods_view_stack.setCurrentIndex(1)
         layout.addWidget(self.mods_view_stack, 1)
 
         # Contextual multi-select batch action bar (shown whenever 2+ mods are selected)
@@ -6682,7 +6684,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         top.addWidget(self.tray_search_input, 1)
 
         # Tray List / Card Grid view switcher
-        self._tray_view_mode = "list"
+        self._tray_view_mode = "grid"
         self._selected_tray_grid_slug: str | None = None
         self._selected_tray_grid_slugs: set[str] = set()
         self._tray_grid_order: list[str] = []
@@ -6697,7 +6699,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         self.btn_tray_view_list.setProperty("viewToggle", "true")
         self.btn_tray_view_list.setCheckable(True)
-        self.btn_tray_view_list.setChecked(True)
+        self.btn_tray_view_list.setChecked(False)
         self.btn_tray_view_list.clicked.connect(lambda: self.set_tray_view_mode("list"))
         top.addWidget(self.btn_tray_view_list)
 
@@ -6710,6 +6712,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         self.btn_tray_view_grid.setProperty("viewToggle", "true")
         self.btn_tray_view_grid.setCheckable(True)
+        self.btn_tray_view_grid.setChecked(True)
         self.btn_tray_view_grid.clicked.connect(lambda: self.set_tray_view_mode("grid"))
         top.addWidget(self.btn_tray_view_grid)
 
@@ -6847,6 +6850,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.tray_view_stack = QtWidgets.QStackedWidget()
         self.tray_view_stack.addWidget(self.tray_table)
         self.tray_view_stack.addWidget(self.tray_grid_scroll)
+        self.tray_view_stack.setCurrentIndex(1)
         layout.addWidget(self.tray_view_stack, 1)
 
         # Contextual Tray multi-select batch bar (shown whenever 2+ Tray items are selected)

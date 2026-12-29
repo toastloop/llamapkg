@@ -467,6 +467,14 @@ class TestQt6OffscreenGUI(unittest.TestCase):
 
             win = LlamaPkgQtWindow(controller)
             try:
+                # Both Mods and Tray default to Card Grid View.
+                self.assertEqual(win.mods_view_stack.currentIndex(), 1)
+                self.assertTrue(win.btn_view_grid.isChecked())
+                self.assertFalse(win.btn_view_list.isChecked())
+                self.assertEqual(win.tray_view_stack.currentIndex(), 1)
+                self.assertTrue(win.btn_tray_view_grid.isChecked())
+                self.assertFalse(win.btn_tray_view_list.isChecked())
+
                 self.assertEqual(win.mods_table.rowCount(), 2)
                 # Filter by search input.
                 win.search_input.setText("mccc")
