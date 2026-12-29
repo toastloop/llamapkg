@@ -1,6 +1,6 @@
 app-id: io.github.toastloop.LlamaPkg
 runtime: org.gnome.Platform
-runtime-version: '47'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 command: llamapkg-flatpak
 
@@ -11,34 +11,31 @@ finish-args:
   - --socket=wayland
   - --device=dri
 
-  # Network access for CurseForge, Patreon, and custom creator website update checks
+  # Network access for CurseForge, Patreon, itch.io, and custom creator website update checks
   - --share=network
 
   # Accessibility (Orca / AT-SPI2 screen reader integration)
   - --talk-name=org.a11y.Bus
 
-  # Desktop portals (native file chooser & opening Mods/Tray/Saves/URLs)
-  - --talk-name=org.freedesktop.portal.Desktop
-
-  # Watched browser Downloads folder for manual CurseForge / Patreon / Web handoff
+  # Watched browser Downloads folder for manual CurseForge / Patreon / itch.io / Web handoff
   - --filesystem=xdg-download
 
-  # Common Linux Sims 4 (AppID 1222670) Proton & Bottles prefixes
+  # Common Linux Sims 4 (AppID 1222670) Proton, Heroic, Lutris & Bottles prefixes
   # Users with custom Steam library drives can grant access via:
   #   flatpak override --user --filesystem=/path/to/SteamLibrary io.github.toastloop.LlamaPkg
-  - --filesystem=~/.local/share/Steam/steamapps/compatdata/1222670:rw
-  - --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro
+  - --filesystem=xdg-data/Steam/steamapps/compatdata/1222670:rw
+  - --filesystem=xdg-data/Steam/steamapps/libraryfolders.vdf:ro
   - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/compatdata/1222670:rw
   - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
   - --filesystem=~/.var/app/com.usebottles.bottles/data/bottles:rw
   - --filesystem=~/Games/Heroic/Prefixes:rw
-  - --filesystem=~/.config/heroic/GamesConfig:ro
-  - --filesystem=~/.config/lutris:ro
-  - --filesystem=~/.local/share/lutris:ro
+  - --filesystem=xdg-config/heroic/GamesConfig:ro
+  - --filesystem=xdg-config/lutris:ro
+  - --filesystem=xdg-data/lutris:ro
 
 modules:
-  # LlamaPkg has zero third-party Python runtime dependencies; org.gnome.Platform 47
-  # already includes Python 3.12, GTK 4, libadwaita 1, and PyGObject.
+  # LlamaPkg has zero third-party Python runtime dependencies; org.gnome.Platform 51
+  # already includes Python 3, GTK 4, libadwaita 1, and PyGObject.
   - name: llamapkg
     buildsystem: simple
     build-commands:

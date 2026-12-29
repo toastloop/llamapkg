@@ -1,0 +1,53 @@
+name: Flathub Lint
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packaging/flatpak/**"
+      - "assets/io.github.toastloop.LlamaPkg.*"
+      - ".github/workflows/flathub-lint.yml"
+  pull_request:
+    paths:
+      - "packaging/flatpak/**"
+      - "assets/io.github.toastloop.LlamaPkg.*"
+      - ".github/workflows/flathub-lint.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flathub-lint:
+    name: Validate Flatpak manifest, AppStream & repo with flatpak-builder-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Flatpak, GNOME 51 runtime/SDK & org.flatpak.Builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub \
+            org.gnome.Platform//51 \
+            org.gnome.Sdk//51 \
+            org.flatpak.Builder
+
+      - name: Build Flatpak OSTree repo
+        run: |
+          flatpak-builder --force-clean --repo=flatpak-repo flatpak-build \
+            packaging/flatpak/io.github.toastloop.LlamaPkg.yml
+
+      - name: Run flatpak-builder-lint (manifest, appstream, repo)
+        run: |
+          echo "=== manifest ==="
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest \
+            packaging/flatpak/io.github.toastloop.LlamaPkg.yml
+          echo "=== appstream ==="
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream \
+            assets/io.github.toastloop.LlamaPkg.metainfo.xml
+          echo "=== repo ==="
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo \
+            flatpak-repo

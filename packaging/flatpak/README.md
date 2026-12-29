@@ -1,11 +1,11 @@
 # Flatpak Packaging (`io.github.toastloop.LlamaPkg`)
 
-LlamaPkg ships a Flatpak manifest built on `org.gnome.Platform//47`, which includes Python 3.12, GTK4, libadwaita, and PyGObject out of the box—requiring **zero external Python wheel downloads** during build.
+LlamaPkg ships a Flatpak manifest built on `org.gnome.Platform//51`, which includes Python 3, GTK4, libadwaita, and PyGObject out of the box—requiring **zero external Python wheel downloads** during build.
 
 ## Prerequisites
 
 ```bash
-flatpak install flathub org.gnome.Platform//47 org.gnome.Sdk//47
+flatpak install flathub org.gnome.Platform//51 org.gnome.Sdk//51 org.flatpak.Builder
 ```
 
 ## Build & Install Locally
@@ -39,6 +39,14 @@ flatpak override --user --filesystem=/run/media/mmcblk0p1/steamapps/compatdata/1
 > ```bash
 > flatpak run io.github.toastloop.LlamaPkg config set deploy_mode copy
 > ```
+
+## Validate with Flathub's Official Linter
+
+```bash
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.toastloop.LlamaPkg.yml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder appstream assets/io.github.toastloop.LlamaPkg.metainfo.xml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+```
 
 ## Export a Single-File `.flatpak` Bundle
 

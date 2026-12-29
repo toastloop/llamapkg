@@ -132,7 +132,7 @@ check_tools_matrix() {
   if command -v flatpak-builder >/dev/null 2>&1 && command -v flatpak >/dev/null 2>&1; then
     printf "%-14s %-12s %s\n" "flatpak" "READY" "$(command -v flatpak-builder)"
   else
-    printf "%-14s %-12s %s\n" "flatpak" "MISSING" "Install flatpak + flatpak-builder + org.gnome.Sdk//47"
+    printf "%-14s %-12s %s\n" "flatpak" "MISSING" "Install flatpak + flatpak-builder + org.gnome.Sdk//51"
   fi
 
   if command -v snapcraft >/dev/null 2>&1; then
@@ -617,7 +617,7 @@ EOF
 
 build_flatpak() {
   if ! command -v flatpak-builder >/dev/null 2>&1 || ! command -v flatpak >/dev/null 2>&1; then
-    record_result "flatpak" "SKIPPED" "Missing tools: flatpak + flatpak-builder (install + org.gnome.Sdk//47)"
+    record_result "flatpak" "SKIPPED" "Missing tools: flatpak + flatpak-builder (install + org.gnome.Sdk//51)"
     return 0
   fi
   local fp_build="${WORK_DIR}/flatpak-build"

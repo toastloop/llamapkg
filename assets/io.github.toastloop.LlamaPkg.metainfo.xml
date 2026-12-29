@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 toastloop -->
 <component type="desktop-application">
   <id>io.github.toastloop.LlamaPkg</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>LlamaPkg</name>
-  <summary>Linux-native package manager for The Sims 4 mods, Tray items, and saves</summary>
+  <summary>Manage The Sims 4 mods, Tray, and saves</summary>
   <developer id="io.github.toastloop">
     <name>toastloop</name>
   </developer>
