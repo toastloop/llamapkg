@@ -1,6 +1,12 @@
 # LlamaPkg Roadmap & Ideas
 
-Tracking planned features, Sims 4 mod hosting integrations, and distribution milestones.
+Tracking known bugs, planned features, Sims 4 mod hosting integrations, and distribution milestones.
+
+---
+
+## Known Bugs to Fix
+
+- [ ] **Editing a mod removes its uploaded cover photo** ([Issue #6](https://github.com/toastloop/llamapkg/issues/6)) — Preserve `custom_cover` in `source_meta` across metadata edits in Qt6/GTK4/CLI and migrate the cover file automatically when a mod's slug is renamed.
 
 ---
 

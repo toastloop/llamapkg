@@ -85,6 +85,14 @@ PAGES: tuple[PageSpec, ...] = (
         source_file="roadmap.md",
         accent="emerald",
     ),
+    PageSpec(
+        slug="known-bugs",
+        title="Known Bugs & Planned Fixes",
+        nav_label="Known Bugs",
+        summary="Currently tracked bugs, temporary workarounds, and links to open GitHub issues scheduled to be fixed.",
+        source_file="known-bugs.md",
+        accent="amber",
+    ),
 )
 
 
