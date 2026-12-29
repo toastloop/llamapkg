@@ -790,6 +790,7 @@ class LlamaPkgController:
         post_filter: str | None = None,
         notes: str | None = ...,  # type: ignore[assignment]
         requires: list[str] | str | None = ...,  # type: ignore[assignment]
+        alt_links: list[dict[str, str]] | str | None = ...,  # type: ignore[assignment]
     ) -> ModRecord:
         """Edit a mod's name/slug/version/categories and link or unlink its remote source."""
         existing = self.db.get_mod(slug)
@@ -826,6 +827,22 @@ class LlamaPkgController:
         current = self.db.get_mod(active_slug)
         assert current is not None
 
+        from llamapkg.alt_links import normalize_alt_links
+
+        preserved_alt = (
+            list(current.alt_links)
+            if alt_links is ...
+            else normalize_alt_links(alt_links)
+        )
+
+        def _with_alt(base_meta: dict[str, Any]) -> dict[str, Any]:
+            merged = dict(base_meta)
+            if preserved_alt:
+                merged["alt_links"] = preserved_alt
+            else:
+                merged.pop("alt_links", None)
+            return merged
+
         if prov == "local":
             updated = self.db.update_source_link(
                 active_slug,
@@ -833,7 +850,7 @@ class LlamaPkgController:
                 source_id=None,
                 source_file_id=None,
                 source_url=None,
-                source_meta={},
+                source_meta=_with_alt({}),
             )
         elif prov == "curseforge":
             cf_id = (curseforge_id or "").strip()
@@ -852,7 +869,7 @@ class LlamaPkgController:
                 source_id=cf_id,
                 source_file_id=(file_id or "").strip() or current.source_file_id,
                 source_url=cf_url,
-                source_meta={},
+                source_meta=_with_alt({}),
             )
         elif prov == "patreon":
             raw_url = (source_url or "").strip()
@@ -875,7 +892,7 @@ class LlamaPkgController:
                 source_id=target.source_id,
                 source_file_id=(file_id or "").strip() or target.post_id or current.source_file_id,
                 source_url=target.url,
-                source_meta=meta,
+                source_meta=_with_alt(meta),
             )
         elif prov == "web":
             primary = (source_url or download_url or manifest_url or "").strip()
@@ -903,7 +920,7 @@ class LlamaPkgController:
                 source_id=target.source_id,
                 source_file_id=(file_id or "").strip() or current.source_file_id,
                 source_url=target.url,
-                source_meta=meta,
+                source_meta=_with_alt(meta),
             )
         else:
             raise ValueError(f"Unsupported provider {provider!r}.")
@@ -2090,6 +2107,7 @@ class LlamaPkgController:
         self,
         *,
         include_changelogs: bool = False,
+        check_alt_links: bool = False,
     ) -> list[tuple[ModRecord, UpdateCheckResult | None, str | None]]:
         """Check all remote-tracked mods for updates without modifying disk."""
         registry = build_default_registry()
@@ -2097,6 +2115,30 @@ class LlamaPkgController:
         results: list[tuple[ModRecord, UpdateCheckResult | None, str | None]] = []
         for mod in self.db.list_mods():
             if mod.source_provider not in registered:
+                if check_alt_links and mod.alt_links:
+                    from llamapkg.alt_links import check_alt_links_for_updates
+
+                    alt_hits = check_alt_links_for_updates(mod, self.config)
+                    hotfixes = [a for a in alt_hits if a.get("update_available")]
+                    if hotfixes:
+                        hf = hotfixes[0]
+                        results.append(
+                            (
+                                mod,
+                                UpdateCheckResult(
+                                    slug=mod.slug,
+                                    provider=f"alt:{hf['provider']}",
+                                    source_id=hf["url"],
+                                    installed_version=mod.version,
+                                    installed_file_id=mod.source_file_id,
+                                    update_available=True,
+                                    manual_download_url=hf["url"],
+                                    requires_manual_download=True,
+                                    note=f"Alternate link ({hf['label']}): {hf['message']}",
+                                ),
+                                None,
+                            )
+                        )
                 continue
             provider = registry.create(mod.source_provider, self.config)
             try:
@@ -2107,6 +2149,19 @@ class LlamaPkgController:
                         chk.changelog = provider.fetch_changelog(mod, file_id=latest_fid)
                     except Exception:
                         pass
+                if check_alt_links and mod.alt_links:
+                    from llamapkg.alt_links import check_alt_links_for_updates
+
+                    alt_hits = check_alt_links_for_updates(mod, self.config)
+                    hotfixes = [a for a in alt_hits if a.get("update_available")]
+                    if hotfixes:
+                        hf = hotfixes[0]
+                        alt_msg = f"Alt hotfix ({hf['label']}): {hf['message']} [{hf['url']}]"
+                        chk.note = f"{chk.note} | {alt_msg}" if chk.note else alt_msg
+                        if not chk.update_available:
+                            chk.update_available = True
+                            chk.manual_download_url = hf["url"]
+                            chk.requires_manual_download = True
                 results.append((mod, chk, None))
             except Exception as exc:
                 results.append((mod, None, str(exc)))
@@ -2553,11 +2608,28 @@ class LlamaPkgController:
 
         return items
 
-    def open_mod_page(self, slug: str) -> tuple[bool, str]:
+    def open_url(self, url: str) -> tuple[bool, str]:
+        from llamapkg.alt_links import validate_http_url
+
+        clean = validate_http_url(url)
+        return open_in_browser(clean)
+
+    def open_mod_page(self, slug: str, *, alt: str | int | None = None) -> tuple[bool, str]:
+        from llamapkg.alt_links import resolve_alt_link
+
         mod = self.db.get_mod(slug)
-        if mod is None or not mod.source_url:
-            return False, f"Mod {slug!r} does not have a tracked URL."
-        return open_in_browser(mod.source_url)
+        if mod is None:
+            return False, f"Mod {slug!r} is not installed."
+        if alt is not None:
+            chosen = resolve_alt_link(mod.alt_links, alt if alt != "__FIRST__" else None)
+            if chosen is None:
+                return False, f"Mod {slug!r} does not have a matching alternate link."
+            return open_in_browser(chosen["url"])
+        if mod.source_url:
+            return open_in_browser(mod.source_url)
+        if mod.alt_links:
+            return open_in_browser(mod.alt_links[0]["url"])
+        return False, f"Mod {slug!r} does not have a tracked URL or alternate link."
 
     def open_mods_folder(self) -> tuple[bool, str]:
         if self.mods_dir is None:

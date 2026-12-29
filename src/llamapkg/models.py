@@ -110,9 +110,28 @@ class ModRecord:
                 {str(r).strip().lower() for r in self.requires if str(r).strip() and str(r).strip().lower() != own}
             )
 
+    @property
+    def alt_links(self) -> list[dict[str, str]]:
+        """Secondary mod links (`[{label, provider, url}]`) stored inside `source_meta`."""
+        raw = self.source_meta.get("alt_links") if isinstance(self.source_meta, dict) else None
+        if not isinstance(raw, list):
+            return []
+        cleaned: list[dict[str, str]] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            if not url:
+                continue
+            label = str(item.get("label") or "").strip() or url
+            provider = str(item.get("provider") or "web").strip().lower() or "web"
+            cleaned.append({"label": label, "provider": provider, "url": url})
+        return cleaned
+
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["files"] = [f.to_dict() for f in self.files]
+        data["alt_links"] = self.alt_links
         return data
 
 

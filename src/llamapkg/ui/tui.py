@@ -484,6 +484,11 @@ class LlamaPkgTUI:
                         rows.append((f"  Notes:      {m.notes}", 0))
                     rows.append((f"  Source:     {m.source_provider} (id={m.source_id or '-'}, file={m.source_file_id or '-'})", 0))
                     rows.append((f"  URL:        {m.source_url or '-'}", 0))
+                    if m.alt_links:
+                        for idx, al in enumerate(m.alt_links, 1):
+                            rows.append(
+                                (f"  AltLink[{idx}]: {al['label']} ({al['provider']}) — {al['url']}", 0)
+                            )
                     rows.append((f"  ArchiveSHA: {m.archive_sha256 or '-'}", curses.A_DIM))
                     rows.append((f"  Staging:    {info.staging_dir}", curses.A_DIM))
                     rows.append((f"  Timestamps: installed {m.installed_at[:19]} | updated {m.updated_at[:19]}", curses.A_DIM))
@@ -499,7 +504,7 @@ class LlamaPkgTUI:
                         )
                     details = [
                         f"Inspecting {m.slug} — press [v], [Esc], or [Enter] to return to Mods list.",
-                        "Keys: [s] open staging folder in file manager  [o] open remote URL",
+                        "Keys: [s] open staging folder  [o] open primary URL  [a] open alternate link",
                     ]
                     return rows, details
 
@@ -1320,6 +1325,9 @@ class LlamaPkgTUI:
                     self.status_message = msg
                 elif ch == ord("o"):
                     _, msg = self.controller.open_mod_page(self.inspecting_slug)
+                    self.status_message = msg
+                elif ch == ord("a"):
+                    _, msg = self.controller.open_mod_page(self.inspecting_slug, alt="__FIRST__")
                     self.status_message = msg
                 return
 

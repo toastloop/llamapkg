@@ -794,6 +794,20 @@ class EditModDialog(QtWidgets.QDialog):
             link_form.addRow(lbl, widget)
             self._provider_rows[key] = (lbl, widget)
 
+        from llamapkg.alt_links import format_alt_links_text
+
+        self.alt_links_input = QtWidgets.QPlainTextEdit(format_alt_links_text(mod.alt_links))
+        self.alt_links_input.setFixedHeight(68)
+        self.alt_links_input.setPlaceholderText(
+            "Optional secondary links (one per line): Creator Site=https://... or https://www.patreon.com/..."
+        )
+        set_qt_a11y(
+            self.alt_links_input,
+            name="Alternate Mod Links",
+            description="Secondary URLs for this mod (such as a creator website or Patreon alongside CurseForge), one per line in Label=URL or URL format",
+        )
+        link_form.addRow("Alternate Links:", self.alt_links_input)
+
         root.addWidget(link_box)
 
         # Buttons
@@ -891,6 +905,7 @@ class EditModDialog(QtWidgets.QDialog):
                 post_filter=self.post_filter_input.text(),
                 notes=self.notes_input.text(),
                 requires=self.requires_input.text(),
+                alt_links=self.alt_links_input.toPlainText(),
             )
             if self._pending_cover_path is not None:
                 self.controller.set_mod_cover(self.saved_mod.slug, self._pending_cover_path)
@@ -1241,7 +1256,18 @@ class UpdatesDialog(QtWidgets.QDialog):
         self.feedback_label = QtWidgets.QLabel("Ready to check remote-tracked mods.")
         self.feedback_label.setObjectName("BannerSubtitle")
         self.feedback_label.setWordWrap(True)
-        root.addWidget(self.feedback_label)
+
+        fb_row = QtWidgets.QHBoxLayout()
+        fb_row.setSpacing(10)
+        fb_row.addWidget(self.feedback_label, 1)
+        self.check_alt_cb = QtWidgets.QCheckBox("Also check alternate links (hotfixes)")
+        set_qt_a11y(
+            self.check_alt_cb,
+            name="Also check alternate links for hotfixes",
+            description="Probe secondary creator website or Patreon links alongside the primary source during update checks",
+        )
+        fb_row.addWidget(self.check_alt_cb)
+        root.addLayout(fb_row)
 
         bar = QtWidgets.QHBoxLayout()
         bar.setSpacing(8)
@@ -1502,9 +1528,12 @@ class UpdatesDialog(QtWidgets.QDialog):
         )
 
     def _on_refresh(self) -> None:
+        check_alt = self.check_alt_cb.isChecked()
         self._run_bg(
             "Checking remote mods for updates & changelogs...",
-            lambda: self.controller.check_updates(include_changelogs=True),
+            lambda: self.controller.check_updates(
+                include_changelogs=True, check_alt_links=check_alt
+            ),
             self.populate_checks,
         )
 
@@ -1801,11 +1830,32 @@ class ModInfoDialog(QtWidgets.QDialog):
             src_parts.append(mod.source_url)
         meta_form.addRow("Source:", _sel_label("  ·  ".join(src_parts), color=PALETTE["sky"]))
 
+        if mod.alt_links:
+            alt_wrap = QtWidgets.QWidget()
+            alt_lay = QtWidgets.QHBoxLayout(alt_wrap)
+            alt_lay.setContentsMargins(0, 0, 0, 0)
+            alt_lay.setSpacing(6)
+            for al in mod.alt_links:
+                lbl_txt = f"{al['label']} ({al['provider']})"
+                safe_txt = lbl_txt.replace("&", "&&")
+                abtn = _make_btn(
+                    safe_txt,
+                    "open",
+                    description=f"Open alternate link {al['label']}: {al['url']}",
+                )
+                abtn.setToolTip(al["url"])
+                abtn.clicked.connect(
+                    lambda _checked=False, u=al["url"]: self.controller.open_url(u)
+                )
+                alt_lay.addWidget(abtn)
+            alt_lay.addStretch(1)
+            meta_form.addRow("Alternate Links:", alt_wrap)
+
         if mod.source_meta:
             extras = [
                 f"{k}={v}"
                 for k, v in sorted(mod.source_meta.items())
-                if v not in (None, "", [])
+                if k != "alt_links" and v not in (None, "", [])
             ]
             if extras:
                 meta_form.addRow("Tracking Meta:", _sel_label("  |  ".join(extras), color=PALETTE["text_secondary"]))

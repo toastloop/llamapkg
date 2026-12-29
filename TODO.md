@@ -13,10 +13,10 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 ## Up Next: New Mod & CC Providers
 
 ### 0. Multi-Source / Alternate Mod Links (e.g., CurseForge + Creator Website / Patreon)
-- [ ] Store optional secondary links (`alt_links`: list of `{label, provider, url}`) in `source_meta` (no SQLite migration required) alongside the primary tracked source.
-- [ ] CLI support: `llamapkg meta <slug> --add-link "Creator Site=https://..."` / `--remove-link` and `llamapkg open-page <slug> --alt`.
-- [ ] GUI & TUI support: add/edit/open alternate links in Edit Mod & Mod Info dialogs (e.g., track updates via CurseForge while keeping a 1-click button to the creator's own website or Patreon for hotfixes/docs).
-- [ ] Optional multi-source update check fallback (e.g., check CurseForge primary + creator site/Patreon secondary to spot early hotfixes).
+- [x] Store optional secondary links (`alt_links`: list of `{label, provider, url}`) in `source_meta` (no SQLite migration required) alongside the primary tracked source.
+- [x] CLI support: `llamapkg meta <slug> --add-link "Creator Site=https://..."` / `--remove-link` and `llamapkg open-page <slug> --alt`.
+- [x] GUI & TUI support: add/edit/open alternate links in Edit Mod & Mod Info dialogs (e.g., track updates via CurseForge while keeping a 1-click button to the creator's own website or Patreon for hotfixes/docs).
+- [x] Optional multi-source update check fallback (e.g., check CurseForge primary + creator site/Patreon secondary to spot early hotfixes).
 
 ### 1. Dedicated `itch.io` (`itch`) Provider
 - [ ] Add `ItchConfig` (`itch.api_key` / `ITCH_API_KEY`, `chmod 600`) to `config.py` and `ItchProvider` to `src/llamapkg/providers/itch.py` + `registry.py`.

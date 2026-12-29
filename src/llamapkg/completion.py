@@ -20,6 +20,7 @@ TOP_COMMANDS = (
     "tray",
     "trash",
     "open",
+    "open-page",
     "cache",
     "category",
     "enable",

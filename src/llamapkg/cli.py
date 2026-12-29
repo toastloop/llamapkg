@@ -2594,7 +2594,12 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                 return 1
             targets.append(mod)
     else:
-        targets = [m for m in db.list_mods() if m.source_provider in registered]
+        check_alt_flag = bool(getattr(args, "check_alt", False))
+        targets = [
+            m
+            for m in db.list_mods()
+            if m.source_provider in registered or (check_alt_flag and bool(m.alt_links))
+        ]
 
     if not targets:
         if _use_json(args):
@@ -2612,18 +2617,38 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
         explicit=Path(args.downloads_dir) if args.downloads_dir else None,
     )
 
+    check_alt_flag = bool(getattr(args, "check_alt", False))
     output_items: list[dict[str, Any]] = []
     for mod in targets:
         if mod.source_provider not in registered:
-            item = {
+            alt_checks: list[dict[str, Any]] = []
+            if check_alt_flag and mod.alt_links:
+                from llamapkg.alt_links import check_alt_links_for_updates
+
+                alt_checks = check_alt_links_for_updates(mod, config)
+            hotfixes = [a for a in alt_checks if a.get("update_available")]
+            item: dict[str, Any] = {
                 "slug": mod.slug,
                 "provider": mod.source_provider,
-                "status": "skipped",
-                "note": "Local or unregistered provider; cannot auto-check.",
+                "status": "alt-update" if hotfixes else "skipped",
+                "note": (
+                    f"Alternate link update available: {hotfixes[0]['label']} ({hotfixes[0]['url']})"
+                    if hotfixes
+                    else "Local or unregistered provider; cannot auto-check."
+                ),
             }
+            if alt_checks:
+                item["alt_link_checks"] = alt_checks
             output_items.append(item)
             if not _use_json(args):
-                print(f"  [skip]   {mod.slug}: {item['note']}")
+                if hotfixes:
+                    for hf in hotfixes:
+                        print(
+                            f"  [alt-upd] {mod.slug}: {hf['label']} ({hf['provider']}) — {hf['message']}"
+                        )
+                        print(f"            page: {hf['url']}")
+                else:
+                    print(f"  [skip]   {mod.slug}: {item['note']}")
             continue
 
         provider = registry.create(mod.source_provider, config)
@@ -2636,6 +2661,17 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                 check.changelog = None
         entry: dict[str, Any] = check.to_dict()
         entry["applied"] = False
+        if check_alt_flag and mod.alt_links:
+            from llamapkg.alt_links import check_alt_links_for_updates
+
+            alt_checks = check_alt_links_for_updates(mod, config)
+            entry["alt_link_checks"] = alt_checks
+            if not _use_json(args):
+                for hf in alt_checks:
+                    if hf.get("update_available"):
+                        print(
+                            f"  [alt-upd] {mod.slug} ({hf['label']}): {hf['message']} -> {hf['url']}"
+                        )
 
         is_patreon = mod.source_provider == "patreon"
         is_web = mod.source_provider == "web"
@@ -2965,7 +3001,12 @@ def _cmd_import_downloads(args: argparse.Namespace, paths: AppPaths, config: App
                 return 1
             targets.append(mod)
     else:
-        targets = [m for m in db.list_mods() if m.source_provider in registered]
+        check_alt_flag = bool(getattr(args, "check_alt", False))
+        targets = [
+            m
+            for m in db.list_mods()
+            if m.source_provider in registered or (check_alt_flag and bool(m.alt_links))
+        ]
 
     browser_dl_dir = resolve_browser_downloads_dir(
         config,
@@ -3522,6 +3563,33 @@ def _cmd_meta(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         mod.slug, notes=notes_arg, requires=reqs_arg, game_version=gv_arg
     )
     assert updated is not None
+
+    # Optional multi-source alternate links management in source_meta["alt_links"]
+    clear_links = bool(getattr(args, "clear_links", False))
+    add_links = list(getattr(args, "add_link", None) or [])
+    remove_links = list(getattr(args, "remove_link", None) or [])
+    if clear_links or add_links or remove_links:
+        from llamapkg.alt_links import add_alt_link_to_meta, remove_alt_link_from_meta
+
+        new_meta = dict(updated.source_meta or {})
+        if clear_links:
+            new_meta.pop("alt_links", None)
+        for q in remove_links:
+            new_meta, removed = remove_alt_link_from_meta(new_meta, q)
+            if removed is None:
+                raise ValueError(f"No alternate link matching {q!r} on mod {updated.slug!r}.")
+        for spec in add_links:
+            new_meta, _ = add_alt_link_to_meta(new_meta, spec)
+        updated = db.update_source_link(
+            updated.slug,
+            source_provider=updated.source_provider,
+            source_id=updated.source_id,
+            source_file_id=updated.source_file_id,
+            source_url=updated.source_url,
+            source_meta=new_meta,
+        )
+        assert updated is not None
+
     missing, disabled = db.check_dependency_issues(updated.slug)
     dependents = [d.slug for d in db.get_dependents(updated.slug)]
 
@@ -3529,6 +3597,7 @@ def _cmd_meta(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         _print_json(
             {
                 "mod": updated.to_dict(),
+                "alt_links": updated.alt_links,
                 "missing_requires": missing,
                 "disabled_requires": disabled,
                 "dependents": dependents,
@@ -3546,6 +3615,69 @@ def _cmd_meta(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         print(f"  Required by: {', '.join(dependents)}")
     print(f"  Notes:    {updated.notes or '(none)'}")
     print(f"  GameVer:  {updated.game_version or '(not stamped)'}")
+    if updated.alt_links:
+        print("  Alt Links:")
+        for idx, al in enumerate(updated.alt_links, 1):
+            print(f"    [{idx}] {al['label']} ({al['provider']}): {al['url']}")
+    else:
+        print("  Alt Links: (none)")
+    return 0
+
+
+def _cmd_open_page(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    del config
+    from llamapkg.alt_links import resolve_alt_link
+
+    db = Database(paths.db_file)
+    mod = db.get_mod(args.slug)
+    if mod is None:
+        print(f"Error: mod {args.slug!r} is not installed.", file=sys.stderr)
+        return 1
+
+    urls: list[tuple[str, str]] = []
+    if getattr(args, "all", False):
+        if mod.source_url:
+            urls.append((f"Primary ({mod.source_provider})", mod.source_url))
+        for al in mod.alt_links:
+            urls.append((f"{al['label']} ({al['provider']})", al["url"]))
+        if not urls:
+            raise ValueError(f"Mod {mod.slug!r} has no primary or alternate URLs configured.")
+    elif getattr(args, "alt", None) is not None:
+        query = args.alt if args.alt != "__FIRST__" else None
+        chosen = resolve_alt_link(mod.alt_links, query)
+        if chosen is None:
+            if not mod.alt_links:
+                raise ValueError(
+                    f"Mod {mod.slug!r} has no alternate links. Add one with `llamapkg meta {mod.slug} --add-link \"Label=https://...\"`."
+                )
+            raise ValueError(f"No alternate link matching {query!r} on mod {mod.slug!r}.")
+        urls.append((f"{chosen['label']} ({chosen['provider']})", chosen["url"]))
+    else:
+        if mod.source_url:
+            urls.append((f"Primary ({mod.source_provider})", mod.source_url))
+        elif mod.alt_links:
+            first = mod.alt_links[0]
+            urls.append((f"{first['label']} ({first['provider']})", first["url"]))
+        else:
+            raise ValueError(f"Mod {mod.slug!r} does not have a tracked URL or alternate link.")
+
+    results: list[dict[str, Any]] = []
+    for label, url in urls:
+        if getattr(args, "print_only", False):
+            results.append({"label": label, "url": url, "opened": False})
+        else:
+            ok, msg = open_in_browser(url)
+            results.append({"label": label, "url": url, "opened": ok, "message": msg})
+
+    if _use_json(args):
+        _print_json({"slug": mod.slug, "links": results})
+        return 0
+
+    for item in results:
+        if getattr(args, "print_only", False):
+            print(item["url"])
+        else:
+            print(f"{item['label']}: {item['url']} ({item.get('message', '')})")
     return 0
 
 
@@ -4796,6 +4928,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fetch and display release notes / changelogs (including CurseForge file changelogs) before applying.",
     )
     p_update.add_argument(
+        "--check-alt",
+        action="store_true",
+        help="Also probe secondary/alternate mod links (creator sites, Patreon) to spot early hotfixes.",
+    )
+    p_update.add_argument(
         "--notify",
         action="store_true",
         help="Send a native Linux desktop notification (notify-send) if mod updates or a new EA patch are detected.",
@@ -5024,7 +5161,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_meta.add_argument("--clear-requires", action="store_true", help="Clear declared dependencies.")
     p_meta.add_argument("--game-version", help="Stamp the Sims 4 patch version this mod was verified on.")
     p_meta.add_argument("--clear-game-version", action="store_true", help="Clear the stamped Sims 4 patch version.")
+    p_meta.add_argument(
+        "--add-link",
+        action="append",
+        help="Add or update a secondary mod link (format: 'Label=https://...' or bare 'https://...').",
+    )
+    p_meta.add_argument(
+        "--remove-link",
+        action="append",
+        help="Remove an alternate mod link by 1-based index, label, or URL.",
+    )
+    p_meta.add_argument("--clear-links", action="store_true", help="Clear all alternate mod links.")
     p_meta.set_defaults(handler=_cmd_meta)
+
+    # open-page (Open primary or alternate mod page in browser)
+    p_op = sub.add_parser(
+        "open-page",
+        parents=[common],
+        help="Open a mod's primary source page or an alternate link in your browser.",
+    )
+    p_op.add_argument("slug", help="Installed mod slug.")
+    p_op.add_argument(
+        "--alt",
+        nargs="?",
+        const="__FIRST__",
+        default=None,
+        help="Open an alternate link instead of the primary URL (optional label, URL, or 1-based index).",
+    )
+    p_op.add_argument("--all", action="store_true", help="Open both the primary URL and all alternate links.")
+    p_op.add_argument("--print-only", action="store_true", help="Print the resolved URL(s) instead of opening a browser.")
+    p_op.set_defaults(handler=_cmd_open_page)
 
     # patch-day (Patch Day Safe Mode & GameVersion.txt patch tracker)
     p_pd = sub.add_parser(

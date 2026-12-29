@@ -2035,6 +2035,26 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 lbl = Gtk.Label(label=line, xalign=0.0, wrap=True, selectable=True)
                 lbl.add_css_class("llamapkg-subtitle")
                 meta_card.append(lbl)
+            if mod.alt_links:
+                alt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                alt_lbl = Gtk.Label(label="Alternate Links:", xalign=0.0)
+                alt_lbl.add_css_class("llamapkg-subtitle")
+                alt_row.append(alt_lbl)
+                for al in mod.alt_links:
+                    btn_al = make_gtk_icon_button(
+                        "open",
+                        f"{al['label']} ({al['provider']})",
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        tooltip=f"Open alternate link {al['label']}: {al['url']}",
+                    )
+                    btn_al.connect(
+                        "clicked",
+                        lambda _b, u=al["url"]: self._set_status(self.controller.open_url(u)[1]),
+                    )
+                    alt_row.append(btn_al)
+                meta_card.append(alt_row)
             outer.append(meta_card)
 
             # Files list
@@ -2339,6 +2359,29 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             for row_widget in field_rows.values():
                 outer.append(row_widget)
 
+            from llamapkg.alt_links import format_alt_links_text
+
+            alt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            alt_lbl = Gtk.Label(label="Alternate Links:", xalign=0.0)
+            alt_lbl.set_size_request(150, -1)
+            alt_scroll = Gtk.ScrolledWindow()
+            alt_scroll.set_hexpand(True)
+            alt_scroll.set_min_content_height(60)
+            alt_tv = Gtk.TextView()
+            alt_tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            alt_buf = alt_tv.get_buffer()
+            alt_buf.set_text(format_alt_links_text(mod.alt_links))
+            set_gtk_a11y(
+                alt_tv,
+                Gtk,
+                label="Alternate Mod Links",
+                description="Secondary mod links (one per line: Label=https://... or bare https://...)",
+            )
+            alt_scroll.set_child(alt_tv)
+            alt_row.append(alt_lbl)
+            alt_row.append(alt_scroll)
+            outer.append(alt_row)
+
             err_lbl = Gtk.Label(xalign=0.0, wrap=True)
             err_lbl.add_css_class("llamapkg-subtitle")
             outer.append(err_lbl)
@@ -2401,6 +2444,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         post_filter=e_flt.get_text(),
                         notes=e_notes.get_text(),
                         requires=e_reqs.get_text(),
+                        alt_links=alt_buf.get_text(
+                            alt_buf.get_start_iter(), alt_buf.get_end_iter(), False
+                        ),
                     )
                     if cover_state["new_path"] is not None:
                         self.controller.set_mod_cover(updated.slug, cover_state["new_path"])
@@ -2892,9 +2938,20 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             upd_list.connect("row-selected", _show_selected_changelog)
 
+            fb_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             feedback = Gtk.Label(label="Checking remote mods for updates & changelogs...", xalign=0.0, wrap=True)
             feedback.add_css_class("llamapkg-subtitle")
-            outer.append(feedback)
+            feedback.set_hexpand(True)
+            fb_row.append(feedback)
+            chk_alt_links = Gtk.CheckButton(label="Also check alternate links (hotfixes)")
+            set_gtk_a11y(
+                chk_alt_links,
+                Gtk,
+                label="Also check alternate links for hotfixes",
+                description="Probe secondary creator website or Patreon links alongside the primary source",
+            )
+            fb_row.append(chk_alt_links)
+            outer.append(fb_row)
 
             def _clear_list() -> None:
                 while True:
@@ -3021,10 +3078,13 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self._set_status(msg)
 
             def _do_refresh(*_: Any) -> None:
+                check_alt = chk_alt_links.get_active()
                 feedback.set_label("Checking remote mods for updates & changelogs...")
                 self._run_bg(
                     "Checking remote updates & changelogs...",
-                    lambda: self.controller.check_updates(include_changelogs=True),
+                    lambda: self.controller.check_updates(
+                        include_changelogs=True, check_alt_links=check_alt
+                    ),
                     _render_checks,
                 )
 
