@@ -13,10 +13,10 @@ LlamaPkg is actively developed. Here is what's planned next—contributions, tra
 
 ### Everyday UX & Polish
 
-- **Right-Click Context Menus (GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Open Page`, `Open Staging Folder`, `Exclude from Security Scan`, or `Move to Trash`.
-- **Theme Switcher (Light / Dark / System / High-Contrast):** Respect GNOME, KDE, macOS, and Windows system appearance preferences alongside a dedicated high-contrast accessibility theme.
-- **Live `~/Downloads` Watcher Banner:** Gently prompt (*"N new Sims 4 archives detected in ~/Downloads — Review & Import"*) when manual browser downloads finish while LlamaPkg is open.
-- **Library Insights & Storage Breakdown:** At-a-glance summary of total Mods & Tray disk usage, largest `.package` files, script vs. CC counts, reclaimable duplicate/trash space, and overall health score.
+- **Right-Click Context Menus (Available — GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Quick Preview`, `Open Page`, `Open Staging Folder`, `Roll Back`, `Exclude from Security Scan`, or `Move to Trash`.
+- **Theme Switcher (Available — Light / Dark / System / High-Contrast):** Live appearance switching in Settings respecting GNOME, KDE, macOS, and Windows system preferences alongside a dedicated WCAG AAA high-contrast accessibility theme.
+- **Live `~/Downloads` Watcher Banner (Available):** Gently prompts (*"N new Sims 4 archive(s) detected in Downloads — Review & Import"*) when newly completed browser downloads arrive while LlamaPkg is open.
+- **Library Insights & Storage Breakdown (Available):** At-a-glance summary of total Mods & Tray disk usage, largest `.package`/`.ts4script` files, script vs. CC counts, reclaimable Trash/Rollback/CAS-backup space, and overall Health Score via `llamapkg insights`, Qt6/GTK4, and TUI `I`.
 
 ### Sharing & Ecosystem
 

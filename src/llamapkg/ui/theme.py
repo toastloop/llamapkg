@@ -5,11 +5,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 
 CHEVRON_DOWN_SVG = Path(__file__).resolve().parent / "assets" / "chevron-down.svg"
 
-PALETTE: dict[str, str] = {
+DARK_PALETTE: dict[str, str] = {
     # Surfaces (cozy dark studio slate)
     "bg_window": "#0F172A",
     "bg_header": "#131D33",
@@ -24,6 +29,7 @@ PALETTE: dict[str, str] = {
     "text_secondary": "#A5B4C8",
     "text_muted": "#94A3B8",
     "focus_ring": "#38BDF8",
+    "primary_btn_text": "#052E16",
     # Brand & moodlet accents (emerald diamond + warm parcel amber)
     "emerald": "#10B981",
     "emerald_hover": "#059669",
@@ -42,6 +48,83 @@ PALETTE: dict[str, str] = {
     "lavender_tint": "rgba(167, 139, 250, 0.16)",
 }
 
+LIGHT_PALETTE: dict[str, str] = {
+    # Surfaces (clean daylight studio)
+    "bg_window": "#F8FAFC",
+    "bg_header": "#FFFFFF",
+    "bg_surface": "#FFFFFF",
+    "bg_surface_alt": "#F1F5F9",
+    "bg_input": "#F1F5F9",
+    "bg_hover": "#E2E8F0",
+    "border": "#CBD5E1",
+    "border_strong": "#94A3B8",
+    # Typography (WCAG 2.1 AA >= 4.5:1 contrast on light surfaces)
+    "text_primary": "#0F172A",
+    "text_secondary": "#334155",
+    "text_muted": "#475569",
+    "focus_ring": "#0284C7",
+    "primary_btn_text": "#FFFFFF",
+    # Brand & moodlet accents
+    "emerald": "#059669",
+    "emerald_hover": "#047857",
+    "emerald_light": "#047857",
+    "emerald_tint": "rgba(5, 150, 105, 0.14)",
+    "amber": "#D97706",
+    "amber_hover": "#B45309",
+    "amber_light": "#92400E",
+    "amber_tint": "rgba(217, 119, 6, 0.16)",
+    "coral": "#DC2626",
+    "coral_hover": "#B91C1C",
+    "coral_tint": "rgba(220, 38, 38, 0.12)",
+    "sky": "#0369A1",
+    "sky_tint": "rgba(3, 105, 161, 0.12)",
+    "lavender": "#6D28D9",
+    "lavender_tint": "rgba(109, 40, 217, 0.12)",
+}
+
+HIGH_CONTRAST_PALETTE: dict[str, str] = {
+    # Surfaces (WCAG AAA maximum contrast black + crisp white borders)
+    "bg_window": "#000000",
+    "bg_header": "#0A0A0A",
+    "bg_surface": "#000000",
+    "bg_surface_alt": "#121212",
+    "bg_input": "#141414",
+    "bg_hover": "#262626",
+    "border": "#FFFFFF",
+    "border_strong": "#FFFF00",
+    # Typography
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#F1F5F9",
+    "text_muted": "#E2E8F0",
+    "focus_ring": "#FFFF00",
+    "primary_btn_text": "#000000",
+    # Accents
+    "emerald": "#00FF88",
+    "emerald_hover": "#00CC6A",
+    "emerald_light": "#00FF88",
+    "emerald_tint": "rgba(0, 255, 136, 0.22)",
+    "amber": "#FFD700",
+    "amber_hover": "#FFC400",
+    "amber_light": "#FFD700",
+    "amber_tint": "rgba(255, 215, 0, 0.22)",
+    "coral": "#FF5555",
+    "coral_hover": "#FF3333",
+    "coral_tint": "rgba(255, 85, 85, 0.24)",
+    "sky": "#66E0FF",
+    "sky_tint": "rgba(102, 224, 255, 0.22)",
+    "lavender": "#E9D5FF",
+    "lavender_tint": "rgba(233, 213, 255, 0.22)",
+}
+
+# Backwards-compatible default palette reference
+PALETTE: dict[str, str] = DARK_PALETTE
+
+THEME_PALETTES: dict[str, dict[str, str]] = {
+    "dark": DARK_PALETTE,
+    "light": LIGHT_PALETTE,
+    "high-contrast": HIGH_CONTRAST_PALETTE,
+}
+
 # Distinct harmonious pill colors for Sims 4 mod categories.
 CATEGORY_COLORS: dict[str, tuple[str, str]] = {
     # category -> (foreground_hex, background_rgba)
@@ -57,17 +140,150 @@ CATEGORY_COLORS: dict[str, tuple[str, str]] = {
     "other": ("#CBD5E1", "rgba(148, 163, 184, 0.18)"),
 }
 
+CATEGORY_COLORS_LIGHT: dict[str, tuple[str, str]] = {
+    "gameplay": ("#047857", "rgba(5, 150, 105, 0.14)"),
+    "bug-fix": ("#BE123C", "rgba(190, 18, 60, 0.12)"),
+    "utility": ("#0369A1", "rgba(3, 105, 161, 0.12)"),
+    "library": ("#4338CA", "rgba(67, 56, 202, 0.12)"),
+    "ui": ("#0F766E", "rgba(15, 118, 110, 0.12)"),
+    "cas": ("#7E22CE", "rgba(126, 34, 206, 0.12)"),
+    "build-buy": ("#92400E", "rgba(217, 119, 6, 0.15)"),
+    "override": ("#9A3412", "rgba(234, 88, 12, 0.14)"),
+    "tuning": ("#1D4ED8", "rgba(29, 78, 216, 0.12)"),
+    "other": ("#334155", "rgba(100, 116, 139, 0.14)"),
+}
 
-def category_colors(category: str | None) -> tuple[str, str]:
+
+def detect_system_theme(
+    *,
+    platform: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> str:
+    """Detect whether the host OS prefers 'dark' or 'light' appearance (safe fallback: 'dark')."""
+    plat = (platform or sys.platform).lower()
+    environ = os.environ if env is None else env
+
+    if plat.startswith("win"):
+        try:
+            import winreg  # type: ignore[import-not-found]
+
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) as key:
+                val, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+                return "light" if int(val) == 1 else "dark"
+        except Exception:
+            return "dark"
+
+    if plat == "darwin":
+        defaults_bin = shutil.which("defaults")
+        if defaults_bin:
+            try:
+                proc = subprocess.run(
+                    [defaults_bin, "read", "-g", "AppleInterfaceStyle"],
+                    capture_output=True,
+                    text=True,
+                    timeout=2.0,
+                    check=False,
+                )
+                return "dark" if proc.returncode == 0 and "dark" in proc.stdout.lower() else "light"
+            except Exception:
+                return "dark"
+        return "dark"
+
+    # Linux (GNOME, KDE, GTK_THEME)
+    gtk_theme = (environ.get("GTK_THEME") or "").strip().lower()
+    if gtk_theme:
+        if "dark" in gtk_theme:
+            return "dark"
+        if "light" in gtk_theme:
+            return "light"
+
+    gsettings = shutil.which("gsettings")
+    if gsettings:
+        try:
+            proc = subprocess.run(
+                [gsettings, "get", "org.gnome.desktop.interface", "color-scheme"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+            out = proc.stdout.strip().lower()
+            if "prefer-dark" in out:
+                return "dark"
+            if "prefer-light" in out or out == "'default'":
+                return "light"
+        except Exception:
+            pass
+
+    kdeglobals = Path.home() / ".config" / "kdeglobals"
+    if kdeglobals.is_file():
+        try:
+            txt = kdeglobals.read_text(encoding="utf-8", errors="ignore").lower()
+            for line in txt.splitlines():
+                if line.strip().startswith("colorscheme="):
+                    scheme = line.split("=", 1)[1].strip()
+                    if "dark" in scheme:
+                        return "dark"
+                    if "light" in scheme:
+                        return "light"
+        except OSError:
+            pass
+
+    return "dark"
+
+
+def resolve_theme_mode(
+    preference: str | None = "dark",
+    *,
+    platform: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve 'dark' | 'light' | 'system' | 'high-contrast' to a concrete palette key."""
+    pref = (preference or "dark").strip().lower()
+    if pref == "system":
+        return detect_system_theme(platform=platform, env=env)
+    if pref in THEME_PALETTES:
+        return pref
+    return "dark"
+
+
+def get_palette(theme: str = "dark") -> dict[str, str]:
+    """Return the resolved color token dictionary for `theme`."""
+    resolved = resolve_theme_mode(theme)
+    return THEME_PALETTES.get(resolved, DARK_PALETTE)
+
+
+def get_category_colors(theme: str = "dark") -> dict[str, tuple[str, str]]:
+    """Return category pill colors tuned for the active theme."""
+    resolved = resolve_theme_mode(theme)
+    return CATEGORY_COLORS_LIGHT if resolved == "light" else CATEGORY_COLORS
+
+
+def category_colors(category: str | None, *, theme: str = "dark") -> tuple[str, str]:
     """Return `(fg_hex, bg_rgba)` for a mod category badge."""
+    resolved = resolve_theme_mode(theme)
     if not category:
-        return ("#94A3B8", "rgba(148, 163, 184, 0.14)")
-    return CATEGORY_COLORS.get(category.lower(), ("#A78BFA", "rgba(167, 139, 250, 0.18)"))
+        return (
+            ("#475569", "rgba(100, 116, 139, 0.14)")
+            if resolved == "light"
+            else ("#94A3B8", "rgba(148, 163, 184, 0.14)")
+        )
+    table = get_category_colors(resolved)
+    default_pair = (
+        ("#6D28D9", "rgba(109, 40, 217, 0.12)")
+        if resolved == "light"
+        else ("#A78BFA", "rgba(167, 139, 250, 0.18)")
+    )
+    return table.get(category.lower(), default_pair)
 
 
-def build_qt_stylesheet() -> str:
+def build_qt_stylesheet(theme: str = "dark") -> str:
     """Return the unified Qt6 QSS stylesheet for LlamaPkg."""
-    p = PALETTE
+    resolved = resolve_theme_mode(theme)
+    p = get_palette(resolved)
     chevron_url = CHEVRON_DOWN_SVG.as_posix()
     return f"""
 QMainWindow, QDialog {{
@@ -233,7 +449,7 @@ QPushButton:focus {{
 
 QPushButton[variant="primary"] {{
     background-color: {p['emerald']};
-    color: #052E16;
+    color: {p['primary_btn_text']};
     border-color: {p['emerald']};
 }}
 
@@ -585,12 +801,14 @@ QStatusBar {{
 """
 
 
-def build_gtk_css() -> str:
+def build_gtk_css(theme: str = "dark") -> str:
     """Return the unified GTK4 / libadwaita CSS matching the Qt6 palette."""
-    p = PALETTE
+    resolved = resolve_theme_mode(theme)
+    p = get_palette(resolved)
+    cats = get_category_colors(resolved)
     cat_rules = "\n".join(
         f".llamapkg-pill.cat-{cat} {{ color: {fg}; background-color: {bg}; border: 1px solid {fg}; }}"
-        for cat, (fg, bg) in CATEGORY_COLORS.items()
+        for cat, (fg, bg) in cats.items()
     )
     return f"""
 window, window.background {{
@@ -676,7 +894,7 @@ button.llamapkg-btn:hover {{
 
 button.llamapkg-primary {{
     background-color: {p['emerald']};
-    color: #052E16;
+    color: {p['primary_btn_text']};
     border: 1px solid {p['emerald']};
     border-radius: 8px;
     padding: 6px 14px;
@@ -866,7 +1084,7 @@ menubutton.llamapkg-btn > button:hover {{
 
 menubutton.llamapkg-primary > button {{
     background-color: {p['emerald']};
-    color: #052E16;
+    color: {p['primary_btn_text']};
     border: 1px solid {p['emerald']};
     border-radius: 8px;
     padding: 6px 12px;

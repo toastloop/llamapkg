@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import hashlib
+import os
 from pathlib import Path
 import shutil
 from typing import Any
@@ -37,6 +38,7 @@ from llamapkg.config import (
     DEFAULT_PATREON_BASE_URL,
     VALID_DEPLOY_MODES,
     VALID_GUI_TOOLKITS,
+    VALID_UI_THEMES,
     AppConfig,
     AppPaths,
     load_config,
@@ -87,6 +89,7 @@ from llamapkg.health import (
     scan_mod_health,
     trash_health_issues,
 )
+from llamapkg.insights import LibraryInsightsReport, analyze_library_insights
 from llamapkg.installer import ModManager
 from llamapkg.launcher import LaunchResult, launch_sims4
 from llamapkg.logs import (
@@ -1588,6 +1591,59 @@ class LlamaPkgController:
         keep: int = 0,
     ) -> tuple[int, int]:
         return prune_rollback_snapshots(self.paths, slug=slug, keep=keep)
+
+    # ── Library Insights & Downloads Watcher ─────────────────────────────────
+
+    def get_library_insights(
+        self,
+        *,
+        top_n: int = 12,
+        include_doctor: bool = True,
+    ) -> LibraryInsightsReport:
+        if self.mods_dir is None:
+            self._resolve_workspace()
+        return analyze_library_insights(
+            paths=self.paths,
+            config=self.config,
+            db=self.db,
+            mods_dir=self.mods_dir,
+            tray_dir=self.tray_dir,
+            game_data_dir=self.game_data_dir,
+            top_n=top_n,
+            include_doctor=include_doctor,
+        )
+
+    def list_downloads_archives(self) -> tuple[Path | None, list[tuple[Path, float, int]]]:
+        """Return `(downloads_dir, [(path, mtime, size), ...])` for Sims 4 mod archives in ~/Downloads."""
+        dl_dir = resolve_browser_downloads_dir(self.config)
+        if not dl_dir.is_dir():
+            return None, []
+        valid_exts = {".zip", ".7z", ".rar", ".package", ".ts4script"}
+        found: list[tuple[Path, float, int]] = []
+        try:
+            with os.scandir(dl_dir) as it:
+                for entry in it:
+                    if entry.name.startswith("."):
+                        continue
+                    low = entry.name.lower()
+                    if low.endswith((".part", ".crdownload", ".tmp", ".download")):
+                        continue
+                    p = Path(entry.path)
+                    if p.suffix.lower() not in valid_exts:
+                        continue
+                    try:
+                        if not entry.is_file():
+                            continue
+                        st = entry.stat()
+                        if st.st_size <= 0:
+                            continue
+                        found.append((p, float(st.st_mtime), int(st.st_size)))
+                    except OSError:
+                        continue
+        except OSError:
+            return dl_dir, []
+        found.sort(key=lambda item: (item[1], item[0].name.lower()), reverse=True)
+        return dl_dir, found
 
     def scan_tray(self) -> TrayScanReport:
         if self.tray_dir is None:
@@ -3435,6 +3491,7 @@ class LlamaPkgController:
         browser_downloads_dir: str | None = None,
         deploy_mode: str = "symlink",
         ui_toolkit: str = "auto",
+        ui_theme: str | None = None,
         curseforge_api_key: str | None = None,
         curseforge_base_url: str | None = None,
         curseforge_timeout: str | float | None = None,
@@ -3469,6 +3526,13 @@ class LlamaPkgController:
 
         cfg.deploy_mode = mode
         cfg.ui.toolkit = tk
+        if ui_theme is not None:
+            th = ui_theme.strip().lower()
+            if th not in VALID_UI_THEMES:
+                raise ValueError(
+                    f"Invalid UI theme {th!r}; expected one of {', '.join(VALID_UI_THEMES)}."
+                )
+            cfg.ui.theme = th
         cfg.mods_dir = Path(mods_dir.strip()).expanduser() if (mods_dir and mods_dir.strip()) else None
         cfg.tray_dir = Path(tray_dir.strip()).expanduser() if (tray_dir and tray_dir.strip()) else None
         cfg.browser_downloads_dir = (

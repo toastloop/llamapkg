@@ -15,10 +15,10 @@ Active roadmap and planned features for upcoming LlamaPkg releases. Completed wo
 
 ## UX & Quality-of-Life Polish
 
-- [ ] **Right-Click Context Menus (GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Open Page`, `Open Staging Folder`, `Exclude from Security Scan`, or `Move to Trash`.
-- [ ] **Light / Dark / System / High-Contrast Theme Switcher:** Add a theme preference in Settings respecting GNOME/KDE/macOS/Windows system light/dark mode plus a dedicated high-contrast accessibility mode.
-- [ ] **Live `~/Downloads` Watcher Banner:** Show a subtle non-intrusive banner (*"N new Sims 4 archives detected in ~/Downloads — Review & Import"*) when manual browser downloads finish while LlamaPkg is open.
-- [ ] **Library Insights / Storage Breakdown:** Overview of total Mods & Tray disk usage, largest `.package` files, script vs. CC counts, reclaimable duplicate/trash space, and overall health score.
+- [x] **Right-Click Context Menus (GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Quick Preview`, `Open Page`, `Open Staging Folder`, `Roll Back` (when available), `Exclude/Include in Security Scan`, or `Move to Trash`.
+- [x] **Light / Dark / System / High-Contrast Theme Switcher:** Persistent `ui.theme` preference in Settings (`dark`, `light`, `system`, `high-contrast`) with live theme switching in Qt6 & GTK4, cross-platform OS theme detection, and WCAG 2.1 AA+ verified palettes.
+- [x] **Live `~/Downloads` Watcher Banner:** Non-intrusive dismissible banner in Qt6 & GTK4 (*"N new Sims 4 archive(s) detected in Downloads — Review & Import"*) when newly completed browser downloads arrive while LlamaPkg is open.
+- [x] **Library Insights / Storage Breakdown:** Overview of total Mods & Tray disk usage, largest `.package`/`.ts4script` files, script vs. CC counts, category breakdown, reclaimable Trash/Rollback/CAS-backup space, and overall Health Score via `llamapkg insights`, Qt6/GTK4 (`More ▾ → Library Insights...`), and TUI `I`.
 
 ---
 

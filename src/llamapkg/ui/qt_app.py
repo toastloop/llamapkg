@@ -12,14 +12,20 @@ from typing import Any
 
 from llamapkg import __app_id__, __app_name__, __version__
 from llamapkg.archives import parse_categories
-from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS
+from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS, VALID_UI_THEMES
 from llamapkg.packs import parse_pack_codes
 from llamapkg.profiles import ProfileSpec
 from llamapkg.ui import probe_gui_toolkits
 from llamapkg.ui.a11y import GUI_SHORTCUT_SECTIONS, set_qt_a11y, strip_mnemonic
 from llamapkg.ui.controller import LlamaPkgController, format_size_bytes
 from llamapkg.ui.icons import make_qt_icon
-from llamapkg.ui.theme import PALETTE, build_qt_stylesheet, category_colors
+from llamapkg.ui.theme import (
+    PALETTE,
+    build_qt_stylesheet,
+    category_colors,
+    get_palette,
+    resolve_theme_mode,
+)
 
 try:
     from PyQt6 import QtCore, QtGui, QtWidgets  # type: ignore[import-not-found]
@@ -59,26 +65,34 @@ class _WorkerThread(QtCore.QThread):
             self.failed.emit(str(exc))
 
 
-def _apply_dark_palette(app: Any) -> None:
-    """Apply Fusion style + dark Moodlet Studio QPalette so native popups/headers never flash white."""
+def _apply_theme_palette(app: Any, theme: str = "dark") -> str:
+    """Apply Fusion style + QPalette matching the resolved LlamaPkg theme."""
+    resolved = resolve_theme_mode(theme)
+    p = get_palette(resolved)
     fusion = QtWidgets.QStyleFactory.create("Fusion")
     if fusion is not None:
         app.setStyle(fusion)
 
     pal = QtGui.QPalette()
-    pal.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(PALETTE["bg_window"]))
-    pal.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor(PALETTE["text_primary"]))
-    pal.setColor(QtGui.QPalette.ColorRole.Base, QtGui.QColor(PALETTE["bg_surface"]))
-    pal.setColor(QtGui.QPalette.ColorRole.AlternateBase, QtGui.QColor(PALETTE["bg_surface_alt"]))
-    pal.setColor(QtGui.QPalette.ColorRole.ToolTipBase, QtGui.QColor(PALETTE["bg_header"]))
-    pal.setColor(QtGui.QPalette.ColorRole.ToolTipText, QtGui.QColor(PALETTE["text_primary"]))
-    pal.setColor(QtGui.QPalette.ColorRole.Text, QtGui.QColor(PALETTE["text_primary"]))
-    pal.setColor(QtGui.QPalette.ColorRole.Button, QtGui.QColor(PALETTE["bg_input"]))
-    pal.setColor(QtGui.QPalette.ColorRole.ButtonText, QtGui.QColor(PALETTE["text_primary"]))
-    pal.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(PALETTE["emerald_hover"]))
+    pal.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(p["bg_window"]))
+    pal.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor(p["text_primary"]))
+    pal.setColor(QtGui.QPalette.ColorRole.Base, QtGui.QColor(p["bg_surface"]))
+    pal.setColor(QtGui.QPalette.ColorRole.AlternateBase, QtGui.QColor(p["bg_surface_alt"]))
+    pal.setColor(QtGui.QPalette.ColorRole.ToolTipBase, QtGui.QColor(p["bg_header"]))
+    pal.setColor(QtGui.QPalette.ColorRole.ToolTipText, QtGui.QColor(p["text_primary"]))
+    pal.setColor(QtGui.QPalette.ColorRole.Text, QtGui.QColor(p["text_primary"]))
+    pal.setColor(QtGui.QPalette.ColorRole.Button, QtGui.QColor(p["bg_input"]))
+    pal.setColor(QtGui.QPalette.ColorRole.ButtonText, QtGui.QColor(p["text_primary"]))
+    pal.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(p["emerald_hover"]))
     pal.setColor(QtGui.QPalette.ColorRole.HighlightedText, QtGui.QColor("#FFFFFF"))
-    pal.setColor(QtGui.QPalette.ColorRole.PlaceholderText, QtGui.QColor(PALETTE["text_muted"]))
+    pal.setColor(QtGui.QPalette.ColorRole.PlaceholderText, QtGui.QColor(p["text_muted"]))
     app.setPalette(pal)
+    return resolved
+
+
+def _apply_dark_palette(app: Any) -> None:
+    """Apply dark Moodlet Studio QPalette (backwards-compatible helper)."""
+    _apply_theme_palette(app, "dark")
 
 
 def _make_btn(
@@ -2511,6 +2525,172 @@ class RollbackDialog(QtWidgets.QDialog):
             )
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
+
+
+class LibraryInsightsDialog(QtWidgets.QDialog):
+    """Modal Library Insights & Storage Breakdown dialog with Health Score and largest files."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        parent: QtWidgets.QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.report: Any = None
+
+        self.setWindowTitle(f"Library Insights & Storage Breakdown — {__app_name__}")
+        self.resize(860, 580)
+        set_qt_a11y(
+            self,
+            name="Library Insights and Storage Breakdown",
+            description="Overview of Mods and Tray disk usage, largest files, script versus CC counts, reclaimable space, and health score",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        self.summary_box = QtWidgets.QGroupBox("Overview && Health Score")
+        sum_layout = QtWidgets.QVBoxLayout(self.summary_box)
+        self.headline_label = QtWidgets.QLabel("")
+        self.headline_label.setObjectName("BannerTitle")
+        self.headline_label.setWordWrap(True)
+        sum_layout.addWidget(self.headline_label)
+
+        self.stats_label = QtWidgets.QLabel("")
+        self.stats_label.setObjectName("BannerSubtitle")
+        self.stats_label.setWordWrap(True)
+        self.stats_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        sum_layout.addWidget(self.stats_label)
+
+        self.notes_label = QtWidgets.QLabel("")
+        self.notes_label.setWordWrap(True)
+        sum_layout.addWidget(self.notes_label)
+        root.addWidget(self.summary_box)
+
+        tables_row = QtWidgets.QHBoxLayout()
+        tables_row.setSpacing(10)
+
+        # Largest files table
+        files_box = QtWidgets.QGroupBox("Largest Files")
+        files_lay = QtWidgets.QVBoxLayout(files_box)
+        self.files_table = QtWidgets.QTableWidget(0, 4)
+        self.files_table.setItemDelegate(_NoFocusDelegate(self.files_table))
+        self.files_table.setAlternatingRowColors(True)
+        self.files_table.verticalHeader().setVisible(False)
+        self.files_table.verticalHeader().setDefaultSectionSize(30)
+        self.files_table.setHorizontalHeaderLabels(["File", "Mod", "Type", "Size"])
+        self.files_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.files_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        fhdr = self.files_table.horizontalHeader()
+        fhdr.setHighlightSections(False)
+        fhdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        fhdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        fhdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        fhdr.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        set_qt_a11y(
+            self.files_table,
+            name="Largest mod files table",
+            description="Largest staged .package and .ts4script files ranked by disk size",
+        )
+        files_lay.addWidget(self.files_table, 1)
+        tables_row.addWidget(files_box, 3)
+
+        # Categories breakdown table
+        cats_box = QtWidgets.QGroupBox("By Category")
+        cats_lay = QtWidgets.QVBoxLayout(cats_box)
+        self.cats_table = QtWidgets.QTableWidget(0, 3)
+        self.cats_table.setItemDelegate(_NoFocusDelegate(self.cats_table))
+        self.cats_table.setAlternatingRowColors(True)
+        self.cats_table.verticalHeader().setVisible(False)
+        self.cats_table.verticalHeader().setDefaultSectionSize(30)
+        self.cats_table.setHorizontalHeaderLabels(["Category", "Mods", "Size"])
+        self.cats_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        chdr = self.cats_table.horizontalHeader()
+        chdr.setHighlightSections(False)
+        chdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        chdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        chdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        set_qt_a11y(
+            self.cats_table,
+            name="Storage by category table",
+            description="Mod counts and disk usage grouped by primary category",
+        )
+        cats_lay.addWidget(self.cats_table, 1)
+        tables_row.addWidget(cats_box, 2)
+        root.addLayout(tables_row, 1)
+
+        bar = QtWidgets.QHBoxLayout()
+        btn_refresh = _make_btn(
+            "Refresh",
+            "update",
+            description="Re-calculate disk usage, reclaimable space, and library health score",
+        )
+        btn_refresh.clicked.connect(self._populate)
+        bar.addWidget(btn_refresh)
+        bar.addStretch(1)
+        btn_close = _make_plain_btn(
+            "Close",
+            description="Close the Library Insights dialog",
+            shortcut="Esc",
+        )
+        btn_close.clicked.connect(self.accept)
+        bar.addWidget(btn_close)
+        root.addLayout(bar)
+
+        self._populate()
+
+    def _populate(self) -> None:
+        rep = self.controller.get_library_insights(top_n=15, include_doctor=True)
+        self.report = rep
+        score_col = (
+            PALETTE["emerald_light"]
+            if rep.health_score >= 90
+            else (PALETTE["amber_light"] if rep.health_score >= 70 else PALETTE["coral"])
+        )
+        self.headline_label.setText(
+            f"Health Score: {rep.health_score}/100 ({rep.health_grade})  ·  "
+            f"Total Storage: {format_size_bytes(rep.total_storage_bytes)}"
+        )
+        self.headline_label.setStyleSheet(f"color: {score_col};")
+        self.stats_label.setText(
+            f"Mods: {rep.total_mods} ({rep.enabled_mods} enabled, {rep.disabled_mods} disabled) — "
+            f"{rep.script_mod_count} script mod(s), {rep.cc_mod_count} CC mod(s) · "
+            f"{rep.package_file_count} .package, {rep.script_file_count} .ts4script "
+            f"({format_size_bytes(rep.mods_size_bytes)})\n"
+            f"Tray: {rep.tray_item_count} item(s) ({format_size_bytes(rep.tray_size_bytes)})  ·  "
+            f"Reclaimable: {format_size_bytes(rep.reclaimable_bytes)} "
+            f"(Trash {format_size_bytes(rep.trash_size_bytes)}, "
+            f"Rollbacks {format_size_bytes(rep.rollback_size_bytes)}, "
+            f"CAS Backups {format_size_bytes(rep.cas_backup_size_bytes)})  ·  "
+            f"Save Backups: {rep.save_backup_count} ({format_size_bytes(rep.save_backup_size_bytes)})"
+        )
+        self.notes_label.setText(
+            "\n".join(f"• {n}" for n in rep.health_notes) if rep.health_notes else ""
+        )
+
+        self.files_table.setRowCount(len(rep.largest_files))
+        for r, entry in enumerate(rep.largest_files):
+            vals = [
+                entry.rel_mods_path,
+                entry.mod_name,
+                entry.file_type,
+                format_size_bytes(entry.size_bytes),
+            ]
+            for c, val in enumerate(vals):
+                item = QtWidgets.QTableWidgetItem(val)
+                if not entry.enabled:
+                    item.setForeground(QtGui.QColor(PALETTE["text_muted"]))
+                elif c == 2 and entry.file_type == "ts4script":
+                    item.setForeground(QtGui.QColor(PALETTE["amber_light"]))
+                self.files_table.setItem(r, c, item)
+
+        self.cats_table.setRowCount(len(rep.categories))
+        for r, cat in enumerate(rep.categories):
+            for c, val in enumerate(
+                (cat.category, str(cat.mod_count), format_size_bytes(cat.size_bytes))
+            ):
+                self.cats_table.setItem(r, c, QtWidgets.QTableWidgetItem(val))
 
 
 class AdoptModsDialog(QtWidgets.QDialog):
@@ -6966,7 +7146,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.setWindowTitle(f"{__app_name__} {__version__} (Qt6)")
         self.resize(1100, 720)
         self.setWindowIcon(make_qt_icon("app", QtGui))
-        self.setStyleSheet(build_qt_stylesheet())
+        self.apply_theme(self.controller.config.ui.theme)
         self.setAcceptDrops(True)
 
         central = QtWidgets.QWidget()
@@ -7080,6 +7260,48 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
 
         self.patch_banner.setVisible(False)
         root_layout.addWidget(self.patch_banner)
+
+        # Live ~/Downloads Watcher banner (shown when new Sims 4 archives finish downloading)
+        self.downloads_banner = QtWidgets.QFrame()
+        self.downloads_banner.setObjectName("BrandBanner")
+        dl_layout = QtWidgets.QHBoxLayout(self.downloads_banner)
+        dl_layout.setContentsMargins(12, 8, 12, 8)
+        dl_layout.setSpacing(10)
+        dl_icon = QtWidgets.QLabel()
+        dl_icon.setPixmap(make_qt_icon("downloads", QtGui).pixmap(20, 20))
+        dl_layout.addWidget(dl_icon)
+        self.downloads_banner_label = QtWidgets.QLabel("")
+        self.downloads_banner_label.setWordWrap(True)
+        self.downloads_banner_label.setStyleSheet(f"color: {PALETTE['sky']}; font-weight: 600;")
+        dl_layout.addWidget(self.downloads_banner_label, 1)
+
+        btn_dl_import = _make_btn(
+            "Review && Import",
+            "downloads",
+            variant="primary",
+            description="Match newly downloaded archives against linked mods or select one to install",
+        )
+        btn_dl_import.clicked.connect(self._on_downloads_banner_review)
+        dl_layout.addWidget(btn_dl_import)
+
+        btn_dl_dismiss = _make_plain_btn(
+            "Dismiss",
+            description="Dismiss this newly downloaded archives notification",
+        )
+        btn_dl_dismiss.clicked.connect(self._on_dismiss_downloads_banner)
+        dl_layout.addWidget(btn_dl_dismiss)
+
+        self.downloads_banner.setVisible(False)
+        root_layout.addWidget(self.downloads_banner)
+
+        self._known_download_sigs: set[tuple[str, int, int]] = set()
+        self._pending_download_files: list[Path] = []
+        self._pending_download_sigs: set[tuple[str, int, int]] = set()
+        self._seed_downloads_watcher()
+        self._downloads_timer = QtCore.QTimer(self)
+        self._downloads_timer.setInterval(5000)
+        self._downloads_timer.timeout.connect(self.poll_downloads_watcher)
+        self._downloads_timer.start()
 
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setIconSize(QtCore.QSize(18, 18))
@@ -7493,6 +7715,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         header.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(6, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         self.mods_table.itemDoubleClicked.connect(lambda _: self._on_toggle_selected())
+        self.mods_table.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        self.mods_table.customContextMenuRequested.connect(self._on_mods_table_context_menu)
         self.mods_table.itemSelectionChanged.connect(self._update_mods_batch_bar)
 
         # Card Grid view page inside a stacked widget
@@ -7642,6 +7866,13 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self._on_quick_preview_mods,
             tooltip="Open Quick Preview Lightbox to flip through mods with arrow keys",
             shortcut="P",
+        )
+        _add_menu_action(
+            more_menu,
+            "Library Insights...",
+            "info",
+            self._on_library_insights,
+            tooltip="View Mods & Tray disk usage, largest files, script vs. CC breakdown, reclaimable space, and health score",
         )
         _add_menu_action(
             more_menu,
@@ -7929,6 +8160,10 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             )
             card.clicked_with_modifiers.connect(self._on_select_grid_card)
             card.double_clicked.connect(self._on_toggle_grid_card)
+            card.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+            card.customContextMenuRequested.connect(
+                lambda pos, s=mod.slug, c=card: self._show_mod_context_menu(s, c.mapToGlobal(pos))
+            )
             self._grid_cards[mod.slug] = card
             self.mods_grid_layout.addWidget(card, idx // cols, idx % cols)
         self.mods_grid_layout.setRowStretch((len(mods) // cols) + 1, 1)
@@ -8260,6 +8495,289 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         dialog.exec()
 
+    def _on_library_insights(self) -> None:
+        dialog = LibraryInsightsDialog(self.controller, self)
+        dialog.exec()
+
+    # ── Right-Click Context Menus (Mods & Tray) ──────────────────────────────
+
+    def _build_mod_context_menu(self, slug: str) -> QtWidgets.QMenu:
+        menu = QtWidgets.QMenu(self)
+        mod = self.controller.db.get_mod(slug)
+        if mod is None:
+            return menu
+
+        def _select_and(fn: Callable[[], None]) -> None:
+            self._selected_grid_slug = slug
+            self._selected_grid_slugs = {slug}
+            for row in range(self.mods_table.rowCount()):
+                item = self.mods_table.item(row, 1)
+                if item is not None and item.data(QtCore.Qt.ItemDataRole.UserRole) == slug:
+                    self.mods_table.selectRow(row)
+                    break
+            fn()
+
+        toggle_label = "Disable Mod" if mod.enabled else "Enable Mod"
+        _add_menu_action(
+            menu,
+            toggle_label,
+            "warning" if mod.enabled else "check",
+            lambda: _select_and(self._on_toggle_selected),
+            tooltip=f"{toggle_label} ({mod.slug})",
+        )
+        _add_menu_action(
+            menu,
+            "Edit / Link...",
+            "edit",
+            lambda: _select_and(self._on_edit_selected),
+            tooltip=f"Edit metadata, categories, cover photo, or source links for {mod.name}",
+        )
+        _add_menu_action(
+            menu,
+            "Inspect Files && Info...",
+            "info",
+            lambda: _select_and(self._on_inspect_selected),
+            tooltip=f"Inspect staged & deployed files for {mod.name}",
+        )
+        _add_menu_action(
+            menu,
+            "Quick Preview",
+            "image",
+            lambda: _select_and(self._on_quick_preview_mods),
+            tooltip=f"Preview {mod.name} in Quick Preview Lightbox",
+        )
+        menu.addSeparator()
+        if mod.source_url:
+            _add_menu_action(
+                menu,
+                "Open Remote Page",
+                "open",
+                lambda: self.controller.open_mod_page(slug),
+                tooltip=f"Open {mod.source_url}",
+            )
+        _add_menu_action(
+            menu,
+            "Open Staging Folder",
+            "folder",
+            lambda: self.statusBar().showMessage(self.controller.open_mod_staging_folder(slug)[1]),
+            tooltip=f"Open staging folder for {mod.slug}",
+        )
+        rollbacks = self.controller.list_rollback_snapshots(slug)
+        if rollbacks:
+            latest_ver = rollbacks[0].version
+            _add_menu_action(
+                menu,
+                f"Roll Back ({latest_ver})...",
+                "update",
+                lambda: RollbackDialog(
+                    self.controller, self, slug=slug, on_changed=self.refresh_all
+                ).exec(),
+                tooltip=f"Open pre-update version rollback history for {mod.name}",
+            )
+
+        excluded = {s.lower() for s in self.controller.list_security_exclusions()}
+        if slug.lower() in excluded:
+            _add_menu_action(
+                menu,
+                "Include in Security Scan",
+                "doctor",
+                lambda: (
+                    self.controller.unexclude_security_mod(slug),
+                    self.statusBar().showMessage(
+                        f"Removed {slug!r} from Security Scanner allowlist."
+                    ),
+                ),
+                tooltip=f"Re-enable security scanning for {mod.slug}",
+            )
+        else:
+            _add_menu_action(
+                menu,
+                "Exclude from Security Scan",
+                "check",
+                lambda: (
+                    self.controller.exclude_security_mod(slug),
+                    self.statusBar().showMessage(
+                        f"Excluded trusted mod {slug!r} from Security Scanner."
+                    ),
+                ),
+                tooltip=f"Mark {mod.slug} as trusted in the 3-Layer Security Scanner",
+            )
+        menu.addSeparator()
+        _add_menu_action(
+            menu,
+            "Move to Trash",
+            "trash",
+            lambda: _select_and(self._on_remove_selected),
+            tooltip=f"Move {mod.name} to recoverable Trash",
+        )
+        return menu
+
+    def _show_mod_context_menu(self, slug: str, global_pos: Any) -> None:
+        self._selected_grid_slug = slug
+        self._selected_grid_slugs = {slug}
+        menu = self._build_mod_context_menu(slug)
+        if menu.actions():
+            menu.exec(global_pos)
+
+    def _on_mods_table_context_menu(self, pos: Any) -> None:
+        row = self.mods_table.rowAt(pos.y())
+        if row < 0:
+            return
+        self.mods_table.selectRow(row)
+        item = self.mods_table.item(row, 1)
+        if item is None:
+            return
+        slug = str(item.data(QtCore.Qt.ItemDataRole.UserRole) or "")
+        if slug:
+            self._show_mod_context_menu(slug, self.mods_table.viewport().mapToGlobal(pos))
+
+    def _build_tray_context_menu(self, slug: str) -> QtWidgets.QMenu:
+        menu = QtWidgets.QMenu(self)
+
+        def _select_and(fn: Callable[[], None]) -> None:
+            self._selected_tray_grid_slug = slug
+            self._selected_tray_grid_slugs = {slug}
+            for row in range(self.tray_table.rowCount()):
+                item = self.tray_table.item(row, 0)
+                if item is not None and item.data(QtCore.Qt.ItemDataRole.UserRole) == slug:
+                    self.tray_table.selectRow(row)
+                    break
+            fn()
+
+        _add_menu_action(
+            menu,
+            "Inspect Tray Item...",
+            "info",
+            lambda: self._on_inspect_tray_slug(slug),
+            tooltip=f"Inspect Tray files and metadata for {slug}",
+        )
+        _add_menu_action(
+            menu,
+            "Inspect Used CC && Export...",
+            "doctor",
+            lambda: _select_and(self._on_inspect_tray_cc_selected),
+            tooltip=f"Scan CC used by {slug} and export a zip bundle",
+        )
+        _add_menu_action(
+            menu,
+            "Quick Preview",
+            "image",
+            lambda: _select_and(self._on_quick_preview_tray),
+            tooltip=f"Preview {slug} in Quick Preview Lightbox",
+        )
+        _add_menu_action(
+            menu,
+            "Open Tray Folder",
+            "folder",
+            self._on_open_tray_folder,
+            tooltip="Open The Sims 4 Tray folder in your file manager",
+        )
+        menu.addSeparator()
+        _add_menu_action(
+            menu,
+            "Move to Trash",
+            "trash",
+            lambda: _select_and(self._on_remove_tray_selected),
+            tooltip=f"Move Tray item {slug} to recoverable Trash",
+        )
+        return menu
+
+    def _show_tray_context_menu(self, slug: str, global_pos: Any) -> None:
+        self._selected_tray_grid_slug = slug
+        self._selected_tray_grid_slugs = {slug}
+        menu = self._build_tray_context_menu(slug)
+        if menu.actions():
+            menu.exec(global_pos)
+
+    def _on_tray_table_context_menu(self, pos: Any) -> None:
+        row = self.tray_table.rowAt(pos.y())
+        if row < 0:
+            return
+        self.tray_table.selectRow(row)
+        item = self.tray_table.item(row, 0)
+        if item is None:
+            return
+        slug = str(item.data(QtCore.Qt.ItemDataRole.UserRole) or "")
+        if slug:
+            self._show_tray_context_menu(slug, self.tray_table.viewport().mapToGlobal(pos))
+
+    # ── Live ~/Downloads Watcher Banner ──────────────────────────────────────
+
+    def _seed_downloads_watcher(self) -> None:
+        _, entries = self.controller.list_downloads_archives()
+        self._known_download_sigs = {(p.name, sz, int(mt)) for p, mt, sz in entries}
+        self._pending_download_files = []
+        self._pending_download_sigs = set()
+
+    def poll_downloads_watcher(self) -> list[Path]:
+        """Check ~/Downloads for newly completed Sims 4 archives and update the banner."""
+        dl_dir, entries = self.controller.list_downloads_archives()
+        if dl_dir is None:
+            return []
+        new_files: list[Path] = []
+        new_sigs: set[tuple[str, int, int]] = set()
+        for path, mtime, size in entries:
+            sig = (path.name, size, int(mtime))
+            if sig not in self._known_download_sigs:
+                new_files.append(path)
+                new_sigs.add(sig)
+        self._pending_download_files = new_files
+        self._pending_download_sigs = new_sigs
+        if new_files:
+            preview = ", ".join(p.name for p in new_files[:2])
+            more = f" (+{len(new_files) - 2} more)" if len(new_files) > 2 else ""
+            self.downloads_banner_label.setText(
+                f"{len(new_files)} new Sims 4 archive(s) detected in {dl_dir.name}: {preview}{more}"
+            )
+            self.downloads_banner.setVisible(True)
+        else:
+            self.downloads_banner.setVisible(False)
+        return new_files
+
+    def _on_dismiss_downloads_banner(self) -> None:
+        self._known_download_sigs |= self._pending_download_sigs
+        self._pending_download_files = []
+        self._pending_download_sigs = set()
+        self.downloads_banner.setVisible(False)
+
+    def _on_downloads_banner_review(self) -> None:
+        pending = list(self._pending_download_files)
+        try:
+            imported = self.controller.import_downloads()
+        except Exception as exc:
+            self._show_error(str(exc))
+            return
+        if imported:
+            self._on_dismiss_downloads_banner()
+            self.refresh_all()
+            self.statusBar().showMessage(
+                f"Imported {len(imported)} tracked mod update(s) from Downloads."
+            )
+            return
+        # If none matched an already-tracked mod, let the user install a new archive right from Downloads!
+        start_dir = str(pending[0].parent) if pending else str(Path.home())
+        file_path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Install New Mod Archive from Downloads",
+            start_dir,
+            "Sims 4 Mods (*.zip *.7z *.rar *.package *.ts4script);;All Files (*)",
+        )
+        self._on_dismiss_downloads_banner()
+        if file_path:
+            try:
+                rep = self.controller.add_mod(Path(file_path))
+                self.refresh_all()
+                self.statusBar().showMessage(
+                    f"Installed {rep.mod.name} ({len(rep.mod.files)} file(s)) from Downloads."
+                )
+            except Exception as exc:
+                self._show_error(str(exc))
+
+    def closeEvent(self, event: Any) -> None:
+        if hasattr(self, "_downloads_timer"):
+            self._downloads_timer.stop()
+        super().closeEvent(event)
+
     def _on_match_curseforge(self) -> None:
         dialog = CurseForgeMatchDialog(
             self.controller,
@@ -8438,6 +8956,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         hdr.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         self.tray_table.itemSelectionChanged.connect(self._update_tray_detail)
         self.tray_table.itemDoubleClicked.connect(lambda _: self._on_inspect_tray_selected())
+        self.tray_table.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tray_table.customContextMenuRequested.connect(self._on_tray_table_context_menu)
 
         # Card Grid view page inside stacked widget
         self.tray_grid_scroll = QtWidgets.QScrollArea()
@@ -8631,6 +9151,10 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             )
             card.clicked_with_modifiers.connect(self._on_select_tray_card)
             card.double_clicked.connect(self._on_inspect_tray_slug)
+            card.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+            card.customContextMenuRequested.connect(
+                lambda pos, s=item.slug, c=card: self._show_tray_context_menu(s, c.mapToGlobal(pos))
+            )
             self._tray_grid_cards[item.slug] = card
             self.tray_grid_layout.addWidget(card, idx // cols, idx % cols)
         self.tray_grid_layout.setRowStretch((len(items) // cols) + 1, 1)
@@ -9769,6 +10293,23 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         tk_hint.setObjectName("BannerSubtitle")
         tk_row.addWidget(tk_hint, 1)
         paths_form.addRow("Preferred GUI Toolkit:", tk_row)
+
+        theme_row = QtWidgets.QHBoxLayout()
+        theme_row.setSpacing(10)
+        self.set_theme_combo = QtWidgets.QComboBox()
+        self.set_theme_combo.addItems(list(VALID_UI_THEMES))
+        set_qt_a11y(
+            self.set_theme_combo,
+            name="Appearance Theme",
+            description="Choose dark, light, system (follows OS), or high-contrast accessibility theme",
+        )
+        theme_row.addWidget(self.set_theme_combo)
+        theme_hint = QtWidgets.QLabel(
+            "Applies immediately on save (high-contrast maximizes WCAG AAA readability)"
+        )
+        theme_hint.setObjectName("BannerSubtitle")
+        theme_row.addWidget(theme_hint, 1)
+        paths_form.addRow("Appearance Theme:", theme_row)
         layout.addWidget(paths_box)
 
         # Group 1b: Active Folders & Locations
@@ -10257,6 +10798,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         self.set_deploy_mode_combo.setCurrentText(cfg.deploy_mode)
         self.set_toolkit_combo.setCurrentText(cfg.ui.toolkit)
+        self.set_theme_combo.setCurrentText(cfg.ui.theme)
         self.set_cf_key_input.setText(cfg.curseforge.api_key or "")
         self.set_cf_url_input.setText(cfg.curseforge.base_url)
         self.set_cf_timeout_input.setText(f"{cfg.curseforge.timeout_seconds:g}")
@@ -10281,6 +10823,17 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         else:
             self.settings_feedback_label.setText("")
 
+    def apply_theme(self, theme: str) -> str:
+        """Apply Light / Dark / System / High-Contrast theme live to the Qt6 application."""
+        resolved = resolve_theme_mode(theme)
+        app = QtWidgets.QApplication.instance()
+        qss = build_qt_stylesheet(resolved)
+        if app is not None:
+            _apply_theme_palette(app, resolved)
+            app.setStyleSheet(qss)
+        self.setStyleSheet(qss)
+        return resolved
+
     def _on_save_settings(self) -> None:
         try:
             saved = self.controller.save_settings(
@@ -10289,6 +10842,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 browser_downloads_dir=self.set_downloads_dir_input.text(),
                 deploy_mode=self.set_deploy_mode_combo.currentText(),
                 ui_toolkit=self.set_toolkit_combo.currentText(),
+                ui_theme=self.set_theme_combo.currentText(),
                 curseforge_api_key=self.set_cf_key_input.text(),
                 curseforge_base_url=self.set_cf_url_input.text(),
                 curseforge_timeout=self.set_cf_timeout_input.text(),
@@ -10307,10 +10861,11 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 compat_timeout=self.set_compat_timeout_input.text(),
                 compat_auto_check=self.set_compat_auto_cb.isChecked(),
             )
+            self.apply_theme(saved.ui.theme)
             self.refresh_all()
             msg = (
                 f"Saved settings (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit}, "
-                f"excluded mods: {len(saved.security.excluded_slugs)})."
+                f"theme: {saved.ui.theme}, excluded mods: {len(saved.security.excluded_slugs)})."
             )
             self.settings_feedback_label.setText(msg)
             self.statusBar().showMessage(msg)
@@ -10457,11 +11012,11 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
 
 def run_qt_gui(controller: LlamaPkgController) -> int:
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
-    _apply_dark_palette(app)
+    resolved_theme = _apply_theme_palette(app, controller.config.ui.theme)
     app.setApplicationName(__app_name__)
     app.setDesktopFileName(__app_id__)
     app.setWindowIcon(make_qt_icon("app", QtGui))
-    app.setStyleSheet(build_qt_stylesheet())
+    app.setStyleSheet(build_qt_stylesheet(resolved_theme))
     window = LlamaPkgQtWindow(controller)
     window.show()
     return int(app.exec())

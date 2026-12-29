@@ -12,14 +12,14 @@ from typing import Any
 
 from llamapkg import __app_id__, __app_name__, __version__
 from llamapkg.archives import parse_categories
-from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS
+from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS, VALID_UI_THEMES
 from llamapkg.packs import parse_pack_codes
 from llamapkg.profiles import ProfileSpec
 from llamapkg.ui import probe_gui_toolkits
 from llamapkg.ui.a11y import GUI_SHORTCUT_SECTIONS, announce_gtk, set_gtk_a11y
 from llamapkg.ui.controller import LlamaPkgController, format_size_bytes
 from llamapkg.ui.icons import make_gtk_icon_button, make_gtk_image
-from llamapkg.ui.theme import CATEGORY_COLORS, build_gtk_css
+from llamapkg.ui.theme import CATEGORY_COLORS, build_gtk_css, resolve_theme_mode
 
 
 def _import_gtk() -> tuple[Any, Any, Any, Any, Any | None]:
@@ -40,22 +40,39 @@ def _import_gtk() -> tuple[Any, Any, Any, Any, Any | None]:
     return Gtk, Gdk, Gio, GLib, adw
 
 
-def _apply_theme_css(gtk: Any, gdk: Any, adw: Any | None) -> None:
+def _apply_theme_css(
+    gtk: Any,
+    gdk: Any,
+    adw: Any | None,
+    theme: str = "dark",
+    old_provider: Any | None = None,
+) -> Any | None:
+    resolved = resolve_theme_mode(theme)
     if adw is not None:
         try:
-            adw.StyleManager.get_default().set_color_scheme(adw.ColorScheme.FORCE_DARK)
+            sm = adw.StyleManager.get_default()
+            if resolved == "light":
+                sm.set_color_scheme(adw.ColorScheme.FORCE_LIGHT)
+            else:
+                sm.set_color_scheme(adw.ColorScheme.FORCE_DARK)
         except Exception:
             pass
     display = gdk.Display.get_default()
     if display is None:
-        return
+        return None
+    if old_provider is not None:
+        try:
+            gtk.StyleContext.remove_provider_for_display(display, old_provider)
+        except Exception:
+            pass
     provider = gtk.CssProvider()
-    provider.load_from_string(build_gtk_css())
+    provider.load_from_string(build_gtk_css(resolved))
     gtk.StyleContext.add_provider_for_display(
         display,
         provider,
         gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
     )
+    return provider
 
 
 def run_gtk_gui(controller: LlamaPkgController) -> int:
@@ -78,6 +95,11 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.bisect_pill: Any = None
             self.patch_banner: Any = None
             self.patch_banner_label: Any = None
+            self.downloads_banner: Any = None
+            self.downloads_banner_label: Any = None
+            self._known_download_sigs: set[tuple[str, int, int]] = set()
+            self._pending_download_files: list[Path] = []
+            self._pending_download_sigs: set[tuple[str, int, int]] = set()
             self.mods_listbox: Any = None
             self.mods_grid_flow: Any = None
             self.mods_view_stack: Any = None
@@ -106,6 +128,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_dl_entry: Any = None
             self.set_deploy_dd: Any = None
             self.set_toolkit_dd: Any = None
+            self.set_theme_dd: Any = None
+            self._css_provider: Any = None
             self.set_cf_key_entry: Any = None
             self.set_cf_url_entry: Any = None
             self.set_cf_timeout_entry: Any = None
@@ -543,7 +567,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self.window.present()
                 return
 
-            _apply_theme_css(Gtk, Gdk, Adw)
+            self._css_provider = _apply_theme_css(
+                Gtk, Gdk, Adw, self.controller.config.ui.theme, self._css_provider
+            )
 
             if Adw is not None:
                 win = Adw.ApplicationWindow(application=self)
@@ -665,6 +691,42 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             self.patch_banner.set_visible(False)
             outer.append(self.patch_banner)
+
+            # Live ~/Downloads Watcher banner (shown when new Sims 4 archives finish downloading)
+            self.downloads_banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            self.downloads_banner.add_css_class("llamapkg-card")
+            self.downloads_banner.set_margin_start(14)
+            self.downloads_banner.set_margin_end(14)
+            self.downloads_banner.set_margin_top(6)
+            self.downloads_banner.append(make_gtk_image("downloads", Gtk, Gdk, GLib, size=18))
+            self.downloads_banner_label = Gtk.Label(label="", xalign=0.0, wrap=True)
+            self.downloads_banner_label.set_hexpand(True)
+            self.downloads_banner.append(self.downloads_banner_label)
+
+            btn_dl_rev = make_gtk_icon_button(
+                "downloads",
+                "Review & Import",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-primary",
+                tooltip="Match newly downloaded archives against linked mods or pick an archive to install",
+            )
+            btn_dl_rev.connect("clicked", lambda _: self._on_downloads_banner_review())
+            self.downloads_banner.append(btn_dl_rev)
+
+            btn_dl_dis = self._make_plain_btn(
+                "Dismiss",
+                description="Dismiss this newly downloaded archives notification",
+            )
+            btn_dl_dis.connect("clicked", lambda _: self._on_dismiss_downloads_banner())
+            self.downloads_banner.append(btn_dl_dis)
+
+            self.downloads_banner.set_visible(False)
+            outer.append(self.downloads_banner)
+
+            self._seed_downloads_watcher()
+            GLib.timeout_add_seconds(5, self._poll_downloads_watcher_timer)
 
             outer.append(self.stack)
             outer.append(self.status_label)
@@ -1009,6 +1071,12 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         "Open Quick Preview Lightbox to flip through mods with arrow keys (P)",
                     ),
                     (
+                        "info",
+                        "Library Insights...",
+                        self._on_library_insights_dialog,
+                        "View Mods & Tray disk usage, largest files, script vs. CC counts, reclaimable space, and health score",
+                    ),
+                    (
                         "folder",
                         "Open Mods Folder",
                         self._on_open_mods_folder,
@@ -1245,6 +1313,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 btn_rm.connect("clicked", lambda _, s=mod.slug: self._on_remove_mod(s))
                 row_box.append(btn_rm)
 
+                self._attach_mod_context_menu(row_box, mod.slug)
                 self.mods_listbox.append(row_box)
 
             if self._mods_view_mode == "grid" and self.mods_grid_flow is not None:
@@ -1444,6 +1513,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 foot.append(b_rm)
 
                 card.append(foot)
+                self._attach_mod_context_menu(card, mod.slug)
                 self.mods_grid_flow.append(card)
 
         def _make_mod_select_cb(self, slug: str) -> Callable[[Any], None]:
@@ -3128,6 +3198,351 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             dlg.set_child(outer)
             dlg.present()
 
+        def _on_library_insights_dialog(self) -> None:
+            dlg = Gtk.Window(
+                title=f"Library Insights & Storage Breakdown — {__app_name__}",
+                transient_for=self.window,
+                modal=True,
+            )
+            dlg.set_default_size(840, 580)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.set_margin_start(14)
+            outer.set_margin_end(14)
+            outer.set_margin_top(12)
+            outer.set_margin_bottom(12)
+
+            summary_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            summary_card.add_css_class("llamapkg-card")
+            headline_lbl = Gtk.Label(xalign=0.0, wrap=True)
+            headline_lbl.add_css_class("llamapkg-brand-title")
+            stats_lbl = Gtk.Label(xalign=0.0, wrap=True, selectable=True)
+            stats_lbl.add_css_class("llamapkg-subtitle")
+            notes_lbl = Gtk.Label(xalign=0.0, wrap=True)
+            notes_lbl.add_css_class("llamapkg-subtitle")
+            summary_card.append(headline_lbl)
+            summary_card.append(stats_lbl)
+            summary_card.append(notes_lbl)
+            outer.append(summary_card)
+
+            lists_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            lists_row.set_vexpand(True)
+
+            files_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            files_col.set_hexpand(True)
+            f_hdr = Gtk.Label(label="Largest Files", xalign=0.0)
+            f_hdr.add_css_class("llamapkg-brand-title")
+            files_col.append(f_hdr)
+            f_scroll = Gtk.ScrolledWindow()
+            f_scroll.set_vexpand(True)
+            files_lb = Gtk.ListBox()
+            files_lb.add_css_class("llamapkg-list")
+            files_lb.set_selection_mode(Gtk.SelectionMode.NONE)
+            f_scroll.set_child(files_lb)
+            files_col.append(f_scroll)
+            lists_row.append(files_col)
+
+            cats_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            cats_col.set_size_request(260, -1)
+            c_hdr = Gtk.Label(label="By Category", xalign=0.0)
+            c_hdr.add_css_class("llamapkg-brand-title")
+            cats_col.append(c_hdr)
+            c_scroll = Gtk.ScrolledWindow()
+            c_scroll.set_vexpand(True)
+            cats_lb = Gtk.ListBox()
+            cats_lb.add_css_class("llamapkg-list")
+            cats_lb.set_selection_mode(Gtk.SelectionMode.NONE)
+            c_scroll.set_child(cats_lb)
+            cats_col.append(c_scroll)
+            lists_row.append(cats_col)
+            outer.append(lists_row)
+
+            def _clear_lb(lb: Any) -> None:
+                while True:
+                    row = lb.get_row_at_index(0)
+                    if row is None:
+                        break
+                    lb.remove(row)
+
+            def _populate(*_: Any) -> None:
+                rep = self.controller.get_library_insights(top_n=15, include_doctor=True)
+                headline_lbl.set_label(
+                    f"Health Score: {rep.health_score}/100 ({rep.health_grade})  ·  "
+                    f"Total Storage: {format_size_bytes(rep.total_storage_bytes)}"
+                )
+                stats_lbl.set_label(
+                    f"Mods: {rep.total_mods} ({rep.enabled_mods} enabled, {rep.disabled_mods} disabled) — "
+                    f"{rep.script_mod_count} script mod(s), {rep.cc_mod_count} CC mod(s) · "
+                    f"{rep.package_file_count} .package, {rep.script_file_count} .ts4script "
+                    f"({format_size_bytes(rep.mods_size_bytes)})\n"
+                    f"Tray: {rep.tray_item_count} item(s) ({format_size_bytes(rep.tray_size_bytes)})  ·  "
+                    f"Reclaimable: {format_size_bytes(rep.reclaimable_bytes)} "
+                    f"(Trash {format_size_bytes(rep.trash_size_bytes)}, "
+                    f"Rollbacks {format_size_bytes(rep.rollback_size_bytes)}, "
+                    f"CAS Backups {format_size_bytes(rep.cas_backup_size_bytes)})  ·  "
+                    f"Save Backups: {rep.save_backup_count} ({format_size_bytes(rep.save_backup_size_bytes)})"
+                )
+                notes_lbl.set_label(
+                    "\n".join(f"• {n}" for n in rep.health_notes) if rep.health_notes else ""
+                )
+
+                _clear_lb(files_lb)
+                for entry in rep.largest_files:
+                    rbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                    rbox.set_margin_start(8)
+                    rbox.set_margin_end(8)
+                    rbox.set_margin_top(4)
+                    rbox.set_margin_bottom(4)
+                    lbl = Gtk.Label(
+                        label=f"{entry.rel_mods_path} ({entry.mod_name})",
+                        xalign=0.0,
+                        ellipsize=3,
+                    )
+                    lbl.set_hexpand(True)
+                    rbox.append(lbl)
+                    sz = Gtk.Label(label=format_size_bytes(entry.size_bytes), xalign=1.0)
+                    sz.add_css_class("llamapkg-subtitle")
+                    rbox.append(sz)
+                    files_lb.append(rbox)
+
+                _clear_lb(cats_lb)
+                for cat in rep.categories:
+                    rbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                    rbox.set_margin_start(8)
+                    rbox.set_margin_end(8)
+                    rbox.set_margin_top(4)
+                    rbox.set_margin_bottom(4)
+                    lbl = Gtk.Label(label=f"{cat.category} ({cat.mod_count})", xalign=0.0)
+                    lbl.set_hexpand(True)
+                    rbox.append(lbl)
+                    sz = Gtk.Label(label=format_size_bytes(cat.size_bytes), xalign=1.0)
+                    sz.add_css_class("llamapkg-subtitle")
+                    rbox.append(sz)
+                    cats_lb.append(rbox)
+
+            _populate()
+
+            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_ref = make_gtk_icon_button(
+                "update",
+                "Refresh",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Re-calculate disk usage, reclaimable space, and library health score",
+            )
+            btn_ref.connect("clicked", _populate)
+            bar.append(btn_ref)
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            bar.append(spacer)
+            btn_close = self._make_plain_btn(
+                "Close", description="Close the Library Insights dialog", shortcut="Esc"
+            )
+            btn_close.connect("clicked", lambda _: dlg.close())
+            bar.append(btn_close)
+            outer.append(bar)
+
+            self._attach_esc_close(dlg)
+            dlg.set_child(outer)
+            dlg.present()
+
+        # ── Right-Click Context Menus & Live Downloads Watcher ───────────────
+
+        def _on_toggle_mod(self, slug: str) -> None:
+            try:
+                updated, _ = self.controller.toggle_mod(slug, cascade_dependents=True)
+                self._refresh_all()
+                msg = f"{'Enabled' if updated.enabled else 'Disabled'} {updated.name}."
+                if self.controller.last_dependency_warning:
+                    msg += f" {self.controller.last_dependency_warning}"
+                self._set_status(msg)
+            except Exception as exc:
+                self._set_status(f"Error: {exc}")
+
+        def _attach_context_menu(
+            self,
+            widget: Any,
+            items_fn: Callable[[], list[tuple[str, str, Callable[[], None]] | None]],
+        ) -> None:
+            gesture = Gtk.GestureClick.new()
+            gesture.set_button(3)
+
+            def _on_pressed(_g: Any, _n_press: int, x: float, y: float) -> None:
+                items = items_fn()
+                if not items:
+                    return
+                pop = Gtk.Popover()
+                pop.set_parent(widget)
+                pop.add_css_class("llamapkg-menu")
+                pop.set_has_arrow(False)
+                rect = Gdk.Rectangle()
+                rect.x = int(x)
+                rect.y = int(y)
+                rect.width = 1
+                rect.height = 1
+                pop.set_pointing_to(rect)
+
+                vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                for entry in items:
+                    if entry is None:
+                        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+                        sep.set_margin_top(3)
+                        sep.set_margin_bottom(3)
+                        vbox.append(sep)
+                        continue
+                    icon_name, label, callback = entry
+                    btn = make_gtk_icon_button(
+                        icon_name,
+                        label,
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        icon_size=14,
+                        tooltip=label,
+                    )
+                    btn.set_has_frame(False)
+                    btn.add_css_class("llamapkg-menu-item")
+                    btn.connect("clicked", lambda _b, cb=callback, p=pop: (p.popdown(), cb()))
+                    vbox.append(btn)
+                pop.set_child(vbox)
+                pop.connect("closed", lambda p: p.unparent())
+                pop.popup()
+
+            gesture.connect("pressed", _on_pressed)
+            widget.add_controller(gesture)
+
+        def _attach_mod_context_menu(self, widget: Any, slug: str) -> None:
+            def _items() -> list[tuple[str, str, Callable[[], None]] | None]:
+                mod = self.controller.db.get_mod(slug)
+                if mod is None:
+                    return []
+                out: list[tuple[str, str, Callable[[], None]] | None] = [
+                    (
+                        "warning" if mod.enabled else "check",
+                        "Disable Mod" if mod.enabled else "Enable Mod",
+                        lambda: self._on_toggle_mod(slug),
+                    ),
+                    ("edit", "Edit / Link...", lambda: self._on_edit_mod(slug)),
+                    ("info", "Inspect Files & Info...", lambda: self._on_inspect_mod(slug)),
+                    ("image", "Quick Preview", lambda: self._open_quick_preview("mod", slug)),
+                    None,
+                ]
+                if mod.source_url:
+                    out.append(("open", "Open Remote Page", lambda: self._on_open_url(slug)))
+                out.append(
+                    (
+                        "folder",
+                        "Open Staging Folder",
+                        lambda: self._set_status(self.controller.open_mod_staging_folder(slug)[1]),
+                    )
+                )
+                rollbacks = self.controller.list_rollback_snapshots(slug)
+                if rollbacks:
+                    ver = rollbacks[0].version
+                    out.append(
+                        (
+                            "update",
+                            f"Roll Back ({ver})...",
+                            lambda: self._on_rollbacks_dialog(slug=slug),
+                        )
+                    )
+                excluded = {s.lower() for s in self.controller.list_security_exclusions()}
+                if slug.lower() in excluded:
+                    out.append(
+                        (
+                            "doctor",
+                            "Include in Security Scan",
+                            lambda: (
+                                self.controller.unexclude_security_mod(slug),
+                                self._set_status(
+                                    f"Removed {slug!r} from Security Scanner allowlist."
+                                ),
+                            ),
+                        )
+                    )
+                else:
+                    out.append(
+                        (
+                            "check",
+                            "Exclude from Security Scan",
+                            lambda: (
+                                self.controller.exclude_security_mod(slug),
+                                self._set_status(
+                                    f"Excluded trusted mod {slug!r} from Security Scanner."
+                                ),
+                            ),
+                        )
+                    )
+                out.extend([None, ("trash", "Move to Trash", lambda: self._on_remove_mod(slug))])
+                return out
+
+            self._attach_context_menu(widget, _items)
+
+        def _attach_tray_context_menu(self, widget: Any, slug: str) -> None:
+            def _items() -> list[tuple[str, str, Callable[[], None]] | None]:
+                return [
+                    ("info", "Inspect Tray Item...", lambda: self._on_inspect_tray(slug)),
+                    ("doctor", "Inspect Used CC & Export...", lambda: self._on_inspect_tray_cc(slug)),
+                    ("image", "Quick Preview", lambda: self._open_quick_preview("tray", slug)),
+                    ("folder", "Open Tray Folder", self._on_open_tray_folder),
+                    None,
+                    ("trash", "Move to Trash", lambda: self._on_remove_tray(slug)),
+                ]
+
+            self._attach_context_menu(widget, _items)
+
+        def _seed_downloads_watcher(self) -> None:
+            _, entries = self.controller.list_downloads_archives()
+            self._known_download_sigs = {(p.name, sz, int(mt)) for p, mt, sz in entries}
+            self._pending_download_files = []
+            self._pending_download_sigs = set()
+
+        def _poll_downloads_watcher_timer(self) -> bool:
+            if self.window is None:
+                return False
+            dl_dir, entries = self.controller.list_downloads_archives()
+            if dl_dir is None:
+                return True
+            new_files: list[Path] = []
+            new_sigs: set[tuple[str, int, int]] = set()
+            for path, mtime, size in entries:
+                sig = (path.name, size, int(mtime))
+                if sig not in self._known_download_sigs:
+                    new_files.append(path)
+                    new_sigs.add(sig)
+            self._pending_download_files = new_files
+            self._pending_download_sigs = new_sigs
+            if new_files:
+                preview = ", ".join(p.name for p in new_files[:2])
+                more = f" (+{len(new_files) - 2} more)" if len(new_files) > 2 else ""
+                self.downloads_banner_label.set_label(
+                    f"{len(new_files)} new Sims 4 archive(s) detected in {dl_dir.name}: {preview}{more}"
+                )
+                self.downloads_banner.set_visible(True)
+            else:
+                self.downloads_banner.set_visible(False)
+            return True
+
+        def _on_dismiss_downloads_banner(self) -> None:
+            self._known_download_sigs |= self._pending_download_sigs
+            self._pending_download_files = []
+            self._pending_download_sigs = set()
+            self.downloads_banner.set_visible(False)
+
+        def _on_downloads_banner_review(self) -> None:
+            try:
+                imported = self.controller.import_downloads()
+            except Exception as exc:
+                self._set_status(f"Error importing from Downloads: {exc}")
+                return
+            self._on_dismiss_downloads_banner()
+            if imported:
+                self._refresh_all()
+                self._set_status(f"Imported {len(imported)} tracked mod update(s) from Downloads.")
+            else:
+                self._on_add_mod()
+
         def _on_check_updates(self) -> None:
             dlg = Gtk.Window(
                 title=f"Remote Updates & Changelogs — {__app_name__}",
@@ -3956,6 +4371,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 btn_rm.connect("clicked", lambda _, s=item.slug: self._on_remove_tray(s))
                 rbox.append(btn_rm)
 
+                self._attach_tray_context_menu(rbox, item.slug)
                 self.tray_listbox.append(rbox)
 
             if self._tray_view_mode == "grid" and self.tray_grid_flow is not None:
@@ -4061,6 +4477,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 foot.append(btn_rm)
 
                 card.append(foot)
+                self._attach_tray_context_menu(card, item.slug)
                 self.tray_grid_flow.append(card)
 
         def _make_tray_select_cb(self, slug: str) -> Callable[[Any], None]:
@@ -8724,6 +9141,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             tk_hint.add_css_class("llamapkg-subtitle")
             paths_card.append(_row("Preferred GUI Toolkit:", self.set_toolkit_dd, [tk_hint]))
+
+            self.set_theme_dd = Gtk.DropDown.new_from_strings(list(VALID_UI_THEMES))
+            theme_hint = Gtk.Label(
+                label="dark, light, system (follows OS), or high-contrast (applies immediately on save)",
+                xalign=0.0,
+            )
+            theme_hint.add_css_class("llamapkg-subtitle")
+            paths_card.append(_row("Appearance Theme:", self.set_theme_dd, [theme_hint]))
             content.append(paths_card)
 
             # Card 1b: Active Folders & File Locations
@@ -9117,6 +9542,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self.set_deploy_dd.set_selected(VALID_DEPLOY_MODES.index(cfg.deploy_mode))
             if cfg.ui.toolkit in VALID_GUI_TOOLKITS:
                 self.set_toolkit_dd.set_selected(VALID_GUI_TOOLKITS.index(cfg.ui.toolkit))
+            if cfg.ui.theme in VALID_UI_THEMES:
+                self.set_theme_dd.set_selected(VALID_UI_THEMES.index(cfg.ui.theme))
             self.set_cf_key_entry.set_text(cfg.curseforge.api_key or "")
             self.set_cf_url_entry.set_text(cfg.curseforge.base_url)
             self.set_cf_timeout_entry.set_text(f"{cfg.curseforge.timeout_seconds:g}")
@@ -9145,12 +9572,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             try:
                 deploy_mode = VALID_DEPLOY_MODES[self.set_deploy_dd.get_selected()]
                 ui_toolkit = VALID_GUI_TOOLKITS[self.set_toolkit_dd.get_selected()]
+                ui_theme = VALID_UI_THEMES[self.set_theme_dd.get_selected()]
                 saved = self.controller.save_settings(
                     mods_dir=self.set_mods_entry.get_text(),
                     tray_dir=self.set_tray_entry.get_text(),
                     browser_downloads_dir=self.set_dl_entry.get_text(),
                     deploy_mode=deploy_mode,
                     ui_toolkit=ui_toolkit,
+                    ui_theme=ui_theme,
                     curseforge_api_key=self.set_cf_key_entry.get_text(),
                     curseforge_base_url=self.set_cf_url_entry.get_text(),
                     curseforge_timeout=self.set_cf_timeout_entry.get_text(),
@@ -9169,10 +9598,13 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     compat_timeout=self.set_compat_timeout_entry.get_text(),
                     compat_auto_check=self.set_compat_auto_cb.get_active(),
                 )
+                self._css_provider = _apply_theme_css(
+                    Gtk, Gdk, Adw, saved.ui.theme, self._css_provider
+                )
                 self._refresh_all()
                 msg = (
                     f"Saved settings (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit}, "
-                    f"excluded mods: {len(saved.security.excluded_slugs)})."
+                    f"theme: {saved.ui.theme}, excluded mods: {len(saved.security.excluded_slugs)})."
                 )
                 self.settings_feedback_label.set_label(msg)
                 self._set_status(msg)

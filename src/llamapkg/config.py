@@ -16,6 +16,7 @@ from llamapkg import __cli_name__, __version__
 
 VALID_DEPLOY_MODES = ("symlink", "hardlink", "copy")
 VALID_GUI_TOOLKITS = ("auto", "qt", "gtk")
+VALID_UI_THEMES = ("dark", "light", "system", "high-contrast")
 DEFAULT_CURSEFORGE_BASE_URL = "https://api.curseforge.com"
 DEFAULT_CURSEFORGE_GAME_ID = 78062  # The Sims 4
 DEFAULT_PATREON_BASE_URL = "https://www.patreon.com"
@@ -243,9 +244,10 @@ class UiConfig:
     """Configuration for LlamaPkg GUI/TUI frontends."""
 
     toolkit: str = "auto"  # "auto" | "qt" | "gtk"
+    theme: str = "dark"  # "dark" | "light" | "system" | "high-contrast"
 
     def to_safe_dict(self) -> dict[str, Any]:
-        return {"toolkit": self.toolkit}
+        return {"toolkit": self.toolkit, "theme": self.theme}
 
 
 def normalize_security_exclusions(values: list[str] | str | None) -> list[str]:
@@ -432,7 +434,13 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
             f"Invalid ui.toolkit {ui_toolkit!r} in {paths.config_file}; "
             f"expected one of {', '.join(VALID_GUI_TOOLKITS)}"
         )
-    ui = UiConfig(toolkit=ui_toolkit)
+    ui_theme = str(ui_raw.get("theme") or "dark").strip().lower()
+    if ui_theme not in VALID_UI_THEMES:
+        raise ValueError(
+            f"Invalid ui.theme {ui_theme!r} in {paths.config_file}; "
+            f"expected one of {', '.join(VALID_UI_THEMES)}"
+        )
+    ui = UiConfig(toolkit=ui_toolkit, theme=ui_theme)
 
     sec_raw = raw.get("security") if isinstance(raw.get("security"), dict) else {}
     raw_excl = sec_raw.get("excluded_slugs")
@@ -501,6 +509,14 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
                 f"expected one of {', '.join(VALID_GUI_TOOLKITS)}"
             )
         ui.toolkit = env_tk
+    if environ.get("LLAMAPKG_UI_THEME"):
+        env_theme = environ["LLAMAPKG_UI_THEME"].strip().lower()
+        if env_theme not in VALID_UI_THEMES:
+            raise ValueError(
+                f"Invalid LLAMAPKG_UI_THEME {env_theme!r}; "
+                f"expected one of {', '.join(VALID_UI_THEMES)}"
+            )
+        ui.theme = env_theme
 
     env_vt_key = environ.get("LLAMAPKG_VIRUSTOTAL_API_KEY") or environ.get("VIRUSTOTAL_API_KEY")
     if env_vt_key:
@@ -567,6 +583,7 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
     lines.append("")
     lines.append("[ui]")
     lines.append(f"toolkit = {_toml_escape(config.ui.toolkit)}")
+    lines.append(f"theme = {_toml_escape(config.ui.theme)}")
     lines.append("")
     lines.append("[security]")
     lines.append(f"scan_on_install = {'true' if config.security.scan_on_install else 'false'}")
@@ -655,6 +672,13 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
                 f"Invalid ui.toolkit {tk!r}; expected one of {', '.join(VALID_GUI_TOOLKITS)}"
             )
         config.ui.toolkit = tk
+    elif normalized in {"ui.theme", "theme"}:
+        theme = value.strip().lower()
+        if theme not in VALID_UI_THEMES:
+            raise ValueError(
+                f"Invalid ui.theme {theme!r}; expected one of {', '.join(VALID_UI_THEMES)}"
+            )
+        config.ui.theme = theme
     elif normalized == "security.scan_on_install":
         config.security.scan_on_install = value.strip().lower() in {"1", "true", "yes", "on"}
     elif normalized == "security.virustotal_api_key":

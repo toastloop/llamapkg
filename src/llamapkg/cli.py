@@ -63,6 +63,7 @@ from llamapkg.handoff import (
     wait_for_matching_download,
     wait_for_matching_pattern_download,
 )
+from llamapkg.insights import analyze_library_insights
 from llamapkg.installer import LlamaPkgError, ModManager
 from llamapkg.launcher import launch_sims4
 from llamapkg.logs import clear_log_files, discover_log_files, inspect_log_file
@@ -2138,6 +2139,80 @@ def _cmd_rollback(args: argparse.Namespace, paths: AppPaths, config: AppConfig) 
         return 0
 
     return 2
+
+
+def _cmd_insights(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    db = Database(paths.db_file)
+    mods_dir: Path | None = None
+    game_data_dir: Path | None = None
+    tray_dir: Path | None = None
+    try:
+        mods_dir, game_data_dir, _ = resolve_mods_dir(
+            config, explicit_mods_dir=_explicit_mods_dir(args)
+        )
+        tray_dir = resolve_tray_dir(config, explicit_mods_dir=_explicit_mods_dir(args))
+    except FileNotFoundError:
+        pass
+
+    report = analyze_library_insights(
+        paths=paths,
+        config=config,
+        db=db,
+        mods_dir=mods_dir,
+        tray_dir=tray_dir,
+        game_data_dir=game_data_dir,
+        top_n=max(1, int(getattr(args, "top", 12))),
+        include_doctor=not bool(getattr(args, "no_doctor", False)),
+    )
+    if _use_json(args):
+        _print_json(report.to_dict())
+        return 0
+
+    print(
+        f"LlamaPkg Library Insights — Health Score: {report.health_score}/100 ({report.health_grade})"
+    )
+    print(
+        f"  Mods:         {report.total_mods} total ({report.enabled_mods} enabled, "
+        f"{report.disabled_mods} disabled) — {report.script_mod_count} script mod(s), "
+        f"{report.cc_mod_count} CC mod(s)"
+    )
+    print(
+        f"  Mod Files:    {report.total_mod_files} file(s) "
+        f"({report.package_file_count} .package, {report.script_file_count} .ts4script) — "
+        f"{_format_size(report.mods_size_bytes)} total "
+        f"({_format_size(report.enabled_mods_size_bytes)} enabled)"
+    )
+    print(
+        f"  Tray:         {report.tray_item_count} item(s) — {_format_size(report.tray_size_bytes)}"
+    )
+    print(
+        f"  Reclaimable:  {_format_size(report.reclaimable_bytes)} "
+        f"(Trash: {_format_size(report.trash_size_bytes)}, "
+        f"Rollbacks: {_format_size(report.rollback_size_bytes)}, "
+        f"CAS Backups: {_format_size(report.cas_backup_size_bytes)})"
+    )
+    if report.save_backup_count:
+        print(
+            f"  Save Backups: {report.save_backup_count} snapshot(s) — "
+            f"{_format_size(report.save_backup_size_bytes)}"
+        )
+    print(f"  Total Disk:   {_format_size(report.total_storage_bytes)}")
+    if report.largest_files:
+        print(f"\nLargest Files (top {len(report.largest_files)}):")
+        for entry in report.largest_files:
+            state = "ON " if entry.enabled else "OFF"
+            print(
+                f"  {_format_size(entry.size_bytes):>9s}  [{state}] {entry.rel_mods_path} ({entry.slug})"
+            )
+    if report.categories:
+        print("\nBy Category:")
+        for cat in report.categories:
+            print(f"  {cat.category:16s} {cat.mod_count:4d} mod(s)  {_format_size(cat.size_bytes):>9s}")
+    if report.health_notes:
+        print("\nHealth Notes:")
+        for note in report.health_notes:
+            print(f"  - {note}")
+    return 0
 
 
 def _cmd_open(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
@@ -5470,6 +5545,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Keep the N newest snapshots per mod (default: 0 = delete all).",
     )
     p_rb_clear.set_defaults(handler=_cmd_rollback)
+
+    # insights (Library Insights & Storage Breakdown)
+    p_ins = sub.add_parser(
+        "insights",
+        parents=[common],
+        help="Show Mods & Tray disk usage, largest files, script vs. CC breakdown, reclaimable space, and health score.",
+    )
+    p_ins.add_argument(
+        "--top",
+        type=int,
+        default=12,
+        help="Number of largest files to list (default: 12).",
+    )
+    p_ins.add_argument(
+        "--no-doctor",
+        action="store_true",
+        help="Skip running Doctor checks when computing the health score.",
+    )
+    p_ins.set_defaults(handler=_cmd_insights)
 
     # completion
     p_open = sub.add_parser(

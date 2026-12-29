@@ -125,6 +125,8 @@ class LlamaPkgTUI:
         self.cached_update_checks: list[tuple[Any, Any, str | None]] = []
         self.showing_updates: bool = False
         self.showing_bundles: bool = False
+        self.showing_insights: bool = False
+        self.cached_insights: Any = None
         self.cached_api_diag: str = ""
         self.inspecting_slug: str | None = None
         self.inspecting_tray_slug: str | None = None
@@ -407,6 +409,8 @@ class LlamaPkgTUI:
             return " [j/k]Scroll [U]ApplyAllUpdates [r]Recheck [u/Esc]BackToMods [?]Help [q]Quit"
         if self.tab == 0 and self.showing_bundles:
             return " [n]NewBundle [R]Rebuild [u/d]Unmerge [B/Esc]BackToMods [?]Help [q]Quit"
+        if self.tab == 0 and self.showing_insights:
+            return " [r]Refresh [I/Esc]BackToMods [?]Help [q]Quit"
         if self.tab == 0:
             if self.marked_mod_slugs:
                 return f" [{len(self.marked_mod_slugs)} marked] [Space]ToggleBatch [c]BatchCats [p]BatchProfile [B]BundleCC [d]TrashBatch [Esc]Clear"
@@ -543,6 +547,56 @@ class LlamaPkgTUI:
                         f"Keys: [s] open staging folder  [o] open primary URL  [a] open alternate link{rb_hint}",
                     ]
                     return rows, details
+
+            if self.showing_insights:
+                rep = self.cached_insights
+                if rep is None:
+                    rep = self.controller.get_library_insights(top_n=12, include_doctor=True)
+                    self.cached_insights = rep
+                rows.append(
+                    (
+                        f"=== Library Insights — Health Score: {rep.health_score}/100 ({rep.health_grade}) ===",
+                        curses.A_BOLD,
+                    )
+                )
+                rows.append(
+                    (
+                        f"  Mods:        {rep.total_mods} ({rep.enabled_mods} ON, {rep.disabled_mods} OFF) · "
+                        f"{rep.script_mod_count} script, {rep.cc_mod_count} CC · {format_size_bytes(rep.mods_size_bytes)}",
+                        0,
+                    )
+                )
+                rows.append(
+                    (
+                        f"  Tray:        {rep.tray_item_count} item(s) · {format_size_bytes(rep.tray_size_bytes)}",
+                        0,
+                    )
+                )
+                rows.append(
+                    (
+                        f"  Reclaimable: {format_size_bytes(rep.reclaimable_bytes)} "
+                        f"(Trash {format_size_bytes(rep.trash_size_bytes)}, "
+                        f"Rollbacks {format_size_bytes(rep.rollback_size_bytes)}, "
+                        f"CAS Backups {format_size_bytes(rep.cas_backup_size_bytes)})",
+                        0,
+                    )
+                )
+                rows.append((f"  Total Disk:  {format_size_bytes(rep.total_storage_bytes)}", curses.A_BOLD))
+                if rep.largest_files:
+                    rows.append(("  Largest Files:", curses.A_BOLD))
+                    for entry in rep.largest_files[:10]:
+                        rows.append(
+                            (
+                                f"    {format_size_bytes(entry.size_bytes):>9s}  {entry.rel_mods_path} ({entry.slug})",
+                                0 if entry.enabled else curses.A_DIM,
+                            )
+                        )
+                if rep.health_notes:
+                    rows.append(("  Health Notes:", curses.A_BOLD))
+                    for note in rep.health_notes:
+                        rows.append((f"    - {note}", 0))
+                details = ["Library Insights & Storage Breakdown — [r] refresh  [I/Esc] back to Mods"]
+                return rows, details
 
             if self.showing_updates:
                 checks = self.cached_update_checks
@@ -1165,6 +1219,7 @@ class LlamaPkgTUI:
         self.showing_help = False
         self.showing_updates = False
         self.showing_bundles = False
+        self.showing_insights = False
         self.inspecting_slug = None
         self.inspecting_tray_slug = None
         self.inspecting_tray_cc_slug = None
@@ -1433,6 +1488,22 @@ class LlamaPkgTUI:
                     )
                 return
 
+            if self.showing_insights:
+                if ch in (ord("I"), 27):
+                    self.showing_insights = False
+                    self.selected = 0
+                    self.scroll = 0
+                    self.status_message = "Closed Library Insights."
+                elif ch == ord("r"):
+                    self.cached_insights = self.controller.get_library_insights(
+                        top_n=12, include_doctor=True
+                    )
+                    self.status_message = (
+                        f"Refreshed Library Insights: {self.cached_insights.health_score}/100 "
+                        f"({self.cached_insights.health_grade})."
+                    )
+                return
+
             if self.showing_updates:
                 if ch in (ord("u"), 27):
                     self.showing_updates = False
@@ -1573,6 +1644,18 @@ class LlamaPkgTUI:
                 self.selected = 0
                 self.scroll = 0
                 self.status_message = f"Inspecting {self.inspecting_slug}..."
+            elif ch == ord("I"):
+                self.cached_insights = self.controller.get_library_insights(
+                    top_n=12, include_doctor=True
+                )
+                self.showing_insights = True
+                self.selected = 0
+                self.scroll = 0
+                self.status_message = (
+                    f"Library Insights: {self.cached_insights.health_score}/100 "
+                    f"({self.cached_insights.health_grade}), "
+                    f"{format_size_bytes(self.cached_insights.total_storage_bytes)} total."
+                )
             elif ch == ord("A"):
                 raw = self._prompt_line(stdscr, "Path to mod archive/file/folder: ")
                 if raw and raw.strip():
