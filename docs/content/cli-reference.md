@@ -23,12 +23,18 @@ llamapkg enable mccc
 llamapkg disable --category gameplay
 llamapkg enable --all
 
-# Rename, categorize, add personal notes, and declare library dependencies
+# Rename, categorize, add personal notes, declare dependencies, and manage alternate links
 llamapkg rename mccc --name "MC Command Center" --slug mc-command-center
 llamapkg category set utility,ui ui-cheats
 llamapkg category add gameplay ui-cheats
 llamapkg category remove ui ui-cheats
 llamapkg meta rpo --require xml-injector --note "Update after major EA patches"
+llamapkg meta mccc --add-link "Creator Site=https://deaderpool-mccc.com/"
+llamapkg open-page mccc --alt "Creator Site"
+
+# Scan installed mods or an archive for executables & suspicious .ts4script payloads
+llamapkg security
+llamapkg security ~/Downloads/NewMod.zip --virustotal
 
 # List, search (including inner filenames), and inspect mod files/hashes/poly counts
 llamapkg list -c utility

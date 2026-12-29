@@ -785,6 +785,50 @@ class TestWebCLIEndToEnd(unittest.TestCase):
             self.assertEqual(code, 0, msg=err)
             self.assertEqual((mods_dir / "dropbox-mod" / "dbx.package").read_bytes(), b"dbx-v2")
 
+            # MTS baseline page_updated_at & TSR thumbnail auto-captured on add, and alt_links preserved on relink
+            z_tsr = root / "TSRHair_v1.zip"
+            z_tsr.write_bytes(dbx_v1)
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(
+                    [
+                        "add",
+                        str(z_tsr),
+                        "--name",
+                        "tsr-hair",
+                        "--url",
+                        "https://www.thesimsresource.com/downloads/1654321",
+                        "--json",
+                    ],
+                    env,
+                )
+            self.assertEqual(code, 0, msg=err)
+            tsr_meta = json.loads(out)["mod"]["source_meta"]
+            self.assertEqual(
+                tsr_meta.get("thumbnail_url"),
+                "https://cdn.thesimsresource.com/preview/1654321.jpg",
+            )
+
+            code, _, err = self._run_cli(
+                ["meta", "tsr-hair", "--add-link", "Creator Blog=https://creator.example/blog"],
+                env,
+            )
+            self.assertEqual(code, 0, msg=err)
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(
+                    ["link", "tsr-hair", "--url", "https://modthesims.info/d/654321/", "--json"],
+                    env,
+                )
+            self.assertEqual(code, 0, msg=err)
+            relinked = json.loads(out)
+            self.assertEqual(relinked["source_meta"].get("page_updated_at"), "2026-12-29T00:00:00Z")
+            self.assertEqual(len(relinked["source_meta"].get("alt_links", [])), 1)
+
+            # `info` displays alt_links and page metadata cleanly
+            code, info_out, err = self._run_cli(["info", "tsr-hair"], env)
+            self.assertEqual(code, 0, msg=err)
+            self.assertIn("AltLinks (1):", info_out)
+            self.assertIn("2026-12-29T00:00:00Z", info_out)
+
 
 if __name__ == "__main__":
     unittest.main()

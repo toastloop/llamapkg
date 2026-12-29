@@ -1,6 +1,6 @@
-# CurseForge, Patreon & Web Tracking
+# CurseForge, Patreon, itch.io & Web Tracking
 
-LlamaPkg tracks updates across **CurseForge Core API v1**, **Patreon**, and **custom creator websites / GitHub Releases**, respecting creator distribution flags (`allowModDistribution=false`) and anti-bot protections via a one-command browser handoff (`--open` + hash-verified `~/Downloads` import).
+LlamaPkg tracks updates across **CurseForge Core API v1**, **Patreon**, **itch.io**, **GitHub Releases**, **Tumblr**, **SimFileShare**, **Mod The Sims (MTS)**, **The Sims Resource (TSR)**, **Dropbox / File Hosts**, and **standalone creator websites**. Every integration respects creator distribution flags (`allowModDistribution=false`), wait timers, paywalls, and anti-bot protections via transparent browser handoff (`--open` + hash/pattern `~/Downloads` import).
 
 ## CurseForge Core API v1
 
@@ -46,21 +46,57 @@ llamapkg add ~/Downloads/Lumpinou_RPO_v2.95.zip --name rpo \
 llamapkg api check patreon
 ```
 
-## Custom Websites, GitHub Releases & Manifests
+## itch.io Tracking
 
-Track direct archive URLs (with HTTP ETag/Last-Modified update detection), GitHub Releases, RSS/Atom feeds, JSON manifests, or creator download pages:
+Track Sims 4 mods and CC hosted on itch.io with **zero authentication** via public `/data.json` (title, author, cover, game ID) and `/devlog.rss` (new releases & changelogs), or optionally configure `ITCH_API_KEY` (`chmod 600`) for direct API upload listings and downloads:
 
 ```bash
-# Direct archive URL or GitHub Release
-llamapkg install "https://creator.example/downloads/MyMod_v1.0.zip" --name my-mod
+# Zero-auth public tracking + browser handoff
+llamapkg add ~/Downloads/CozyMod_v1.2.zip --name cozy-mod \
+  --itch-url "https://creator.itch.io/cozy-mod"
 
-# Creator website bookmark with ~/Downloads filename glob matching
+# Optional authenticated API key for direct uploads/downloads
+export ITCH_API_KEY='your-itch-api-key'
+llamapkg config set itch.api_key 'your-itch-api-key'
+llamapkg api check itch
+```
+
+## Multi-Source / Alternate Links
+
+Attach secondary URLs (such as a creator's own website, Patreon, or docs page) alongside a mod's primary CurseForge or provider link for 1-click access and optional early-hotfix checks:
+
+```bash
+llamapkg meta mccc --add-link "Creator Site=https://deaderpool-mccc.com/"
+llamapkg meta mccc --add-link "Patreon=https://www.patreon.com/mccc_deaderpool"
+llamapkg open-page mccc --alt "Creator Site"
+llamapkg update --check-only --check-alt
+```
+
+## Custom Websites, GitHub Releases, Tumblr, SimFileShare, MTS, TSR & File Hosts
+
+LlamaPkg's `web` provider automatically recognizes popular Sims 4 hosting sites—no manual API URLs needed:
+
+- **GitHub Repos (`github.com/<owner>/<repo>`):** Automatically tracks the GitHub Releases API, pulling release changelogs and direct `.zip`/`.ts4script` assets.
+- **WordPress & Creator Blogs:** Automatically probes `<link rel="alternate">` and `/feed/` RSS endpoints (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.).
+- **Tumblr (`*.tumblr.com`):** Automatically derives public blog & tag RSS feeds (`/rss`, `/tagged/<tag>/rss`) + `--open` browser handoff.
+- **SimFileShare (`simfileshare.net/download/<id>` & `/folder/<id>`):** Inspects `ETag` & `Content-Disposition` for direct updates where allowed, with automatic `--open` browser fallback.
+- **Mod The Sims (`modthesims.info/d/<id>`) & The Sims Resource (`thesimsresource.com/downloads/<id>`):** Extracts public page metadata (title, last-updated date, thumbnail preview) and uses respectful `--open` browser handoff + `~/Downloads` auto-import.
+- **Dropbox, LoversLab, Google Drive, MEGA & MediaFire:** Rewrites public Dropbox file links to direct `?dl=1` downloads; bookmarks folders and other file hosts with filename-pattern `~/Downloads` auto-import and `--open` browser handoff.
+
+```bash
+# Direct archive URL or bare GitHub repo
+llamapkg install "https://creator.example/downloads/MyMod_v1.0.zip" --name my-mod
+llamapkg add ~/Downloads/MyMod.zip --name my-mod --url "https://github.com/owner/repo"
+
+# Creator website, Tumblr, SimFileShare, MTS, TSR, or Dropbox link
 llamapkg add ~/Downloads/McCmdCenter.zip --name mccc \
   --url "https://deaderpool-mccc.com/downloads.html" \
   --file-pattern "*McCmdCenter*"
+llamapkg add ~/Downloads/HairCC.package --name hair-cc \
+  --url "https://simblreen.tumblr.com/tagged/ts4cc"
 
-# Probe any URL transparently (shows ETag, content type, Cloudflare status)
-llamapkg api check web --url "https://deaderpool-mccc.com/downloads.html"
+# Probe any URL transparently (shows detected feed/API/host, ETag, Cloudflare status)
+llamapkg api check web --url "https://modthesims.info/d/654321/"
 ```
 
 ## Transparent API Diagnostics

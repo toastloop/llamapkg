@@ -12,6 +12,20 @@ llamapkg doctor --fix-cache --fix-resource-cfg --fix-empty-dirs --fix-options
 
 > **Safe backups:** Editing `Options.ini` always writes an `Options.ini.llamapkg.bak` backup first.
 
+## 3-Layer Mod Security Scanner
+
+LlamaPkg automatically scans every archive, `.package`, `.ts4script`, and Tray file during install (use `--allow-unsafe` to explicitly override) and integrates findings into `llamapkg doctor`:
+
+- **Layer 1 (Executable & Binary Guard):** Blocks `.exe`, `.dll`, `.msi`, `.bat`, `.ps1`, `.sh`, double-extension tricks (`.package.exe`), and disguised PE/ELF/Mach-O/HTA magic-byte payloads.
+- **Layer 2 (Static `.ts4script` Inspector):** Safely parses Python AST (and read-only `.pyc` constants/names without executing code or calling `marshal.loads`) to flag suspicious `subprocess`, `os.system`, `ctypes`, `eval`/`exec`, `base64` obfuscation, or unexpected network exfiltration.
+- **Layer 3 (Optional ClamAV & Privacy-First VirusTotal):** Optionally runs local `clamscan`/`clamdscan` and/or SHA-256 hash-only VirusTotal lookups (your files are never uploaded).
+
+```bash
+llamapkg security                          # Scan all staged mods & unmanaged Mods/ files
+llamapkg security ~/Downloads/NewMod.zip   # Pre-scan an archive before installing
+llamapkg security --clamav --virustotal    # Include optional Layer 3 scanners
+```
+
 ## Broken-File, CAS CC, Duplicate & High-Poly Scanners
 
 ```bash

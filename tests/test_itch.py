@@ -289,6 +289,120 @@ class TestItchProvider(unittest.TestCase):
             self.assertEqual(updated.source_id, "simmaker/cozy-cottage")
             self.assertEqual(updated.source_url, "https://simmaker.itch.io/cozy-cottage")
 
+    def test_cli_itch_import_downloads_update_and_lockfile_restore(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            dl_dir = root / "Downloads"
+            dl_dir.mkdir()
+
+            pkg_v1 = root / "CozyMod_v1.0.package"
+            pkg_v1.write_bytes(b"DBPF" + b"\x01" * 92)
+            pkg_v2 = dl_dir / "CozyMod_v2.0.package"
+            pkg_v2.write_bytes(b"DBPF" + b"\x02" * 92)
+
+            env = {
+                "LLAMAPKG_CONFIG_DIR": str(root / "cfg"),
+                "LLAMAPKG_DATA_DIR": str(root / "data"),
+                "LLAMAPKG_CACHE_DIR": str(root / "cache"),
+                "LLAMAPKG_MODS_DIR": str(mods_dir),
+            }
+
+            def _fake_urlopen(req, timeout=20):  # noqa: ANN001, ARG001
+                url = req.full_url if hasattr(req, "full_url") else str(req)
+                if url.endswith("/data.json"):
+                    return _FakeHTTPResp(
+                        json.dumps({"id": 777, "title": "Cozy Mod"}).encode("utf-8")
+                    )
+                if url.endswith("/devlog.rss"):
+                    return _FakeHTTPResp(
+                        b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <item>
+    <guid>devlog-20</guid>
+    <title>Cozy Mod v2.0</title>
+    <link>https://simmaker.itch.io/cozy-mod/devlog/20/v2</link>
+    <description>Updated for latest patch.</description>
+  </item>
+</channel></rss>"""
+                    )
+                raise AssertionError(f"Unexpected URL: {url}")
+
+            with mock.patch.dict(os.environ, env, clear=False):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cli_main(
+                        [
+                            "add",
+                            str(pkg_v1),
+                            "--name",
+                            "cozy-mod",
+                            "--itch-url",
+                            "https://simmaker.itch.io/cozy-mod",
+                            "--file-pattern",
+                            "*CozyMod*",
+                            "--post-id",
+                            "devlog-10",
+                            "--json",
+                        ]
+                    )
+                self.assertEqual(rc, 0)
+
+                # CLI import-downloads picks up the newer itch archive by file_pattern
+                buf = io.StringIO()
+                with (
+                    mock.patch("llamapkg.providers.itch.urlopen", side_effect=_fake_urlopen),
+                    contextlib.redirect_stdout(buf),
+                ):
+                    rc = cli_main(
+                        [
+                            "import-downloads",
+                            "cozy-mod",
+                            "--downloads-dir",
+                            str(dl_dir),
+                            "--json",
+                        ]
+                    )
+                self.assertEqual(rc, 0)
+                imp = json.loads(buf.getvalue())
+                self.assertEqual(imp["imported_count"], 1)
+                self.assertEqual(imp["results"][0]["status"], "imported")
+                self.assertEqual(imp["results"][0]["file_id"], "devlog-20")
+
+                # Export lockfile and restore into a fresh environment via Downloads pattern
+                lock_path = root / "lock.json"
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cli_main(["export", "-o", str(lock_path)])
+                self.assertEqual(rc, 0)
+
+            mods_dir_2 = root / "Fresh" / "Mods"
+            mods_dir_2.mkdir(parents=True)
+            (mods_dir_2 / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            env2 = {
+                "LLAMAPKG_CONFIG_DIR": str(root / "cfg2"),
+                "LLAMAPKG_DATA_DIR": str(root / "data2"),
+                "LLAMAPKG_CACHE_DIR": str(root / "cache2"),
+                "LLAMAPKG_MODS_DIR": str(mods_dir_2),
+            }
+            with mock.patch.dict(os.environ, env2, clear=False):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cli_main(
+                        [
+                            "restore",
+                            str(lock_path),
+                            "--downloads-dir",
+                            str(dl_dir),
+                            "--json",
+                        ]
+                    )
+                self.assertEqual(rc, 0)
+                restored = json.loads(buf.getvalue())
+                self.assertEqual(restored["results"][0]["status"], "installed")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -779,6 +779,33 @@ class WebProvider(ModProvider):
                 continue
         return None
 
+    def fetch_page_metadata(
+        self,
+        page_url: str,
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> dict[str, str]:
+        """Best-effort public HTML metadata fetch for MTS / TSR items.
+
+        Never raises on Cloudflare, wait-timer, or network errors; returns `{}` on failure.
+        """
+        target = parse_web_url(page_url)
+        if target.site_kind not in {"mts", "tsr"}:
+            return {}
+        try:
+            req = urllib_request.Request(
+                target.url,
+                headers=self._headers(accept="text/html, application/xhtml+xml;q=0.9, */*;q=0.1"),
+                method="GET",
+            )
+            with urllib_request.urlopen(
+                req, timeout=min(self.config.timeout_seconds, timeout_seconds)
+            ) as resp:
+                raw = resp.read(200_000).decode("utf-8", errors="replace")
+            return extract_html_page_metadata(raw)
+        except Exception:
+            return {}
+
     def probe_url(self, url: str) -> ApiDiagnostic:
         """Probe a custom website, feed, manifest, or direct download URL transparently."""
         target = parse_web_url(url)
@@ -1006,6 +1033,10 @@ class WebProvider(ModProvider):
             sfs = parse_simfileshare_url(page_url)
             if sfs is not None and sfs[0] == "download":
                 download_url = sfs[1]
+            else:
+                dbx = derive_dropbox_direct_url(page_url)
+                if dbx is not None and dbx[0] == "file":
+                    download_url = dbx[1]
 
         # 1. JSON / GitHub Releases manifest check (strongest structured metadata).
         if isinstance(manifest_url, str) and manifest_url.strip():

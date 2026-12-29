@@ -254,12 +254,22 @@ def _cmd_config(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             pat_tok_status = (
                 "<configured>" if config.patreon.access_token else "(not set — browser/RSS mode)"
             )
+            itch_key_status = (
+                "<configured>" if config.itch.api_key else "(not set — zero-auth data.json/RSS mode)"
+            )
+            vt_key_status = "<configured>" if config.security.virustotal_api_key else "(not set)"
             print(f"  curseforge.api_key:    {cf_key_status}")
             print(f"  curseforge.base_url:   {config.curseforge.base_url}")
             print(f"  curseforge.game_id:    {config.curseforge.game_id}")
             print(f"  curseforge.user_agent: {config.curseforge.user_agent}")
             print(f"  patreon.access_token:  {pat_tok_status}")
             print(f"  patreon.base_url:      {config.patreon.base_url}")
+            print(f"  itch.api_key:          {itch_key_status}")
+            print(f"  itch.api_base_url:     {config.itch.api_base_url}")
+            print(f"  security.block_exec:   {config.security.block_executables}")
+            print(f"  security.scan_scripts: {config.security.scan_ts4scripts}")
+            print(f"  security.clamav:       {config.security.clamav_enabled}")
+            print(f"  security.virustotal:   {vt_key_status}")
             print(f"  ui.toolkit:            {config.ui.toolkit}")
         return 0
 
@@ -446,9 +456,21 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         elif auto_manifest:
             source_meta["manifest_url"] = auto_manifest
         elif not source_meta.get("download_url") and not source_meta.get("feed_url"):
-            discovered_feed = WebProvider(config.web).discover_feed_url(target.url)
-            if discovered_feed:
-                source_meta["feed_url"] = discovered_feed
+            web_prov = WebProvider(config.web)
+            if target.site_kind in {"mts", "tsr"}:
+                pmeta = web_prov.fetch_page_metadata(target.url)
+                if pmeta.get("updated_at"):
+                    source_meta["page_updated_at"] = pmeta["updated_at"]
+                    if not source_file_id:
+                        source_file_id = pmeta["updated_at"]
+                if pmeta.get("title"):
+                    source_meta["page_title"] = pmeta["title"]
+                if pmeta.get("thumbnail_url"):
+                    source_meta["thumbnail_url"] = pmeta["thumbnail_url"]
+            else:
+                discovered_feed = web_prov.discover_feed_url(target.url)
+                if discovered_feed:
+                    source_meta["feed_url"] = discovered_feed
         if args.post_filter:
             source_meta["post_filter"] = args.post_filter.strip()
         web_meta_summary = dict(source_meta)
@@ -549,13 +571,16 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
     if args.curseforge_id:
         provider = CurseForgeProvider(config.curseforge)
         remote_mod = provider.get_mod(args.curseforge_id)
+        cf_meta: dict[str, Any] = {}
+        if mod.alt_links:
+            cf_meta["alt_links"] = mod.alt_links
         updated = db.update_source_link(
             mod.slug,
             source_provider="curseforge",
             source_id=remote_mod.mod_id,
             source_file_id=args.file_id or mod.source_file_id,
             source_url=remote_mod.website_url,
-            source_meta={},
+            source_meta=cf_meta,
         )
     elif args.patreon_url:
         target = parse_patreon_url(args.patreon_url)
@@ -572,6 +597,8 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             "creator": target.creator,
             "file_pattern": file_pattern,
         }
+        if mod.alt_links and "alt_links" not in new_meta:
+            new_meta["alt_links"] = mod.alt_links
         if args.feed_url:
             new_meta["feed_url"] = args.feed_url.strip()
         if args.campaign_id:
@@ -637,6 +664,8 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             "host": target.host,
             "file_pattern": file_pattern,
         }
+        if mod.alt_links and "alt_links" not in new_meta:
+            new_meta["alt_links"] = mod.alt_links
         if args.download_url:
             new_meta["download_url"] = parse_web_url(args.download_url).url
         elif target.auto_download_url and not (args.manifest_url or target.auto_manifest_url):
@@ -652,9 +681,19 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         elif target.auto_manifest_url and not new_meta.get("manifest_url"):
             new_meta["manifest_url"] = target.auto_manifest_url
         elif not new_meta.get("download_url") and not new_meta.get("feed_url") and not new_meta.get("manifest_url"):
-            discovered_feed = WebProvider(config.web).discover_feed_url(target.url)
-            if discovered_feed:
-                new_meta["feed_url"] = discovered_feed
+            web_prov = WebProvider(config.web)
+            if target.site_kind in {"mts", "tsr"}:
+                pmeta = web_prov.fetch_page_metadata(target.url)
+                if pmeta.get("updated_at"):
+                    new_meta["page_updated_at"] = pmeta["updated_at"]
+                if pmeta.get("title"):
+                    new_meta["page_title"] = pmeta["title"]
+                if pmeta.get("thumbnail_url"):
+                    new_meta["thumbnail_url"] = pmeta["thumbnail_url"]
+            else:
+                discovered_feed = web_prov.discover_feed_url(target.url)
+                if discovered_feed:
+                    new_meta["feed_url"] = discovered_feed
         if args.post_filter:
             new_meta["post_filter"] = args.post_filter.strip()
 
@@ -662,7 +701,7 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             mod.slug,
             source_provider="web",
             source_id=target.source_id,
-            source_file_id=args.post_id or mod.source_file_id,
+            source_file_id=args.post_id or new_meta.get("page_updated_at") or mod.source_file_id,
             source_url=target.url,
             source_meta=new_meta,
         )
@@ -1180,6 +1219,65 @@ def _cmd_restore(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
                         )
                         archive_path = dl.archive_path
                         new_meta.update(validators)
+                    except ManualDownloadRequiredError:
+                        archive_path = None
+
+                if archive_path is None:
+                    pattern = str(new_meta.get("file_pattern") or f"*{entry.slug}*")
+                    match, opened = _handoff_patreon_download(
+                        downloads_dir=browser_dl_dir,
+                        page_url=entry.source_url,
+                        file_pattern=pattern,
+                        exclude_sha256=None,
+                        open_browser=args.open,
+                        no_wait=args.no_wait,
+                        wait_timeout=args.wait_timeout,
+                        quiet=_use_json(args),
+                    )
+                    if match is None:
+                        items_out.append(
+                            {
+                                "slug": entry.slug,
+                                "status": "browser-opened" if (args.open and args.no_wait) else "manual-required",
+                                "file_page_url": entry.source_url,
+                                "browser_opened": opened,
+                            }
+                        )
+                        if not _use_json(args):
+                            print(f"  [manual] {entry.slug}: download from {entry.source_url}")
+                        continue
+                    archive_path = match.path
+                    verified_by = match.verified_by
+
+            elif entry.source_provider == "itch":
+                from llamapkg.providers.base import RemoteFile, RemoteMod
+                from llamapkg.providers.itch import ItchProvider
+
+                itch_provider = ItchProvider(config.itch)
+                if (
+                    (config.itch.api_key or "").strip()
+                    and entry.source_file_id
+                    and str(entry.source_file_id).isdigit()
+                ):
+                    try:
+                        rmod = RemoteMod(
+                            provider="itch",
+                            mod_id=entry.source_id or entry.slug,
+                            slug=entry.slug,
+                            name=entry.name,
+                            website_url=entry.source_url,
+                        )
+                        rfile = RemoteFile(
+                            file_id=str(entry.source_file_id),
+                            display_name=entry.version,
+                            file_name=str(new_meta.get("archive_name") or f"{entry.slug}.zip"),
+                        )
+                        dl = itch_provider.download_file(
+                            rmod,
+                            rfile,
+                            paths.downloads_dir / "itch" / entry.slug,
+                        )
+                        archive_path = dl.archive_path
                     except ManualDownloadRequiredError:
                         archive_path = None
 
@@ -2034,6 +2132,16 @@ def _cmd_info(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             print(f"Filter:   {mod.source_meta['post_filter']}")
         if mod.source_meta.get("campaign_id"):
             print(f"Campaign: {mod.source_meta['campaign_id']}")
+        if mod.source_meta.get("page_title"):
+            print(f"PageTitle:{mod.source_meta['page_title']}")
+        if mod.source_meta.get("page_updated_at"):
+            print(f"PageUpd:  {mod.source_meta['page_updated_at']}")
+        if mod.source_meta.get("thumbnail_url"):
+            print(f"ThumbURL: {mod.source_meta['thumbnail_url']}")
+    if mod.alt_links:
+        print(f"AltLinks ({len(mod.alt_links)}):")
+        for idx, al in enumerate(mod.alt_links, 1):
+            print(f"  {idx}. [{al.get('provider', 'web')}] {al.get('label', 'Link')}: {al.get('url', '')}")
     print(f"Staging:  {paths.staging_dir / mod.staging_path}")
     print(f"Updated:  {mod.updated_at}")
     if mod.game_version:
@@ -2818,7 +2926,7 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                         print(
                             f"             ... ({len(cl_lines) - max_lines} more line(s); pass --changelog for full notes)"
                         )
-        elif is_patreon or is_web:
+        elif is_patreon or is_itch or is_web:
             if getattr(args, "changelog", False) and check.changelog and not _use_json(args):
                 print(f"  [notes]  {mod.slug} changelog:")
                 for ln in check.changelog.splitlines():
@@ -2834,7 +2942,29 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             verified_by: str | None = None
             extra_validators: dict[str, str] = {}
 
-            if direct_dl_url and isinstance(provider, WebProvider):
+            if is_itch and check.update_available and check.latest_file and not check.requires_manual_download:
+                from llamapkg.providers.base import RemoteFile, RemoteMod
+                from llamapkg.providers.itch import ItchProvider
+
+                if isinstance(provider, ItchProvider):
+                    try:
+                        rmod = RemoteMod(
+                            provider=provider.name,
+                            mod_id=mod.source_id or mod.slug,
+                            slug=mod.slug,
+                            name=mod.name,
+                            website_url=mod.source_url,
+                        )
+                        dl = provider.download_file(
+                            rmod,
+                            check.latest_file,
+                            paths.downloads_dir / provider.name / mod.slug,
+                        )
+                        archive_path = dl.archive_path
+                    except ManualDownloadRequiredError as exc:
+                        check.requires_manual_download = True
+                        check.manual_download_url = exc.file_page_url or check.manual_download_url
+            elif direct_dl_url and isinstance(provider, WebProvider):
                 expected_sha256: str | None = None
                 if mod.source_meta.get("manifest_url"):
                     try:
@@ -2880,7 +3010,7 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                         else ("manual-required" if check.update_available else "bookmark")
                     )
                     if not _use_json(args):
-                        src_label = "Patreon" if is_patreon else "website"
+                        src_label = "Patreon" if is_patreon else ("itch.io" if is_itch else "website")
                         if args.open and args.no_wait:
                             print(
                                 f"  [opened] {mod.slug}: opened {src_label} page "
@@ -2937,6 +3067,9 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             updated_meta = dict(mod.source_meta or {})
             updated_meta["archive_name"] = archive_path.name
             updated_meta.update(extra_validators)
+            if is_web and check.latest_file and check.latest_file.file_date and mod.source_url:
+                if parse_web_url(mod.source_url).site_kind in {"mts", "tsr"}:
+                    updated_meta["page_updated_at"] = check.latest_file.file_date
             manager.add(
                 archive_path,
                 slug=mod.slug,
@@ -3119,7 +3252,7 @@ def _cmd_import_downloads(args: argparse.Namespace, paths: AppPaths, config: App
         provider = registry.create(mod.source_provider, config)
         check = provider.check_update(mod)
 
-        if mod.source_provider in {"patreon", "web"}:
+        if mod.source_provider in {"patreon", "itch", "web"}:
             file_pattern = (
                 (mod.source_meta or {}).get("file_pattern")
                 or (check.latest_file.file_name if check.latest_file else None)
@@ -3164,6 +3297,9 @@ def _cmd_import_downloads(args: argparse.Namespace, paths: AppPaths, config: App
             )
             updated_meta = dict(mod.source_meta or {})
             updated_meta["archive_name"] = match.path.name
+            if mod.source_provider == "web" and check.latest_file and check.latest_file.file_date and mod.source_url:
+                if parse_web_url(mod.source_url).site_kind in {"mts", "tsr"}:
+                    updated_meta["page_updated_at"] = check.latest_file.file_date
             manager.add(
                 match.path,
                 slug=mod.slug,

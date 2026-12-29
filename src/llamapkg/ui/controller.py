@@ -952,16 +952,30 @@ class LlamaPkgController:
             elif target.auto_feed_url:
                 meta["feed_url"] = target.auto_feed_url
             elif not meta.get("download_url") and not meta.get("manifest_url"):
-                discovered_feed = WebProvider(self.config.web).discover_feed_url(target.url)
-                if discovered_feed:
-                    meta["feed_url"] = discovered_feed
+                web_prov = WebProvider(self.config.web)
+                if target.site_kind in {"mts", "tsr"}:
+                    pmeta = web_prov.fetch_page_metadata(target.url)
+                    if pmeta.get("updated_at"):
+                        meta["page_updated_at"] = pmeta["updated_at"]
+                    if pmeta.get("title"):
+                        meta["page_title"] = pmeta["title"]
+                    if pmeta.get("thumbnail_url"):
+                        meta["thumbnail_url"] = pmeta["thumbnail_url"]
+                else:
+                    discovered_feed = web_prov.discover_feed_url(target.url)
+                    if discovered_feed:
+                        meta["feed_url"] = discovered_feed
             if post_filter and post_filter.strip():
                 meta["post_filter"] = post_filter.strip()
             updated = self.db.update_source_link(
                 active_slug,
                 source_provider="web",
                 source_id=target.source_id,
-                source_file_id=(file_id or "").strip() or current.source_file_id,
+                source_file_id=(
+                    (file_id or "").strip()
+                    or meta.get("page_updated_at")
+                    or current.source_file_id
+                ),
                 source_url=target.url,
                 source_meta=_with_alt(meta),
             )
@@ -1837,6 +1851,70 @@ class LlamaPkgController:
                                 )
                             continue
 
+                elif entry.source_provider == "itch":
+                    from llamapkg.providers.base import RemoteFile
+                    from llamapkg.providers.itch import ItchProvider
+
+                    itch_provider = ItchProvider(self.config.itch)
+                    if (
+                        (self.config.itch.api_key or "").strip()
+                        and entry.source_file_id
+                        and str(entry.source_file_id).isdigit()
+                    ):
+                        try:
+                            rmod = RemoteMod(
+                                provider="itch",
+                                mod_id=entry.source_id or entry.slug,
+                                slug=entry.slug,
+                                name=entry.name,
+                                website_url=entry.source_url,
+                            )
+                            rfile = RemoteFile(
+                                file_id=str(entry.source_file_id),
+                                display_name=entry.version,
+                                file_name=str(new_meta.get("archive_name") or f"{entry.slug}.zip"),
+                            )
+                            dl = itch_provider.download_file(
+                                rmod,
+                                rfile,
+                                self.paths.downloads_dir / "itch" / entry.slug,
+                            )
+                            archive_path = dl.archive_path
+                        except ManualDownloadRequiredError:
+                            archive_path = None
+
+                    if archive_path is None:
+                        pattern = str(new_meta.get("file_pattern") or f"*{entry.slug}*")
+                        match = find_matching_pattern_download(dl_dir, pattern)
+                        if match is not None:
+                            archive_path = match.path
+                            verified_by = match.verified_by
+                        else:
+                            if open_manual and entry.source_url:
+                                open_in_browser(entry.source_url)
+                                report.items.append(
+                                    RestoreItemResult(
+                                        slug=entry.slug,
+                                        provider="itch",
+                                        desired_enabled=entry.enabled,
+                                        status="manual-opened",
+                                        message="Opened itch.io in browser — download to ~/Downloads then re-run Restore",
+                                        manual_url=entry.source_url,
+                                    )
+                                )
+                            else:
+                                report.items.append(
+                                    RestoreItemResult(
+                                        slug=entry.slug,
+                                        provider="itch",
+                                        desired_enabled=entry.enabled,
+                                        status="manual-required",
+                                        message=f"Manual download required ({entry.source_url or 'itch.io'})",
+                                        manual_url=entry.source_url,
+                                    )
+                                )
+                            continue
+
                 elif entry.source_provider == "patreon":
                     pattern = str(new_meta.get("file_pattern") or f"*{entry.slug}*")
                     match = find_matching_pattern_download(dl_dir, pattern)
@@ -2555,6 +2633,9 @@ class LlamaPkgController:
                     updated_meta = dict(mod.source_meta or {})
                     updated_meta["archive_name"] = archive_path.name
                     updated_meta.update(extra_validators)
+                    if is_web and chk.latest_file and chk.latest_file.file_date and mod.source_url:
+                        if parse_web_url(mod.source_url).site_kind in {"mts", "tsr"}:
+                            updated_meta["page_updated_at"] = chk.latest_file.file_date
                     manager.add(
                         archive_path,
                         slug=mod.slug,
