@@ -325,10 +325,12 @@ class TestPackagingAndMetadata(unittest.TestCase):
         reuse_data = tomllib.loads((REPO_ROOT / "REUSE.toml").read_text(encoding="utf-8"))
         self.assertEqual(reuse_data["version"], 1)
         self.assertTrue(reuse_data.get("annotations"))
+        # REUSE-IgnoreStart
         for py_file in (REPO_ROOT / "src" / "llamapkg").rglob("*.py"):
             head = py_file.read_text(encoding="utf-8")[:300]
             self.assertIn("SPDX-FileCopyrightText:", head, msg=f"Missing SPDX copyright header in {py_file}")
             self.assertIn("SPDX-License-Identifier:", head, msg=f"Missing SPDX license header in {py_file}")
+        # REUSE-IgnoreEnd
 
     def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
         if not sys.platform.startswith("linux"):
