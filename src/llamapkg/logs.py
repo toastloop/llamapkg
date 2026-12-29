@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 import re
 from typing import Any
@@ -17,6 +17,7 @@ import zipfile
 from llamapkg.config import AppPaths
 from llamapkg.db import Database
 from llamapkg.models import ModRecord
+from llamapkg.net import safe_xml_fromstring
 
 LOG_GLOBS = (
     "lastException*.txt",
@@ -164,7 +165,7 @@ def discover_log_files(game_data_dir: Path) -> list[LogFileEntry]:
             except OSError:
                 continue
             mtime_iso = (
-                datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
+                datetime.fromtimestamp(st.st_mtime, tz=UTC)
                 .replace(microsecond=0)
                 .isoformat()
             )
@@ -370,12 +371,12 @@ class _ModScriptIndex:
 def _parse_xml_reports(raw_text: str) -> list[dict[str, str | None]]:
     """Parse Sims 4 XML `<report>` elements, falling back gracefully on malformed XML."""
     try:
-        root = ET.fromstring(raw_text)
-    except ET.ParseError:
+        root = safe_xml_fromstring(raw_text)
+    except (ET.ParseError, ValueError):
         # Sims 4 occasionally omits closing tags on crashes; try wrapping or fallback.
         try:
-            root = ET.fromstring(f"<root>{raw_text}</root>")
-        except ET.ParseError:
+            root = safe_xml_fromstring(f"<root>{raw_text}</root>")
+        except (ET.ParseError, ValueError):
             return [
                 {
                     "timestamp": None,

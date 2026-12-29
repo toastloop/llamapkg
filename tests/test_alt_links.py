@@ -212,6 +212,7 @@ class TestMultiSourceAlternateLinks(unittest.TestCase):
     def test_qt6_edit_and_info_dialogs_manage_and_open_alt_links(self) -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PyQt6 import QtWidgets  # type: ignore[import-not-found]
+
         from llamapkg.ui.qt_app import EditModDialog, ModInfoDialog
 
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])

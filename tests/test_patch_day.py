@@ -20,7 +20,6 @@ from llamapkg.db import Database
 from llamapkg.doctor import STANDARD_RESOURCE_CFG
 from llamapkg.installer import ModManager
 from llamapkg.patchday import (
-    find_transitive_dependents,
     fix_options_ini_mods,
     run_patch_day_safe_mode,
 )

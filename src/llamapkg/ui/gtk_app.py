@@ -76,7 +76,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.bisect_pill: Any = None
             self.patch_banner: Any = None
             self.patch_banner_label: Any = None
-            self.mods_path_label: Any = None
             self.mods_listbox: Any = None
             self.mods_grid_flow: Any = None
             self.mods_view_stack: Any = None
@@ -93,7 +92,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.tray_view_stack: Any = None
             self._tray_view_mode: str = "grid"
             self.tray_search_entry: Any = None
-            self.tray_path_label: Any = None
             self.diag_buffer: Any = None
             self.logs_buffer: Any = None
             self.log_dropdown: Any = None
@@ -112,6 +110,16 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_pt_url_entry: Any = None
             self.set_pt_timeout_entry: Any = None
             self.set_web_probe_entry: Any = None
+            self.set_vt_key_entry: Any = None
+            self.set_vt_url_entry: Any = None
+            self.set_vt_timeout_entry: Any = None
+            self.set_sec_excl_entry: Any = None
+            self.loc_mods_label: Any = None
+            self.loc_tray_label: Any = None
+            self.loc_saves_label: Any = None
+            self.loc_staging_label: Any = None
+            self.loc_config_label: Any = None
+            self.loc_db_label: Any = None
             self.settings_feedback_label: Any = None
             self._cat_choices: list[str] = ["all"]
             self._state_choices: list[str] = ["all", "enabled", "disabled"]
@@ -546,17 +554,11 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.stack.add_named(self._build_profiles_page(), "profiles")
             self.stack.add_named(self._build_settings_page(), "settings")
 
-            # Subtle workspace path bar + bottom status bar
-            self.mods_path_label = Gtk.Label(xalign=0.0)
-            self.mods_path_label.add_css_class("llamapkg-subtitle")
-            self.mods_path_label.set_margin_start(14)
-            self.mods_path_label.set_margin_top(6)
-
+            # Bottom status bar
             self.status_label = Gtk.Label(xalign=0.0)
             self.status_label.add_css_class("llamapkg-statusbar")
 
             outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            outer.append(self.mods_path_label)
 
             # Automatic Sims 4 Patch Detected alert banner (shown when GameVersion.txt changed)
             self.patch_banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1782,10 +1784,10 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             def _opt_row(lbl_text: str, widget: Any) -> Any:
                 r = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-                l = Gtk.Label(label=lbl_text, xalign=0.0)
-                l.set_size_request(155, -1)
+                lbl = Gtk.Label(label=lbl_text, xalign=0.0)
+                lbl.set_size_request(155, -1)
                 widget.set_hexpand(True)
-                r.append(l)
+                r.append(lbl)
                 r.append(widget)
                 return r
 
@@ -2370,11 +2372,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             alt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             alt_lbl = Gtk.Label(label="Alternate Links:", xalign=0.0)
             alt_lbl.set_size_request(150, -1)
+            alt_lbl.set_valign(Gtk.Align.START)
+            alt_lbl.set_margin_top(6)
             alt_scroll = Gtk.ScrolledWindow()
             alt_scroll.set_hexpand(True)
-            alt_scroll.set_min_content_height(60)
+            alt_scroll.set_min_content_height(68)
+            alt_scroll.add_css_class("llamapkg-text-input")
             alt_tv = Gtk.TextView()
+            alt_tv.add_css_class("llamapkg-text-input")
             alt_tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            alt_tv.set_top_margin(6)
+            alt_tv.set_bottom_margin(6)
+            alt_tv.set_left_margin(8)
+            alt_tv.set_right_margin(8)
             alt_buf = alt_tv.get_buffer()
             alt_buf.set_text(format_alt_links_text(mod.alt_links))
             set_gtk_a11y(
@@ -2382,6 +2392,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 Gtk,
                 label="Alternate Mod Links",
                 description="Secondary mod links (one per line: Label=https://... or bare https://...)",
+                labelled_by=alt_lbl,
             )
             alt_scroll.set_child(alt_tv)
             alt_row.append(alt_lbl)
@@ -3386,7 +3397,10 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
         def _on_clear_cache(self, include_logs: bool) -> None:
             try:
                 res = self.controller.clear_cache(include_logs=include_logs)
-                self._set_status(f"Cleared {len(res.removed_files)} cache file(s).")
+                if res.removed_files:
+                    self._set_status(f"Cleared {len(res.removed_files)} cache file(s).")
+                else:
+                    self._set_status("Cache is already clean (0 stale cache files found).")
             except Exception as exc:
                 self._set_status(f"Error: {exc}")
 
@@ -3606,10 +3620,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             self.tray_batch_bar.set_visible(False)
             box.append(self.tray_batch_bar)
-
-            self.tray_path_label = Gtk.Label(xalign=0.0, wrap=True)
-            self.tray_path_label.add_css_class("llamapkg-subtitle")
-            box.append(self.tray_path_label)
             self._attach_drop_target(box, target="tray")
             return box
 
@@ -3624,11 +3634,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self._visible_tray_slugs = [i.slug for i in items]
             self._selected_tray_slugs &= set(self._visible_tray_slugs)
             self._sync_tray_batch_bar()
-            tray_path = str(self.controller.tray_dir) if self.controller.tray_dir else "(not detected)"
-            self.tray_path_label.set_label(
-                f"Tray folder: {tray_path} — {len(items)} tracked item(s). "
-                "Tray files are deployed flat into Tray/."
-            )
 
             if not items:
                 empty = Gtk.Label(
@@ -3917,7 +3922,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     f"Scanned Tray/: discovered {len(rep.discovered)} new item(s), "
                     f"{rep.already_tracked} already tracked{pruned_note} ({rep.total_items} total)."
                 )
-                self.tray_path_label.set_label(msg)
                 self._set_status(msg)
             except Exception as exc:
                 self._set_status(f"Error: {exc}")
@@ -4575,8 +4579,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             box.set_margin_top(10)
             box.set_margin_bottom(10)
 
-            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            bar.add_css_class("llamapkg-card")
+            toolbar_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            toolbar_card.add_css_class("llamapkg-card")
+
+            bar1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            lbl_health = Gtk.Label(label="Health & Security:", xalign=0.0)
+            lbl_health.add_css_class("llamapkg-row-label")
+            lbl_health.set_size_request(135, -1)
+            bar1.append(lbl_health)
 
             btn_doc = make_gtk_icon_button(
                 "doctor",
@@ -4589,19 +4599,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 shortcut="Ctrl+Shift+D",
             )
             btn_doc.connect("clicked", lambda _: self._on_doctor(False))
-            bar.append(btn_doc)
+            bar1.append(btn_doc)
 
             btn_fix = make_gtk_icon_button(
-                "cache",
-                "Fix Cache, Resource.cfg & Empty Dirs",
+                "doctor",
+                "Auto-Fix Doctor Issues",
                 Gtk,
                 Gdk,
                 GLib,
                 css_class="llamapkg-amber",
-                tooltip="Automatically clear stale cache, repair Resource.cfg, and remove empty subdirectories in Mods/",
+                tooltip="Run Doctor and automatically clear stale cache, repair Resource.cfg, enable mods in Options.ini, and remove empty directories",
             )
             btn_fix.connect("clicked", lambda _: self._on_doctor(True))
-            bar.append(btn_fix)
+            bar1.append(btn_fix)
 
             btn_security = make_gtk_icon_button(
                 "doctor",
@@ -4613,42 +4623,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Run the 3-Layer Mod Security Scanner (executables/magic bytes, .ts4script AST/bytecode, optional ClamAV & VirusTotal)",
             )
             btn_security.connect("clicked", lambda _: self._on_security_scan())
-            bar.append(btn_security)
-
-            btn_conf = make_gtk_icon_button(
-                "conflicts",
-                "Scan DBPF .package Conflicts",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Inspect DBPF 2.1 resource indexes across .package files to detect overlapping resource overrides",
-            )
-            btn_conf.connect("clicked", lambda _: self._on_conflicts())
-            bar.append(btn_conf)
-
-            btn_dups = make_gtk_icon_button(
-                "search",
-                "Find Duplicates...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Find exact SHA-256 duplicates and same-filename collisions, and move extras to Trash",
-            )
-            btn_dups.connect("clicked", lambda _: self._on_find_duplicates())
-            bar.append(btn_dups)
-            box.append(bar)
-
-            bar2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            btn_poly = make_gtk_icon_button(
-                "conflicts",
-                "Poly Scanner...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Scan CAS (GEOM) & Build/Buy (MLOD) .package meshes for laggy high polygon counts",
-            )
-            btn_poly.connect("clicked", lambda _: self._on_poly_scan())
-            bar2.append(btn_poly)
+            bar1.append(btn_security)
 
             btn_health = make_gtk_icon_button(
                 "warning",
@@ -4660,7 +4635,36 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
             )
             btn_health.connect("clicked", lambda _: self._on_health_scan())
-            bar2.append(btn_health)
+            bar1.append(btn_health)
+
+            btn_cas = make_gtk_icon_button(
+                "warning",
+                "CAS Mesh & Packs...",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
+            )
+            btn_cas.connect("clicked", lambda _: self._on_cas_cc_check())
+            bar1.append(btn_cas)
+            toolbar_card.append(bar1)
+
+            bar2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            lbl_conf = Gtk.Label(label="Conflicts & CC Tools:", xalign=0.0)
+            lbl_conf.add_css_class("llamapkg-row-label")
+            lbl_conf.set_size_request(135, -1)
+            bar2.append(lbl_conf)
+
+            btn_conf = make_gtk_icon_button(
+                "conflicts",
+                "DBPF Conflicts",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Inspect DBPF 2.1 resource indexes across .package files to detect overlapping resource overrides",
+            )
+            btn_conf.connect("clicked", lambda _: self._on_conflicts())
+            bar2.append(btn_conf)
 
             btn_priority = make_gtk_icon_button(
                 "conflicts",
@@ -4674,6 +4678,28 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             btn_priority.connect("clicked", lambda _: self._on_priority_rules())
             bar2.append(btn_priority)
 
+            btn_dups = make_gtk_icon_button(
+                "search",
+                "Find Duplicates...",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Find exact SHA-256 duplicates and same-filename collisions, and move extras to Trash",
+            )
+            btn_dups.connect("clicked", lambda _: self._on_find_duplicates())
+            bar2.append(btn_dups)
+
+            btn_poly = make_gtk_icon_button(
+                "conflicts",
+                "Poly Scanner...",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Scan CAS (GEOM) & Build/Buy (MLOD) .package meshes for laggy high polygon counts",
+            )
+            btn_poly.connect("clicked", lambda _: self._on_poly_scan())
+            bar2.append(btn_poly)
+
             btn_bundler = make_gtk_icon_button(
                 "add",
                 "CC Bundler...",
@@ -4684,18 +4710,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             btn_bundler.connect("clicked", lambda _: self._on_cc_bundler())
             bar2.append(btn_bundler)
-
-            btn_cas = make_gtk_icon_button(
-                "warning",
-                "CAS Mesh & Packs...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
-            )
-            btn_cas.connect("clicked", lambda _: self._on_cas_cc_check())
-            bar2.append(btn_cas)
-            box.append(bar2)
+            toolbar_card.append(bar2)
+            box.append(toolbar_card)
 
             scrolled = Gtk.ScrolledWindow()
             scrolled.set_vexpand(True)
@@ -4720,7 +4736,10 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     f"Summary: {rep.ok_count} ok, {rep.warning_count} warning(s), {rep.error_count} error(s)"
                 )
                 self.diag_buffer.set_text("\n".join(lines))
-                self._set_status("Doctor scan complete.")
+                mode_lbl = "Doctor auto-fix" if fix else "Doctor scan"
+                self._set_status(
+                    f"{mode_lbl} complete: {rep.ok_count} ok, {rep.warning_count} warning(s), {rep.error_count} error(s)."
+                )
 
             self._run_bg(
                 "Running Doctor...",
@@ -5206,15 +5225,36 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 use_clam = chk_clamav.get_active()
                 use_vt = chk_vt.get_active()
 
+                def _exclude_target(slug_to_exclude: str) -> None:
+                    try:
+                        excl_list = self.controller.exclude_security_mod(slug_to_exclude)
+                        self._load_settings_fields()
+                        msg = f"Excluded '{slug_to_exclude}' from security scans ({len(excl_list)} trusted total)."
+                        status_lbl.set_label(msg)
+                        self._set_status(msg)
+                        _do_scan(state.get("target"))
+                    except Exception as exc:
+                        status_lbl.set_label(f"Exclude error: {exc}")
+                        self._set_status(f"Error: {exc}")
+
                 def _done(rep: Any) -> None:
                     state["report"] = rep
                     btn_scan_mods.set_sensitive(True)
                     btn_scan_file.set_sensitive(True)
                     _clear_rows()
+                    excl_note = (
+                        f" · {rep.excluded_files} excluded file(s) skipped ({', '.join(rep.excluded_mods)})"
+                        if getattr(rep, "excluded_files", 0)
+                        else ""
+                    )
                     if not rep.findings:
                         ok_lbl = Gtk.Label(
-                            label=f"Clean! Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} .ts4script archive(s) — 0 threats detected.",
+                            label=(
+                                f"Clean! Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} .ts4script archive(s) "
+                                f"— 0 threats detected.{excl_note}"
+                            ),
                             xalign=0.0,
+                            wrap=True,
                         )
                         ok_lbl.add_css_class("llamapkg-ok")
                         ok_lbl.set_margin_top(12)
@@ -5223,11 +5263,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         listbox.append(ok_lbl)
                     else:
                         for f in rep.findings:
+                            row_outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                            row_outer.set_margin_start(10)
+                            row_outer.set_margin_end(10)
+                            row_outer.set_margin_top(6)
+                            row_outer.set_margin_bottom(6)
+
                             row_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-                            row_box.set_margin_start(10)
-                            row_box.set_margin_end(10)
-                            row_box.set_margin_top(6)
-                            row_box.set_margin_bottom(6)
+                            row_box.set_hexpand(True)
                             loc = (
                                 f"{f.relative_path}::{f.member_path}"
                                 if f.member_path
@@ -5248,13 +5291,28 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                             det_lbl.add_css_class("llamapkg-subtitle")
                             row_box.append(hdr_lbl)
                             row_box.append(det_lbl)
-                            listbox.append(row_box)
+                            row_outer.append(row_box)
+
+                            excl_target = f.owner_slug or Path(f.relative_path).stem
+                            btn_excl = self._make_plain_btn(
+                                "Trust / Exclude",
+                                accessible_label=f"Exclude {excl_target} from Security Scans",
+                                description=(
+                                    f"Add '{excl_target}' to the trusted security exclusion list so known-good mods are skipped"
+                                ),
+                            )
+                            btn_excl.set_valign(Gtk.Align.CENTER)
+                            btn_excl.connect("clicked", lambda _, t=excl_target: _exclude_target(t))
+                            row_outer.append(btn_excl)
+                            listbox.append(row_outer)
                     btn_quarantine.set_sensitive(target is None and rep.critical_count > 0)
                     notes = f" ({' · '.join(rep.layer3_notes)})" if rep.layer3_notes else ""
-                    status_lbl.set_label(
+                    summary_msg = (
                         f"Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} script(s): "
-                        f"{rep.critical_count} critical, {rep.warning_count} warning(s).{notes}"
+                        f"{rep.critical_count} critical, {rep.warning_count} warning(s).{excl_note}{notes}"
                     )
+                    status_lbl.set_label(summary_msg)
+                    self._set_status(summary_msg)
 
                 def _err(msg: str) -> None:
                     btn_scan_mods.set_sensitive(True)
@@ -7206,10 +7264,10 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     )
                     dlg.close()
                     self._refresh_all()
-                    assert res.state is not None
-                    self._set_status(
-                        f"Bisect started: {len(res.state.suspects)} suspects ({len(res.state.keep_enabled)} kept)."
-                    )
+                    if res.state is not None:
+                        self._set_status(
+                            f"Bisect started: {len(res.state.suspects)} suspects ({len(res.state.keep_enabled)} kept)."
+                        )
                 except Exception as exc:
                     summary.set_label(f"Error: {exc}")
 
@@ -7689,6 +7747,46 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             paths_card.append(_row("Preferred GUI Toolkit:", self.set_toolkit_dd, [tk_hint]))
             content.append(paths_card)
 
+            # Card 1b: Active Folders & File Locations
+            loc_card = _section("Active Folders & Locations")
+
+            def _loc_row(
+                label_text: str, open_cb: Callable[[], None] | None = None
+            ) -> tuple[Any, Any]:
+                val_lbl = Gtk.Label(xalign=0.0, wrap=True, selectable=True)
+                val_lbl.add_css_class("llamapkg-subtitle")
+                extras: list[Any] = []
+                if open_cb is not None:
+                    btn_open = make_gtk_icon_button(
+                        "folder",
+                        "Open",
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        accessible_label=f"Open {label_text.rstrip(':')}",
+                        tooltip=f"Open {label_text.rstrip(':')} in your file manager",
+                    )
+                    btn_open.connect("clicked", lambda _: open_cb())
+                    extras.append(btn_open)
+                return val_lbl, _row(label_text, val_lbl, extras)
+
+            self.loc_mods_label, r_loc_mods = _loc_row("Mods Folder:", self._on_open_mods_folder)
+            loc_card.append(r_loc_mods)
+            self.loc_tray_label, r_loc_tray = _loc_row("Tray Folder:", self._on_open_tray_folder)
+            loc_card.append(r_loc_tray)
+            self.loc_saves_label, r_loc_saves = _loc_row(
+                "Saves Folder:",
+                lambda: self._set_status(self.controller.open_saves_folder()[1]),
+            )
+            loc_card.append(r_loc_saves)
+            self.loc_staging_label, r_loc_staging = _loc_row("Staging Directory:")
+            loc_card.append(r_loc_staging)
+            self.loc_config_label, r_loc_cfg = _loc_row("Config File:")
+            loc_card.append(r_loc_cfg)
+            self.loc_db_label, r_loc_db = _loc_row("Database File:")
+            loc_card.append(r_loc_db)
+            content.append(loc_card)
+
             # Card 2: CurseForge API
             cf_card = _section("CurseForge Core API v1")
             self.set_cf_key_entry = Gtk.PasswordEntry()
@@ -7817,7 +7915,29 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 label="VirusTotal API Key",
                 description="Optional VirusTotal API key for privacy-first SHA-256 hash lookups without uploading files",
             )
-            sec_card.append(_row("VirusTotal API Key:", self.set_vt_key_entry))
+            btn_vt_test = make_gtk_icon_button(
+                "doctor",
+                "Test VirusTotal",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Verify VirusTotal v3 API key and connectivity via a hash-only lookup",
+            )
+            btn_vt_test.connect("clicked", lambda _: self._on_test_api("virustotal"))
+            sec_card.append(_row("VirusTotal API Key:", self.set_vt_key_entry, [btn_vt_test]))
+
+            self.set_vt_url_entry = Gtk.Entry()
+            sec_card.append(_row("VirusTotal Base URL:", self.set_vt_url_entry))
+
+            self.set_vt_timeout_entry = Gtk.Entry()
+            self.set_vt_timeout_entry.set_placeholder_text("20")
+            sec_card.append(_row("Timeout (seconds):", self.set_vt_timeout_entry))
+
+            self.set_sec_excl_entry = Gtk.Entry()
+            self.set_sec_excl_entry.set_placeholder_text(
+                "Comma-separated trusted mod slugs/names (e.g. better-exceptions)"
+            )
+            sec_card.append(_row("Excluded Mods:", self.set_sec_excl_entry))
             content.append(sec_card)
 
             self.settings_feedback_label = Gtk.Label(xalign=0.0, wrap=True)
@@ -7829,13 +7949,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             # Bottom save/reload bar
             footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            cfg_lbl = Gtk.Label(
-                label=f"Config file: {self.controller.paths.config_file}",
-                xalign=0.0,
-            )
-            cfg_lbl.add_css_class("llamapkg-subtitle")
-            cfg_lbl.set_hexpand(True)
-            footer.append(cfg_lbl)
+            fspacer = Gtk.Box()
+            fspacer.set_hexpand(True)
+            footer.append(fspacer)
 
             btn_reload = make_gtk_icon_button(
                 "update",
@@ -7847,7 +7963,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Discard unsaved edits and reload settings from config.toml",
                 shortcut="F5",
             )
-            btn_reload.connect("clicked", lambda _: self._load_settings_fields())
+            btn_reload.connect("clicked", lambda _: self._load_settings_fields(notify=True))
             footer.append(btn_reload)
 
             btn_desktop = make_gtk_icon_button(
@@ -7883,7 +7999,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self.settings_feedback_label.set_label(msg)
                 self._set_status(msg)
             except Exception as exc:
-                self.settings_feedback_label.set_label(f"Error: {exc}")
+                msg = f"Error: {exc}"
+                self.settings_feedback_label.set_label(msg)
+                self._set_status(msg)
 
         def _browse_folder(self, target_entry: Any, title: str) -> None:
             dialog = Gtk.FileDialog(title=title)
@@ -7901,9 +8019,12 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
         def _on_detect_mods_dir(self) -> None:
             installs = self.controller.detect_installations()
             if not installs:
-                self.settings_feedback_label.set_label(
-                    "No Steam, Flatpak, or Bottles Sims 4 installation auto-detected. Use Browse to pick Mods/ manually."
+                msg = (
+                    "No Steam, Flatpak, or Bottles Sims 4 installation auto-detected. "
+                    "Use Browse to pick Mods/ manually."
                 )
+                self.settings_feedback_label.set_label(msg)
+                self._set_status("No Sims 4 Mods folder auto-detected.")
                 return
             best = installs[0]
             self.set_mods_entry.set_text(str(best.mods_dir))
@@ -7937,8 +8058,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.settings_feedback_label.set_label(
                 "No Sims 4 Tray folder auto-detected. Use Browse to pick Tray/ manually."
             )
+            self._set_status("No Sims 4 Tray folder auto-detected.")
 
-        def _load_settings_fields(self) -> None:
+        def _load_settings_fields(self, *, notify: bool = False) -> None:
             cfg = self.controller.load_persisted_config()
             self.set_mods_entry.set_text(str(cfg.mods_dir) if cfg.mods_dir else "")
             self.set_tray_entry.set_text(str(cfg.tray_dir) if cfg.tray_dir else "")
@@ -7960,7 +8082,15 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_itch_timeout_entry.set_text(f"{cfg.itch.timeout_seconds:g}")
             self.set_sec_scan_install_cb.set_active(bool(cfg.security.scan_on_install))
             self.set_vt_key_entry.set_text(cfg.security.virustotal_api_key or "")
-            self.settings_feedback_label.set_label("")
+            self.set_vt_url_entry.set_text(cfg.security.virustotal_base_url)
+            self.set_vt_timeout_entry.set_text(f"{cfg.security.virustotal_timeout_seconds:g}")
+            self.set_sec_excl_entry.set_text(", ".join(cfg.security.excluded_slugs))
+            if notify:
+                msg = "Reloaded saved settings from config.toml."
+                self.settings_feedback_label.set_label(msg)
+                self._set_status(msg)
+            else:
+                self.settings_feedback_label.set_label("")
 
         def _on_save_settings(self) -> None:
             try:
@@ -7983,14 +8113,17 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     itch_timeout=self.set_itch_timeout_entry.get_text(),
                     scan_on_install=self.set_sec_scan_install_cb.get_active(),
                     virustotal_api_key=self.set_vt_key_entry.get_text(),
+                    virustotal_base_url=self.set_vt_url_entry.get_text(),
+                    virustotal_timeout=self.set_vt_timeout_entry.get_text(),
+                    security_excluded_slugs=self.set_sec_excl_entry.get_text(),
                 )
                 self._refresh_all()
                 msg = (
-                    f"Saved settings to {self.controller.paths.config_file} "
-                    f"(deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit})."
+                    f"Saved settings (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit}, "
+                    f"excluded mods: {len(saved.security.excluded_slugs)})."
                 )
                 self.settings_feedback_label.set_label(msg)
-                self._set_status("Settings saved.")
+                self._set_status(msg)
             except Exception as exc:
                 self.settings_feedback_label.set_label(f"Error: {exc}")
                 self._set_status(f"Error: {exc}")
@@ -8002,18 +8135,28 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             pt_url = self.set_pt_url_entry.get_text()
             itch_key = self.set_itch_key_entry.get_text()
             itch_url = self.set_itch_url_entry.get_text()
+            vt_key = self.set_vt_key_entry.get_text()
+            vt_url = self.set_vt_url_entry.get_text()
+            vt_timeout = self.set_vt_timeout_entry.get_text()
+            label_map = {
+                "curseforge": "CurseForge",
+                "patreon": "Patreon",
+                "itch": "itch.io",
+                "virustotal": "VirusTotal",
+            }
+            prov_label = label_map.get(provider, provider.title())
 
             def _done(diag: Any) -> None:
                 status = f"HTTP {diag.status_code}" if diag.status_code else "no HTTP response"
                 prefix = "[OK]" if diag.ok else "[ERR]"
-                text = f"{prefix} {provider.title()} ({status}): {diag.diagnosis}"
+                text = f"{prefix} {prov_label} ({status}): {diag.diagnosis}"
                 if diag.hint:
                     text += f" — {diag.hint}"
                 self.settings_feedback_label.set_label(text)
-                self._set_status(f"{provider.title()} API check complete.")
+                self._set_status(text)
 
             self._run_bg(
-                f"Testing {provider.title()} API...",
+                f"Testing {prov_label} API...",
                 lambda: self.controller.test_provider_api(
                     provider,
                     curseforge_api_key=cf_key,
@@ -8022,6 +8165,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     patreon_base_url=pt_url,
                     itch_api_key=itch_key,
                     itch_api_base_url=itch_url,
+                    virustotal_api_key=vt_key,
+                    virustotal_base_url=vt_url,
+                    virustotal_timeout=vt_timeout,
                 ),
                 _done,
             )
@@ -8029,7 +8175,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
         def _on_probe_web_url(self) -> None:
             url = self.set_web_probe_entry.get_text().strip()
             if not url:
-                self.settings_feedback_label.set_label("Enter an http(s):// URL to probe first.")
+                msg = "Enter an http(s):// URL to probe first."
+                self.settings_feedback_label.set_label(msg)
+                self._set_status(msg)
                 return
 
             def _done(diag: Any) -> None:
@@ -8039,7 +8187,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 if diag.hint:
                     text += f" — {diag.hint}"
                 self.settings_feedback_label.set_label(text)
-                self._set_status("Website URL probe complete.")
+                self._set_status(text)
 
             self._run_bg(
                 f"Probing {url}...",
@@ -8052,6 +8200,27 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self._refresh_all()
             if gv.current_version:
                 self._set_status(f"Acknowledged The Sims 4 patch {gv.current_version}.")
+
+        def _refresh_locations_card(self, summary: Any) -> None:
+            mods_txt = (
+                f"{summary.mods_dir}  ({summary.deploy_mode})"
+                if summary.mods_dir
+                else (summary.error or "(not detected)")
+            )
+            tray_txt = str(self.controller.tray_dir) if self.controller.tray_dir else "(not detected)"
+            saves_txt = str(self.controller.saves_dir) if self.controller.saves_dir else "(not detected)"
+            if self.loc_mods_label is not None:
+                self.loc_mods_label.set_label(mods_txt)
+            if self.loc_tray_label is not None:
+                self.loc_tray_label.set_label(tray_txt)
+            if self.loc_saves_label is not None:
+                self.loc_saves_label.set_label(saves_txt)
+            if self.loc_staging_label is not None:
+                self.loc_staging_label.set_label(str(self.controller.paths.staging_dir))
+            if self.loc_config_label is not None:
+                self.loc_config_label.set_label(str(self.controller.paths.config_file))
+            if self.loc_db_label is not None:
+                self.loc_db_label.set_label(str(self.controller.paths.db_file))
 
         def _refresh_header(self) -> None:
             s = self.controller.summary()
@@ -8078,8 +8247,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     self.patch_banner.set_visible(True)
                 else:
                     self.patch_banner.set_visible(False)
-            mods_txt = str(s.mods_dir) if s.mods_dir else (s.error or "(no Mods/ detected)")
-            self.mods_path_label.set_label(f"Mods ({s.deploy_mode}): {mods_txt}")
+            self._refresh_locations_card(s)
             self._set_status(f"{__app_name__} {__version__} ({tk}) — Ready")
 
         def _refresh_all(self) -> None:

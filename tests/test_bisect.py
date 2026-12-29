@@ -55,7 +55,7 @@ class TestBisect5050(unittest.TestCase):
 
     def _install_dummy_mod(self, slug: str, *, enabled: bool = True) -> None:
         pkg = self.root / f"{slug}.package"
-        pkg.write_bytes(f"data-{slug}".encode("utf-8"))
+        pkg.write_bytes(f"data-{slug}".encode())
         self.manager.add(pkg, slug=slug, enabled=enabled)
 
     def test_full_5050_isolates_culprit_preserves_keep_and_resets_cleanly(self) -> None:

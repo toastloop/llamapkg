@@ -31,7 +31,7 @@ from llamapkg.bundler import (
     rebuild_cc_bundle,
     unmerge_cc_bundle,
 )
-from llamapkg.cas_cc import CasCCIssue, CasCCScanReport, scan_cas_cc_dependencies
+from llamapkg.cas_cc import CasCCScanReport, scan_cas_cc_dependencies
 from llamapkg.config import (
     DEFAULT_CURSEFORGE_BASE_URL,
     DEFAULT_PATREON_BASE_URL,
@@ -53,13 +53,13 @@ from llamapkg.dbpf import (
     scan_high_poly_packages,
     scan_package_conflicts,
 )
-from llamapkg.detect import detect_prefixes, resolve_mods_dir
 from llamapkg.desktop import (
     DesktopInstallStatus,
     get_desktop_status,
     install_desktop_entry,
     uninstall_desktop_entry,
 )
+from llamapkg.detect import detect_prefixes, resolve_mods_dir
 from llamapkg.doctor import run_doctor
 from llamapkg.duplicates import (
     DuplicateCleanupResult,
@@ -68,17 +68,17 @@ from llamapkg.duplicates import (
     scan_duplicates,
     trash_duplicate_entries,
 )
+from llamapkg.gameversion import (
+    GameVersionStatus,
+    acknowledge_game_version,
+    check_game_version,
+)
 from llamapkg.handoff import (
     find_matching_download,
     find_matching_pattern_download,
     open_in_browser,
     open_in_file_manager,
     resolve_browser_downloads_dir,
-)
-from llamapkg.gameversion import (
-    GameVersionStatus,
-    acknowledge_game_version,
-    check_game_version,
 )
 from llamapkg.health import (
     HealthCleanupResult,
@@ -122,16 +122,6 @@ from llamapkg.priority import (
     set_mod_priority,
     sync_resource_cfg_priorities,
 )
-from llamapkg.saves import (
-    SaveBackupRecord,
-    SaveRestoreResult,
-    SaveSlotInfo,
-    create_save_backup,
-    delete_save_backup,
-    list_save_backups,
-    list_save_slots,
-    restore_save_backup,
-)
 from llamapkg.profiles import (
     ProfileApplyResult,
     ProfileError,
@@ -159,6 +149,16 @@ from llamapkg.providers import (
     infer_version_from_filename,
     parse_patreon_url,
     parse_web_url,
+)
+from llamapkg.saves import (
+    SaveBackupRecord,
+    SaveRestoreResult,
+    SaveSlotInfo,
+    create_save_backup,
+    delete_save_backup,
+    list_save_backups,
+    list_save_slots,
+    restore_save_backup,
 )
 from llamapkg.trash import (
     TrashItemRecord,
@@ -421,6 +421,9 @@ class LlamaPkgController:
             self.mods_dir = None
             self.game_data_dir = None
             self.detect_error = str(exc)
+
+    def _require_mods_dir(self) -> Path:
+        return self._require_manager().mods_dir
 
     def _require_manager(self) -> ModManager:
         if self.mods_dir is None:
@@ -828,7 +831,8 @@ class LlamaPkgController:
 
         prov = provider.strip().lower()
         current = self.db.get_mod(active_slug)
-        assert current is not None
+        if current is None:
+            raise ValueError(f"Mod {active_slug!r} is not installed.")
 
         from llamapkg.alt_links import normalize_alt_links
 
@@ -985,7 +989,8 @@ class LlamaPkgController:
         else:
             raise ValueError(f"Unsupported provider {provider!r}.")
 
-        assert updated is not None
+        if updated is None:
+            raise RuntimeError(f"Mod {active_slug!r} disappeared during update.")
         return updated
 
     def add_mod(
@@ -1048,15 +1053,14 @@ class LlamaPkgController:
         flat: bool = False,
         targets: list[str] | None = None,
     ) -> AdoptReport:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         chosen_cats = categories if categories is not None else category
         cleaned_group = group_loose.strip() if (group_loose and group_loose.strip()) else None
         return adopt_mods(
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             targets=targets,
             group_loose=cleaned_group,
             category=chosen_cats,
@@ -1072,10 +1076,9 @@ class LlamaPkgController:
         fix_empty_dirs: bool = False,
         fix_options_ini: bool = False,
     ) -> DoctorReport:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return run_doctor(
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             db=self.db,
             paths=self.paths,
             game_data_dir=self.game_data_dir,
@@ -1097,10 +1100,9 @@ class LlamaPkgController:
         )
 
     def scan_conflicts(self, *, include_metadata: bool = False) -> ConflictReport:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return scan_package_conflicts(
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             db=self.db,
             include_metadata=include_metadata,
             sample_limit=25,
@@ -1115,31 +1117,27 @@ class LlamaPkgController:
         return is_resource_cfg_priority_synced(self.mods_dir, self.db)
 
     def set_mod_priority(self, slug: str, priority: int) -> tuple[ModRecord, PrioritySyncResult]:
-        self._require_manager()
-        assert self.mods_dir is not None
-        return set_mod_priority(slug, priority, db=self.db, mods_dir=self.mods_dir)
+        mods_dir = self._require_mods_dir()
+        return set_mod_priority(slug, priority, db=self.db, mods_dir=mods_dir)
 
     def reset_mod_priority(self, slug: str) -> tuple[ModRecord, PrioritySyncResult]:
-        self._require_manager()
-        assert self.mods_dir is not None
-        return reset_mod_priority(slug, db=self.db, mods_dir=self.mods_dir)
+        mods_dir = self._require_mods_dir()
+        return reset_mod_priority(slug, db=self.db, mods_dir=mods_dir)
 
     def resolve_conflict(
         self,
         winner_slug: str,
         loser_slug: str,
     ) -> ConflictResolutionResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return resolve_conflict_priority(
-            winner_slug, loser_slug, db=self.db, mods_dir=self.mods_dir
+            winner_slug, loser_slug, db=self.db, mods_dir=mods_dir
         )
 
     def sync_priority_rules(self) -> PrioritySyncResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return sync_resource_cfg_priorities(
-            self.mods_dir, self.db, create_if_missing=True
+            mods_dir, self.db, create_if_missing=True
         )
 
     def list_cc_bundles(self) -> list[BundleManifest]:
@@ -1156,46 +1154,42 @@ class LlamaPkgController:
         categories: list[str] | str | None = None,
         replace: bool = False,
     ) -> BundleCreateResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return create_cc_bundle(
             name,
             member_slugs,
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             categories=categories,
             replace=replace,
         )
 
     def rebuild_cc_bundle(self, bundle_slug: str) -> BundleCreateResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return rebuild_cc_bundle(
             bundle_slug,
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
         )
 
     def unmerge_cc_bundle(self, bundle_slug: str) -> BundleUnmergeResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return unmerge_cc_bundle(
             bundle_slug,
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
         )
 
     def scan_duplicates(self, *, include_disabled: bool = False) -> DuplicateReport:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return scan_duplicates(
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             db=self.db,
             paths=self.paths,
             include_disabled=include_disabled,
@@ -1207,10 +1201,9 @@ class LlamaPkgController:
         threshold: int = DEFAULT_HIGH_POLY_THRESHOLD,
         include_all: bool = False,
     ) -> PolyScanReport:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return scan_high_poly_packages(
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             db=self.db,
             threshold=threshold,
             include_all=include_all,
@@ -1218,10 +1211,9 @@ class LlamaPkgController:
 
     def scan_mod_health(self, *, include_disabled: bool = False) -> HealthScanReport:
         """Scan Mods/ (and optionally disabled staged mods) for wrong-game, corrupt, or stray files."""
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return scan_mod_health(
-            self.mods_dir,
+            mods_dir,
             db=self.db,
             paths=self.paths,
             include_disabled=include_disabled,
@@ -1234,10 +1226,9 @@ class LlamaPkgController:
         game_install_dir: Path | None = None,
     ) -> CasCCScanReport:
         """Scan CASP .package resources in Mods/ for missing custom meshes and disabled/missing required packs."""
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return scan_cas_cc_dependencies(
-            self.mods_dir,
+            mods_dir,
             db=self.db,
             paths=self.paths,
             installed_packs=installed_packs,
@@ -1251,11 +1242,10 @@ class LlamaPkgController:
         permanent: bool = False,
     ) -> HealthCleanupResult:
         """Move selected broken/wrong-game/stray items safely into recoverable Trash."""
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return trash_health_issues(
             issues,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             paths=self.paths,
             config=self.config,
             db=self.db,
@@ -1268,14 +1258,13 @@ class LlamaPkgController:
         *,
         permanent: bool = False,
     ) -> DuplicateCleanupResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return trash_duplicate_entries(
             entries,
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             permanent=permanent,
         )
 
@@ -1413,6 +1402,26 @@ class LlamaPkgController:
                 disabled_mods.append(slug)
         return disabled_mods, len(recs)
 
+    def list_security_exclusions(self) -> list[str]:
+        """Return currently excluded/trusted mod slugs for the security scanner."""
+        return list(self.config.security.excluded_slugs)
+
+    def exclude_security_mod(self, slug: str) -> list[str]:
+        """Add a trusted mod slug/pattern to the security scanner allowlist."""
+        from llamapkg.config import add_security_exclusion
+
+        updated = add_security_exclusion(slug, self.paths)
+        self.config = load_config(self.paths)
+        return updated
+
+    def unexclude_security_mod(self, slug: str) -> list[str]:
+        """Remove a mod slug/pattern from the security scanner allowlist."""
+        from llamapkg.config import remove_security_exclusion
+
+        updated = remove_security_exclusion(slug, self.paths)
+        self.config = load_config(self.paths)
+        return updated
+
     def remove_tray_item(self, slug: str, *, permanent: bool = False) -> tuple[TrayItemRecord, int]:
         if self.tray_dir is None:
             self._resolve_workspace()
@@ -1507,14 +1516,13 @@ class LlamaPkgController:
         self,
         items: list[MatchedTrayCC],
     ) -> tuple[list[str], list[str]]:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return trash_matched_tray_cc(
             items,
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
         )
 
     def inspect_tray_item(self, slug: str) -> TrayInspection:
@@ -1590,13 +1598,12 @@ class LlamaPkgController:
         )
 
     def use_profile(self, name: str) -> ProfileApplyResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return use_profile(
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             name=name,
             game_data_dir=self.game_data_dir,
         )
@@ -1698,7 +1705,8 @@ class LlamaPkgController:
                         )
                     )
                 else:
-                    assert manager is not None
+                    if manager is None:
+                        raise RuntimeError("Mod manager is required when not in dry-run mode.")
                     if entry.enabled:
                         manager.enable(existing.slug, force=force)
                         report.items.append(
@@ -1749,7 +1757,8 @@ class LlamaPkgController:
                 )
                 continue
 
-            assert manager is not None
+            if manager is None:
+                raise RuntimeError("Mod manager is required to restore missing mods.")
             try:
                 archive_path: Path | None = None
                 verified_by: str | None = None
@@ -1961,7 +1970,8 @@ class LlamaPkgController:
                     )
                     continue
 
-                assert archive_path is not None
+                if archive_path is None:
+                    raise RuntimeError(f"Expected downloaded archive for {entry.slug!r}.")
                 manager.add(
                     archive_path,
                     slug=entry.slug,
@@ -2149,13 +2159,12 @@ class LlamaPkgController:
         clear_cache: bool = True,
         enable_options_ini: bool = False,
     ) -> PatchDayReport:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         rep = run_patch_day_safe_mode(
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             game_data_dir=self.game_data_dir,
             dry_run=dry_run,
             save_restore_profile=save_restore_profile,
@@ -2190,13 +2199,12 @@ class LlamaPkgController:
         keep_categories: list[str] | None = None,
         clear_cache: bool = True,
     ) -> BisectActionResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return bisect_start(
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             game_data_dir=self.game_data_dir,
             keep=keep,
             keep_categories=keep_categories,
@@ -2204,25 +2212,23 @@ class LlamaPkgController:
         )
 
     def bisect_verdict(self, verdict: str) -> BisectActionResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return bisect_step(
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             verdict=verdict,
             game_data_dir=self.game_data_dir,
         )
 
     def bisect_reset(self, *, disable_culprit: bool = False) -> BisectActionResult:
-        self._require_manager()
-        assert self.mods_dir is not None
+        mods_dir = self._require_mods_dir()
         return bisect_reset(
             paths=self.paths,
             config=self.config,
             db=self.db,
-            mods_dir=self.mods_dir,
+            mods_dir=mods_dir,
             game_data_dir=self.game_data_dir,
             disable_culprit=disable_culprit,
         )
@@ -2668,7 +2674,8 @@ class LlamaPkgController:
                     )
                 else:
                     # CurseForge
-                    assert chk.latest_file is not None
+                    if chk.latest_file is None:
+                        raise RuntimeError(f"CurseForge update for {mod.slug!r} missing file metadata.")
                     archive_path = None
                     remote_name = mod.name
                     remote_url = mod.source_url
@@ -2943,6 +2950,7 @@ class LlamaPkgController:
         # Optional Pillow fallback if installed in the user's Python environment.
         try:
             import io as _io
+
             from PIL import Image  # type: ignore[import-not-found]
 
             with Image.open(image_path) as img:
@@ -2975,7 +2983,7 @@ class LlamaPkgController:
             return raw
 
         cache_dir = self.paths.cache_dir / "covers_gtk"
-        key_src = f"{image_path.resolve()}|{st.st_mtime_ns}|{st.st_size}".encode("utf-8")
+        key_src = f"{image_path.resolve()}|{st.st_mtime_ns}|{st.st_size}".encode()
         cache_key = hashlib.sha256(key_src).hexdigest()[:24]
         cached_png = cache_dir / f"{cache_key}.png"
         if cached_png.is_file():
@@ -3224,6 +3232,9 @@ class LlamaPkgController:
         itch_timeout: str | float | None = None,
         scan_on_install: bool | None = None,
         virustotal_api_key: str | None = None,
+        virustotal_base_url: str | None = None,
+        virustotal_timeout: str | float | None = None,
+        security_excluded_slugs: list[str] | str | None = None,
     ) -> AppConfig:
         """Validate and persist GUI settings to config.toml and refresh workspace paths."""
         cfg = load_config(self.paths, env={})
@@ -3295,6 +3306,17 @@ class LlamaPkgController:
             cfg.security.virustotal_api_key = (
                 virustotal_api_key.strip() if virustotal_api_key.strip() else None
             )
+        if virustotal_base_url is not None and virustotal_base_url.strip():
+            cfg.security.virustotal_base_url = virustotal_base_url.strip().rstrip("/")
+        if virustotal_timeout is not None and str(virustotal_timeout).strip():
+            val = float(str(virustotal_timeout).strip())
+            if val <= 0:
+                raise ValueError("VirusTotal timeout must be greater than 0.")
+            cfg.security.virustotal_timeout_seconds = val
+        if security_excluded_slugs is not None:
+            from llamapkg.config import normalize_security_exclusions
+
+            cfg.security.excluded_slugs = normalize_security_exclusions(security_excluded_slugs)
 
         save_config(cfg, self.paths)
         # Apply saved settings to active session immediately (respecting explicit CLI mods_dir only if unchanged).
@@ -3314,15 +3336,21 @@ class LlamaPkgController:
         patreon_base_url: str | None = None,
         itch_api_key: str | None = None,
         itch_api_base_url: str | None = None,
+        virustotal_api_key: str | None = None,
+        virustotal_base_url: str | None = None,
+        virustotal_timeout: str | float | None = None,
     ) -> Any:
-        """Run transparent API check for 'curseforge', 'patreon', or 'itch' using form or active settings."""
+        """Run transparent API check for 'curseforge', 'patreon', 'itch', or 'virustotal'."""
         from llamapkg.config import (
             DEFAULT_ITCH_API_BASE_URL,
+            DEFAULT_VIRUSTOTAL_BASE_URL,
             CurseForgeConfig,
             ItchConfig,
             PatreonConfig,
+            SecurityConfig,
         )
         from llamapkg.providers.itch import ItchProvider
+        from llamapkg.security import test_virustotal_api
 
         key = provider.strip().lower()
         if key == "curseforge":
@@ -3374,6 +3402,26 @@ class LlamaPkgController:
                 timeout_seconds=self.config.itch.timeout_seconds,
             )
             return ItchProvider(itch_cfg).check_api()
+        if key == "virustotal":
+            timeout_val = self.config.security.virustotal_timeout_seconds
+            if virustotal_timeout is not None and str(virustotal_timeout).strip():
+                timeout_val = float(str(virustotal_timeout).strip())
+            vt_cfg = SecurityConfig(
+                scan_on_install=self.config.security.scan_on_install,
+                virustotal_api_key=(
+                    virustotal_api_key.strip() or None
+                    if virustotal_api_key is not None
+                    else self.config.security.virustotal_api_key
+                ),
+                virustotal_base_url=(
+                    virustotal_base_url.strip().rstrip("/") or DEFAULT_VIRUSTOTAL_BASE_URL
+                    if virustotal_base_url is not None
+                    else self.config.security.virustotal_base_url
+                ),
+                virustotal_timeout_seconds=timeout_val,
+                excluded_slugs=list(self.config.security.excluded_slugs),
+            )
+            return test_virustotal_api(vt_cfg)
         raise ValueError(f"Unsupported provider {provider!r} for API check.")
 
     def probe_web_url(self, url: str) -> Any:

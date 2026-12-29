@@ -700,15 +700,27 @@ def run_doctor(
         )
 
     # 3-Layer Mod Security check (Layer 1 executable/disguised binaries + Layer 2 .ts4script AST/bytecode).
+    from llamapkg.config import load_config
     from llamapkg.security import scan_mods_security
 
-    sec_rep = scan_mods_security(mods_dir, db=db, include_disabled=False)
+    sec_cfg = load_config(paths).security
+    sec_rep = scan_mods_security(
+        mods_dir,
+        db=db,
+        include_disabled=False,
+        security_config=sec_cfg,
+    )
     if sec_rep.findings:
         for sf in sec_rep.findings:
             loc = (
                 f"{sf.relative_path}::{sf.member_path}"
                 if sf.member_path
                 else sf.relative_path
+            )
+            hint_extra = (
+                f" Or exclude trusted mod with `llamapkg security --exclude {sf.owner_slug}`."
+                if sf.owner_slug
+                else ""
             )
             report.findings.append(
                 DoctorFinding(
@@ -717,15 +729,26 @@ def run_doctor(
                     title=f"Security ({sf.layer}): {sf.title} ({loc})",
                     detail=sf.details,
                     path=str(sf.file_path) if sf.file_path else None,
-                    hint="Run `llamapkg security` for full 3-layer scan (with optional --clamav / --virustotal) or quarantine untrusted files.",
+                    hint=(
+                        "Run `llamapkg security` for full 3-layer scan (with optional --clamav / --virustotal) "
+                        f"or quarantine untrusted files.{hint_extra}"
+                    ),
                 )
             )
     else:
+        excl_note = (
+            f", {sec_rep.excluded_files} excluded ({', '.join(sec_rep.excluded_mods)})"
+            if sec_rep.excluded_files
+            else ""
+        )
         report.findings.append(
             DoctorFinding(
                 severity="ok",
                 code="SECURITY_OK",
-                title=f"Security scan clean ({sec_rep.scanned_files} file(s), {sec_rep.scanned_scripts} script(s))",
+                title=(
+                    f"Security scan clean ({sec_rep.scanned_files} file(s), "
+                    f"{sec_rep.scanned_scripts} script(s){excl_note})"
+                ),
                 detail="No executables, disguised binaries, or malicious script patterns detected in Mods/.",
             )
         )

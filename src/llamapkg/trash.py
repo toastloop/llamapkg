@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
@@ -42,7 +42,7 @@ class TrashItemRecord:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "TrashItemRecord":
+    def from_dict(cls, raw: dict[str, Any]) -> TrashItemRecord:
         return cls(
             schema_version=int(raw.get("schema_version", TRASH_SCHEMA_VERSION)),
             trash_id=str(raw["trash_id"]),
@@ -72,7 +72,7 @@ def _dir_size_bytes(root: Path) -> int:
 
 
 def _make_trash_id(paths: AppPaths, kind: str, slug: str) -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     base = f"{stamp}-{kind}-{normalize_slug(slug)}"
     candidate = base
     counter = 2

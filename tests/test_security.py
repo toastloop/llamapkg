@@ -319,6 +319,7 @@ class TestThreeLayerModSecurityScanner(unittest.TestCase):
     def test_qt6_security_scan_dialog_populates_and_quarantines(self) -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PyQt6 import QtWidgets  # type: ignore[import-not-found]
+
         from llamapkg.ui.qt_app import SecurityScanDialog
 
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -352,6 +353,235 @@ class TestThreeLayerModSecurityScanner(unittest.TestCase):
                 self.assertEqual(dlg.table.rowCount(), 0)
             finally:
                 dlg.close()
+                app.processEvents()
+
+    def test_virustotal_api_check_and_security_exclusions_end_to_end(self) -> None:
+        from llamapkg.cli import main as cli_main
+        from llamapkg.config import SecurityConfig, load_config, save_config
+        from llamapkg.doctor import run_doctor
+        from llamapkg.net import safe_xml_fromstring, validate_http_url
+        from llamapkg.security import scan_mods_security, test_virustotal_api
+
+        # OSSF net/XML safety helpers
+        self.assertEqual(validate_http_url("https://example.com/a"), "https://example.com/a")
+        for bad_url in ("file:///etc/passwd", "ftp://example.com/x", "https://ex.com/\r\nX:1", "https://"):
+            with self.assertRaises(ValueError):
+                validate_http_url(bad_url)
+        with self.assertRaises(ValueError):
+            safe_xml_fromstring('<!DOCTYPE foo [<!ENTITY xxe "boom">]><r>&xxe;</r>')
+        self.assertEqual(safe_xml_fromstring("<ok>1</ok>").tag, "ok")
+
+        # VirusTotal API check diagnostics: missing key, 200 OK, 404 OK, 401 ERR
+        missing_diag = test_virustotal_api(SecurityConfig(virustotal_api_key=None))
+        self.assertFalse(missing_diag.ok)
+
+        class _FakeResp:
+            status = 200
+            reason = "OK"
+            headers = {"Content-Type": "application/json"}
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def getcode(self) -> int:
+                return 200
+
+            def read(self, _n: int = -1) -> bytes:
+                return b'{"data": {"id": "e3b0"}}'
+
+        vt_cfg = SecurityConfig(
+            virustotal_api_key="vt-test-key-42",
+            virustotal_base_url="https://www.virustotal.com/api/v3",
+            virustotal_timeout_seconds=12.0,
+        )
+        with mock.patch("llamapkg.security.urllib.request.urlopen", return_value=_FakeResp()):
+            ok_diag = test_virustotal_api(vt_cfg)
+        self.assertTrue(ok_diag.ok)
+        self.assertEqual(ok_diag.status_code, 200)
+
+        err_404 = urllib.error.HTTPError(
+            "https://www.virustotal.com/api/v3/files/e3b0", 404, "Not Found", {}, None
+        )
+        with mock.patch("llamapkg.security.urllib.request.urlopen", side_effect=err_404):
+            ok_404 = test_virustotal_api(vt_cfg)
+        self.assertTrue(ok_404.ok)
+        self.assertEqual(ok_404.status_code, 404)
+
+        err_401 = urllib.error.HTTPError(
+            "https://www.virustotal.com/api/v3/files/e3b0", 401, "Unauthorized", {}, None
+        )
+        with mock.patch("llamapkg.security.urllib.request.urlopen", side_effect=err_401):
+            bad_401 = test_virustotal_api(vt_cfg)
+        self.assertFalse(bad_401.ok)
+        self.assertEqual(bad_401.status_code, 401)
+
+        # Better Exceptions exclusion end-to-end (install guard, scan_mods_security, Doctor, CLI)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = AppPaths(
+                config_dir=root / "cfg",
+                data_dir=root / "data",
+                cache_dir=root / "cache",
+            )
+            paths.ensure_dirs()
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+
+            be_ts4 = root / "Tmex-BetterExceptions.ts4script"
+            be_ts4.write_bytes(
+                _make_ts4script(
+                    {
+                        "better_exceptions/__init__.py": (
+                            b"import os, subprocess\n"
+                            b"def open_report(path):\n"
+                            b"    if hasattr(os, 'startfile'):\n"
+                            b"        os.startfile(path)\n"
+                            b"    else:\n"
+                            b"        subprocess.Popen(['xdg-open', path])\n"
+                        )
+                    }
+                )
+            )
+
+            cfg = AppConfig(mods_dir=mods_dir, security=vt_cfg)
+            save_config(cfg, paths)
+            ctrl = LlamaPkgController(paths=paths, config=cfg, explicit_mods_dir=mods_dir)
+
+            # Before exclusion, Better Exceptions triggers Layer 2
+            with self.assertRaises(SecurityThreatError):
+                ctrl.add_mod(be_ts4, slug="better-exceptions")
+
+            # Exclude better-exceptions via CLI and verify config persistence
+            env_patch = {
+                "LLAMAPKG_CONFIG_DIR": str(paths.config_dir),
+                "LLAMAPKG_DATA_DIR": str(paths.data_dir),
+                "LLAMAPKG_CACHE_DIR": str(paths.cache_dir),
+                "LLAMAPKG_MODS_DIR": str(mods_dir),
+            }
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, env_patch, clear=False), contextlib.redirect_stdout(buf):
+                rc = cli_main(["security", "--exclude", "better-exceptions", "--json"])
+            self.assertEqual(rc, 0)
+            self.assertIn("better-exceptions", json.loads(buf.getvalue())["excluded_slugs"])
+
+            reloaded = load_config(paths, env={})
+            self.assertEqual(reloaded.security.excluded_slugs, ["better-exceptions"])
+            self.assertEqual(reloaded.security.virustotal_base_url, "https://www.virustotal.com/api/v3")
+            self.assertEqual(reloaded.security.virustotal_timeout_seconds, 12.0)
+
+            # Now installing, scanning, and running Doctor all treat Better Exceptions cleanly
+            ctrl.config = reloaded
+            rep_add = ctrl.add_mod(be_ts4, slug="better-exceptions")
+            self.assertEqual(rep_add.mod.slug, "better-exceptions")
+
+            sec_rep = scan_mods_security(mods_dir, db=ctrl.db, security_config=reloaded.security)
+            self.assertTrue(sec_rep.is_clean)
+            self.assertEqual(sec_rep.excluded_files, 1)
+            self.assertIn("better-exceptions", sec_rep.excluded_mods)
+
+            doc = run_doctor(mods_dir=mods_dir, db=ctrl.db, paths=paths)
+            self.assertFalse(any(f.code == "SECURITY_THREAT" for f in doc.findings))
+            self.assertTrue(any(f.code == "SECURITY_OK" and "excluded" in f.title for f in doc.findings))
+
+            # CLI `api check virustotal --json` works too
+            buf2 = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, env_patch, clear=False),
+                mock.patch("llamapkg.security.urllib.request.urlopen", return_value=_FakeResp()),
+                contextlib.redirect_stdout(buf2),
+            ):
+                rc2 = cli_main(["api", "check", "virustotal", "--json"])
+            self.assertEqual(rc2, 0)
+            self.assertTrue(json.loads(buf2.getvalue())["ok"])
+
+            # CLI `security --unexclude` removes the exclusion
+            buf3 = io.StringIO()
+            with mock.patch.dict(os.environ, env_patch, clear=False), contextlib.redirect_stdout(buf3):
+                rc3 = cli_main(["security", "--unexclude", "better-exceptions", "--json"])
+            self.assertEqual(rc3, 0)
+            self.assertEqual(json.loads(buf3.getvalue())["excluded_slugs"], [])
+
+    @unittest.skipUnless(probe_gui_toolkits().qt_available, "PyQt6 not installed")
+    def test_qt6_security_exclude_and_settings_polish(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6 import QtWidgets  # type: ignore[import-not-found]
+
+        from llamapkg.ui.qt_app import EditModDialog, LlamaPkgQtWindow, SecurityScanDialog
+
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = AppPaths(
+                config_dir=root / "cfg",
+                data_dir=root / "data",
+                cache_dir=root / "cache",
+            )
+            paths.ensure_dirs()
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+
+            be_ts4 = root / "Tmex-BetterExceptions.ts4script"
+            be_ts4.write_bytes(
+                _make_ts4script({"be/__init__.py": b"import subprocess\nsubprocess.Popen(['echo'])\n"})
+            )
+            ctrl = LlamaPkgController(
+                paths=paths, config=AppConfig(mods_dir=mods_dir), explicit_mods_dir=mods_dir
+            )
+            rep = ctrl.add_mod(be_ts4, slug="better-exceptions", allow_unsafe=True)
+
+            win = LlamaPkgQtWindow(ctrl)
+            try:
+                win.show()
+                app.processEvents()
+
+                # Active Folders & Locations card holds grouped paths cleanly
+                self.assertIn(str(mods_dir), win.loc_mods_label.text())
+                self.assertEqual(win.loc_config_label.text(), str(paths.config_file))
+                self.assertEqual(win.loc_db_label.text(), str(paths.db_file))
+                self.assertNotIn(str(mods_dir), win.header_label.text())
+
+                # VirusTotal Settings fields round-trip & update status bar
+                win.set_vt_key_input.setText("vt-ui-key-99")
+                win.set_vt_url_input.setText("https://www.virustotal.com/api/v3")
+                win.set_vt_timeout_input.setText("15")
+                win._on_save_settings()
+                saved = ctrl.load_persisted_config()
+                self.assertEqual(saved.security.virustotal_api_key, "vt-ui-key-99")
+                self.assertEqual(saved.security.virustotal_timeout_seconds, 15.0)
+                self.assertIn("Saved settings", win.statusBar().currentMessage())
+
+                # EditModDialog Alternate Links box has matching inputStyle property
+                edit_dlg = EditModDialog(ctrl, rep.mod.slug, win)
+                try:
+                    self.assertTrue(edit_dlg.alt_links_input.property("inputStyle"))
+                finally:
+                    edit_dlg.close()
+
+                # SecurityScanDialog 1-click Trust / Exclude clears the finding & persists exclusion
+                dlg = SecurityScanDialog(ctrl, win, auto_scan=False)
+                try:
+                    dlg.show()
+                    dlg.start_scan(target=None, sync=True)
+                    app.processEvents()
+                    self.assertGreaterEqual(dlg.table.rowCount(), 1)
+                    dlg.table.selectRow(0)
+                    app.processEvents()
+                    self.assertTrue(dlg.btn_exclude.isEnabled())
+                    excluded = dlg.exclude_selected(sync=True)
+                    app.processEvents()
+                    self.assertEqual(excluded, "better-exceptions")
+                    self.assertEqual(dlg.table.rowCount(), 0)
+                    self.assertIn("better-exceptions", win.set_sec_excl_input.text())
+                    self.assertIn("Excluded 'better-exceptions'", win.statusBar().currentMessage())
+                finally:
+                    dlg.close()
+            finally:
+                win.close()
                 app.processEvents()
 
 

@@ -25,14 +25,17 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import time
 from typing import Any, Literal
 import urllib.error
 import urllib.request
 import zipfile
 
-from llamapkg.archives import sha256_file
-from llamapkg.config import AppPaths, SecurityConfig
+from llamapkg.archives import normalize_slug, sha256_file
+from llamapkg.config import AppPaths, SecurityConfig, normalize_security_exclusions
 from llamapkg.db import Database
+from llamapkg.net import validate_http_url
+from llamapkg.providers.base import ApiDiagnostic
 from llamapkg.trash import TrashItemRecord, trash_unmanaged_mod_file
 
 SecuritySeverity = Literal["critical", "warning", "info"]
@@ -255,6 +258,8 @@ class SecurityScanReport:
     target_label: str
     scanned_files: int = 0
     scanned_scripts: int = 0
+    excluded_files: int = 0
+    excluded_mods: list[str] = field(default_factory=list)
     clamav_available: bool = False
     clamav_used: bool = False
     virustotal_configured: bool = False
@@ -287,6 +292,8 @@ class SecurityScanReport:
             "target_label": self.target_label,
             "scanned_files": self.scanned_files,
             "scanned_scripts": self.scanned_scripts,
+            "excluded_files": self.excluded_files,
+            "excluded_mods": list(self.excluded_mods),
             "critical_count": self.critical_count,
             "warning_count": self.warning_count,
             "info_count": self.info_count,
@@ -900,6 +907,153 @@ def _run_clamav_scan(
     return findings, notes
 
 
+_VT_TEST_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+
+def test_virustotal_api(security_config: SecurityConfig) -> ApiDiagnostic:
+    """Verify VirusTotal v3 API key & connectivity using a harmless empty-file SHA-256 hash lookup."""
+    api_key = (security_config.virustotal_api_key or "").strip()
+    base = security_config.virustotal_base_url.rstrip("/")
+    endpoint = f"{base}/files/{_VT_TEST_SHA256}"
+    if not api_key:
+        return ApiDiagnostic(
+            provider="virustotal",
+            ok=False,
+            method="GET",
+            endpoint=endpoint,
+            diagnosis="VirusTotal API key is not configured.",
+            hint="Set VIRUSTOTAL_API_KEY or paste your free VirusTotal v3 key in Settings -> Security.",
+        )
+
+    req_headers = {
+        "x-apikey": api_key,
+        "Accept": "application/json",
+        "User-Agent": "LlamaPkg-SecurityScanner/1.0",
+    }
+    safe_headers = {
+        "x-apikey": f"<configured, len={len(api_key)}>",
+        "Accept": "application/json",
+        "User-Agent": "LlamaPkg-SecurityScanner/1.0",
+    }
+    validate_http_url(endpoint)
+    req = urllib.request.Request(  # noqa: S310  # validated http(s) via validate_http_url
+        endpoint, headers=req_headers, method="GET"
+    )
+    started = time.monotonic()
+    try:
+        with urllib.request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+            req, timeout=security_config.virustotal_timeout_seconds
+        ) as resp:
+            elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+            status = int(getattr(resp, "status", resp.getcode()))
+            reason = str(getattr(resp, "reason", "OK"))
+            resp_headers = dict(resp.headers.items())
+            _ = resp.read(512)
+            return ApiDiagnostic(
+                provider="virustotal",
+                ok=True,
+                method="GET",
+                endpoint=endpoint,
+                status_code=status,
+                reason=reason,
+                latency_ms=elapsed_ms,
+                request_headers=safe_headers,
+                response_headers=resp_headers,
+                diagnosis=f"VirusTotal API v3 authenticated ({elapsed_ms:.0f} ms).",
+                hint="Hash-only SHA-256 lookups ready (files are never uploaded).",
+            )
+    except urllib.error.HTTPError as exc:
+        elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+        status = int(exc.code)
+        reason = str(exc.reason)
+        resp_headers = dict(exc.headers.items()) if exc.headers else {}
+        try:
+            snippet = exc.read(300).decode("utf-8", errors="replace")
+        except Exception:
+            snippet = ""
+        finally:
+            try:
+                exc.close()
+            except Exception:
+                pass
+        if status == 404:
+            return ApiDiagnostic(
+                provider="virustotal",
+                ok=True,
+                method="GET",
+                endpoint=endpoint,
+                status_code=status,
+                reason=reason,
+                latency_ms=elapsed_ms,
+                request_headers=safe_headers,
+                response_headers=resp_headers,
+                diagnosis=f"VirusTotal API v3 authenticated ({elapsed_ms:.0f} ms).",
+                hint="Hash-only SHA-256 lookups ready (files are never uploaded).",
+            )
+        if status in (401, 403):
+            diag_msg = f"VirusTotal API key rejected (HTTP {status} {reason})."
+            hint = "Double-check your API key from virustotal.com -> Profile -> API Key."
+        elif status == 429:
+            diag_msg = "VirusTotal API key valid, but public rate limit (4 req/min) was reached."
+            hint = "Wait ~60 seconds before running another VirusTotal lookup."
+        else:
+            diag_msg = f"VirusTotal returned HTTP {status} {reason}."
+            hint = "Verify the VirusTotal API Base URL or try again shortly."
+        return ApiDiagnostic(
+            provider="virustotal",
+            ok=False,
+            method="GET",
+            endpoint=endpoint,
+            status_code=status,
+            reason=reason,
+            latency_ms=elapsed_ms,
+            request_headers=safe_headers,
+            response_headers=resp_headers,
+            body_snippet=snippet or None,
+            diagnosis=diag_msg,
+            hint=hint,
+        )
+    except urllib.error.URLError as exc:
+        elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+        return ApiDiagnostic(
+            provider="virustotal",
+            ok=False,
+            method="GET",
+            endpoint=endpoint,
+            latency_ms=elapsed_ms,
+            request_headers=safe_headers,
+            diagnosis=f"Network error contacting VirusTotal: {exc.reason}",
+            hint="Check internet connectivity, DNS, or VirusTotal Base URL.",
+            error=str(exc.reason),
+        )
+
+
+def _match_security_exclusion(
+    *,
+    owner_slug: str | None,
+    rel_path: str,
+    exclusions: set[str],
+) -> str | None:
+    """Return matching exclusion key if a mod slug or filename/folder matches the user's allowlist."""
+    if not exclusions:
+        return None
+    if owner_slug:
+        low_owner = owner_slug.strip().lower()
+        if low_owner in exclusions or normalize_slug(low_owner) in exclusions:
+            return owner_slug
+    parts = [p for p in Path(rel_path).parts if p]
+    for seg in parts:
+        stem = Path(seg).stem
+        for candidate in (seg.lower(), stem.lower(), normalize_slug(stem)):
+            if candidate in exclusions:
+                return candidate
+        norm_stem = normalize_slug(stem)
+        for ex in exclusions:
+            if len(ex) >= 4 and ex in norm_stem:
+                return ex
+    return None
+
+
 def lookup_virustotal_hash(
     sha256_hex: str,
     *,
@@ -915,7 +1069,8 @@ def lookup_virustotal_hash(
         raise ValueError("VirusTotal API key is not configured.")
     base = security_config.virustotal_base_url.rstrip("/")
     url = f"{base}/files/{sha256_hex.lower()}"
-    req = urllib.request.Request(
+    validate_http_url(url)
+    req = urllib.request.Request(  # noqa: S310  # validated http(s) via validate_http_url
         url,
         headers={
             "x-apikey": api_key,
@@ -925,7 +1080,9 @@ def lookup_virustotal_hash(
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=security_config.virustotal_timeout_seconds) as resp:
+        with urllib.request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+            req, timeout=security_config.virustotal_timeout_seconds
+        ) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="replace"))
     except urllib.error.HTTPError as exc:
         status = exc.code
@@ -983,6 +1140,7 @@ def scan_path_security(
     target: Path,
     *,
     owner_map: dict[str, str] | None = None,
+    owner_slug_default: str | None = None,
     target_label: str | None = None,
     use_clamav: bool = False,
     use_virustotal: bool = False,
@@ -994,6 +1152,8 @@ def scan_path_security(
     sec_cfg = security_config or SecurityConfig()
     clamav_bin = detect_clamav_binary()
     vt_configured = bool((sec_cfg.virustotal_api_key or "").strip())
+    exclusions = set(normalize_security_exclusions(sec_cfg.excluded_slugs))
+    matched_exclusions: set[str] = set()
 
     report = SecurityScanReport(
         target_label=target_label or str(target),
@@ -1010,6 +1170,14 @@ def scan_path_security(
     for fpath, rel in _iter_files_under(target):
         if rel.lower() == "resource.cfg":
             continue
+        owner = (owner_map.get(rel) if owner_map else None) or owner_slug_default
+        excl_hit = _match_security_exclusion(
+            owner_slug=owner, rel_path=rel, exclusions=exclusions
+        )
+        if excl_hit is not None:
+            report.excluded_files += 1
+            matched_exclusions.add(excl_hit)
+            continue
         try:
             with fpath.open("rb") as fp:
                 head = fp.read(512)
@@ -1017,7 +1185,6 @@ def scan_path_security(
             continue
 
         report.scanned_files += 1
-        owner = owner_map.get(rel) if owner_map else None
         ext = fpath.suffix.lower()
         need_hash = use_virustotal or ext in DANGEROUS_EXTENSIONS or ext == ".ts4script"
         digest = sha256_file(fpath) if need_hash else None
@@ -1132,6 +1299,7 @@ def scan_path_security(
                     )
 
     # Sort critical -> warning -> info, then path
+    report.excluded_mods = sorted(matched_exclusions)
     sev_rank = {"critical": 0, "warning": 1, "info": 2}
     report.findings.sort(
         key=lambda f: (sev_rank.get(f.severity, 9), f.relative_path.lower(), f.member_path or "")
@@ -1182,6 +1350,11 @@ def scan_mods_security(
             )
             report.scanned_files += sub.scanned_files
             report.scanned_scripts += sub.scanned_scripts
+            report.excluded_files += sub.excluded_files
+            for em in sub.excluded_mods:
+                if em not in report.excluded_mods:
+                    report.excluded_mods.append(em)
+            report.excluded_mods.sort()
             for f in sub.findings:
                 f.owner_slug = mod.slug
                 f.relative_path = f"[disabled:{mod.slug}] {f.relative_path}"

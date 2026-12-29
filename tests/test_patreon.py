@@ -52,7 +52,7 @@ class _FakeHTTPResponse:
     def getcode(self) -> int:
         return self.status
 
-    def __enter__(self) -> "_FakeHTTPResponse":
+    def __enter__(self) -> _FakeHTTPResponse:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -238,7 +238,7 @@ class TestPatreonCLIEndToEnd(unittest.TestCase):
         mccc_v1 = _zip_bytes({"mc_cmd_center.package": b"mccc-v1"})
         mccc_v2 = _zip_bytes({"mc_cmd_center.package": b"mccc-v2"})
 
-        feed_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        feed_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
         <rss version="2.0"><channel>
           <title>Lumpinou</title>
           <item>
@@ -252,7 +252,7 @@ class TestPatreonCLIEndToEnd(unittest.TestCase):
             <pubDate>Tue, 05 May 2026 12:00:00 GMT</pubDate>
           </item>
         </channel></rss>
-        """.encode("utf-8")
+        """
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

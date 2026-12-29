@@ -804,6 +804,7 @@ class EditModDialog(QtWidgets.QDialog):
         from llamapkg.alt_links import format_alt_links_text
 
         self.alt_links_input = QtWidgets.QPlainTextEdit(format_alt_links_text(mod.alt_links))
+        self.alt_links_input.setProperty("inputStyle", True)
         self.alt_links_input.setFixedHeight(68)
         self.alt_links_input.setPlaceholderText(
             "Optional secondary links (one per line): Creator Site=https://... or https://www.patreon.com/..."
@@ -1376,7 +1377,7 @@ class UpdatesDialog(QtWidgets.QDialog):
             )
             return
         self.changelog_view.setPlainText(
-            (chk.note if (chk and chk.note) else "Up to date — no newer release notes.")
+            chk.note if (chk and chk.note) else "Up to date — no newer release notes."
         )
 
     def _on_load_selected_changelog(self) -> None:
@@ -3432,6 +3433,7 @@ class SecurityScanDialog(QtWidgets.QDialog):
             QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
         )
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.itemSelectionChanged.connect(self._sync_exclude_button)
         hdr = self.table.horizontalHeader()
         hdr.setHighlightSections(False)
         hdr.setStretchLastSection(False)
@@ -3466,6 +3468,15 @@ class SecurityScanDialog(QtWidgets.QDialog):
         self.btn_quarantine.setEnabled(False)
         self.btn_quarantine.clicked.connect(self.quarantine_critical)
         bar.addWidget(self.btn_quarantine)
+
+        self.btn_exclude = _make_btn(
+            "Trust / Exclude Selected",
+            "check",
+            description="Add the selected mod or file to the trusted security exclusion list so known-good mods (like Better Exceptions) are skipped",
+        )
+        self.btn_exclude.setEnabled(False)
+        self.btn_exclude.clicked.connect(self.exclude_selected)
+        bar.addWidget(self.btn_exclude)
         bar.addStretch(1)
 
         btn_close = _make_plain_btn(
@@ -3571,17 +3582,59 @@ class SecurityScanDialog(QtWidgets.QDialog):
 
         can_quarantine = (self._target_path is None) and (rep.critical_count > 0)
         self.btn_quarantine.setEnabled(can_quarantine)
+        self._sync_exclude_button()
+        excl_note = (
+            f" · {rep.excluded_files} excluded file(s) skipped ({', '.join(rep.excluded_mods)})"
+            if getattr(rep, "excluded_files", 0)
+            else ""
+        )
         notes = f"  ({' · '.join(rep.layer3_notes)})" if rep.layer3_notes else ""
         if rep.is_clean:
-            self.feedback_label.setText(
+            msg = (
                 f"Clean! Scanned {rep.scanned_files} file(s) and {rep.scanned_scripts} .ts4script archive(s) "
-                f"in {rep.target_label} — 0 threats detected.{notes}"
+                f"in {rep.target_label} — 0 threats detected.{excl_note}{notes}"
             )
         else:
-            self.feedback_label.setText(
+            msg = (
                 f"Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} script(s): "
-                f"{rep.critical_count} critical, {rep.warning_count} warning(s), {rep.info_count} info.{notes}"
+                f"{rep.critical_count} critical, {rep.warning_count} warning(s), {rep.info_count} info.{excl_note}{notes}"
             )
+        self.feedback_label.setText(msg)
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "statusBar"):
+            parent.statusBar().showMessage(msg)
+
+    def _sync_exclude_button(self) -> None:
+        if not hasattr(self, "btn_exclude"):
+            return
+        row = self.table.currentRow()
+        has_sel = self._report is not None and 0 <= row < len(self._report.findings)
+        self.btn_exclude.setEnabled(has_sel)
+
+    def exclude_selected(self, *, sync: bool = False) -> str | None:
+        if self._report is None:
+            return None
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._report.findings):
+            return None
+        finding = self._report.findings[row]
+        target_slug = finding.owner_slug or Path(finding.relative_path).stem
+        try:
+            excl_list = self.controller.exclude_security_mod(target_slug)
+            if self.on_changed is not None:
+                self.on_changed()
+            parent = self.parent()
+            if parent is not None and hasattr(parent, "_load_settings_fields"):
+                parent._load_settings_fields()
+            msg = f"Excluded '{target_slug}' from security scans ({len(excl_list)} trusted total)."
+            self.start_scan(target=self._target_path, sync=sync)
+            self.feedback_label.setText(msg)
+            if parent is not None and hasattr(parent, "statusBar"):
+                parent.statusBar().showMessage(msg)
+            return target_slug
+        except Exception as exc:
+            QtWidgets.QMessageBox.critical(self, __app_name__, str(exc))
+            return None
 
     def quarantine_critical(self, *, skip_confirm: bool = False) -> None:
         if self._report is None or self._target_path is not None:
@@ -7016,9 +7069,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
     def _on_clear_cache(self, include_logs: bool) -> None:
         try:
             res = self.controller.clear_cache(include_logs=include_logs)
-            self.statusBar().showMessage(
-                f"Cleared {len(res.removed_files)} cache file(s)."
-            )
+            if res.removed_files:
+                self.statusBar().showMessage(
+                    f"Cleared {len(res.removed_files)} cache file(s)."
+                )
+            else:
+                self.statusBar().showMessage(
+                    "Cache is already clean (0 stale cache files found)."
+                )
         except Exception as exc:
             self._show_error(str(exc))
 
@@ -7399,7 +7457,6 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.tray_grid_layout.setRowStretch((len(items) // cols) + 1, 1)
 
     def _update_tray_detail(self) -> None:
-        tray_path = str(self.controller.tray_dir) if self.controller.tray_dir else "(not detected)"
         selected_slugs = self._selected_tray_slugs()
         multi = len(selected_slugs) >= 2
         self.tray_batch_bar.setVisible(multi)
@@ -7411,13 +7468,11 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             preview = ", ".join(item.files[:8])
             if len(item.files) > 8:
                 preview += f", ... (+{len(item.files) - 8} more)"
-            self.tray_detail_label.setText(
-                f"Tray folder: {tray_path} | Files in {item.slug}: {preview}"
-            )
+            self.tray_detail_label.setText(f"Files in {item.slug}: {preview}")
         else:
             self.tray_detail_label.setText(
-                f"Tray folder: {tray_path} — {len(self._tray_items_cache)} tracked item(s). "
-                "Tray files are always deployed flat into Tray/ as required by The Sims 4."
+                f"{len(self._tray_items_cache)} tracked Tray item(s) — "
+                "deployed flat into Tray/ as required by The Sims 4."
             )
 
     def _selected_tray_slugs(self) -> list[str]:
@@ -7593,8 +7648,19 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
 
+        toolbar_card = QtWidgets.QFrame()
+        toolbar_card.setObjectName("ToolbarCard")
+        toolbar_v = QtWidgets.QVBoxLayout(toolbar_card)
+        toolbar_v.setContentsMargins(12, 10, 12, 10)
+        toolbar_v.setSpacing(8)
+
         bar = QtWidgets.QHBoxLayout()
         bar.setSpacing(8)
+        lbl_health = QtWidgets.QLabel("Health && Security:")
+        lbl_health.setObjectName("BannerSubtitle")
+        lbl_health.setFixedWidth(130)
+        bar.addWidget(lbl_health)
+
         btn_doc = _make_btn(
             "Run Doctor",
             "doctor",
@@ -7606,10 +7672,10 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         bar.addWidget(btn_doc)
 
         btn_fix = _make_btn(
-            "Fix Cache, Resource.cfg && Empty Dirs",
-            "cache",
+            "Auto-Fix Doctor Issues",
+            "doctor",
             variant="amber",
-            description="Automatically clear stale cache, repair Resource.cfg, and remove empty subdirectories in Mods/",
+            description="Run Doctor and automatically clear stale cache, repair Resource.cfg, enable mods in Options.ini, and remove empty directories",
         )
         btn_fix.clicked.connect(lambda: self._on_run_doctor(True))
         bar.addWidget(btn_fix)
@@ -7623,34 +7689,6 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         btn_security.clicked.connect(self._on_security_scan)
         bar.addWidget(btn_security)
 
-        btn_conf = _make_btn(
-            "Scan DBPF .package Conflicts",
-            "conflicts",
-            description="Inspect DBPF 2.1 resource indexes across .package files to detect overlapping resource overrides",
-        )
-        btn_conf.clicked.connect(self._on_scan_conflicts)
-        bar.addWidget(btn_conf)
-
-        btn_dups = _make_btn(
-            "Find Duplicates...",
-            "search",
-            description="Find exact SHA-256 content duplicates and same-filename collisions, and move extras to Trash",
-        )
-        btn_dups.clicked.connect(self._on_find_duplicates)
-        bar.addWidget(btn_dups)
-        bar.addStretch(1)
-        layout.addLayout(bar)
-
-        bar2 = QtWidgets.QHBoxLayout()
-        bar2.setSpacing(8)
-        btn_poly = _make_btn(
-            "Poly Scanner...",
-            "conflicts",
-            description="Scan CAS (GEOM) & Build/Buy (MLOD) .package files for laggy high-polygon CC meshes",
-        )
-        btn_poly.clicked.connect(self._on_poly_scan)
-        bar2.addWidget(btn_poly)
-
         btn_health = _make_btn(
             "Broken CC Scanner...",
             "warning",
@@ -7658,7 +7696,32 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
         )
         btn_health.clicked.connect(self._on_health_scan)
-        bar2.addWidget(btn_health)
+        bar.addWidget(btn_health)
+
+        btn_cas_check = _make_btn(
+            "CAS Mesh && Packs...",
+            "warning",
+            description="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
+        )
+        btn_cas_check.clicked.connect(self._on_cas_cc_check)
+        bar.addWidget(btn_cas_check)
+        bar.addStretch(1)
+        toolbar_v.addLayout(bar)
+
+        bar2 = QtWidgets.QHBoxLayout()
+        bar2.setSpacing(8)
+        lbl_conf = QtWidgets.QLabel("Conflicts && CC Tools:")
+        lbl_conf.setObjectName("BannerSubtitle")
+        lbl_conf.setFixedWidth(130)
+        bar2.addWidget(lbl_conf)
+
+        btn_conf = _make_btn(
+            "DBPF Conflicts",
+            "conflicts",
+            description="Inspect DBPF 2.1 resource indexes across .package files to detect overlapping resource overrides",
+        )
+        btn_conf.clicked.connect(self._on_scan_conflicts)
+        bar2.addWidget(btn_conf)
 
         btn_priority = _make_btn(
             "Load Order / Priorities...",
@@ -7669,6 +7732,22 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         btn_priority.clicked.connect(self._on_priority_rules)
         bar2.addWidget(btn_priority)
 
+        btn_dups = _make_btn(
+            "Find Duplicates...",
+            "search",
+            description="Find exact SHA-256 content duplicates and same-filename collisions, and move extras to Trash",
+        )
+        btn_dups.clicked.connect(self._on_find_duplicates)
+        bar2.addWidget(btn_dups)
+
+        btn_poly = _make_btn(
+            "Poly Scanner...",
+            "conflicts",
+            description="Scan CAS (GEOM) & Build/Buy (MLOD) .package files for laggy high-polygon CC meshes",
+        )
+        btn_poly.clicked.connect(self._on_poly_scan)
+        bar2.addWidget(btn_poly)
+
         btn_bundler = _make_btn(
             "CC Bundler...",
             "add",
@@ -7676,16 +7755,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         btn_bundler.clicked.connect(self._on_cc_bundler)
         bar2.addWidget(btn_bundler)
-
-        btn_cas_check = _make_btn(
-            "CAS Mesh && Packs...",
-            "warning",
-            description="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
-        )
-        btn_cas_check.clicked.connect(self._on_cas_cc_check)
-        bar2.addWidget(btn_cas_check)
         bar2.addStretch(1)
-        layout.addLayout(bar2)
+        toolbar_v.addLayout(bar2)
+        layout.addWidget(toolbar_card)
 
         self.diag_output = QtWidgets.QPlainTextEdit()
         self.diag_output.setReadOnly(True)
@@ -7712,7 +7784,10 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 f"Summary: {rep.ok_count} ok, {rep.warning_count} warning(s), {rep.error_count} error(s)"
             )
             self.diag_output.setPlainText("\n".join(lines))
-            self.statusBar().showMessage("Doctor scan complete.")
+            mode_lbl = "Doctor auto-fix" if apply_fixes else "Doctor scan"
+            self.statusBar().showMessage(
+                f"{mode_lbl} complete: {rep.ok_count} ok, {rep.warning_count} warning(s), {rep.error_count} error(s)."
+            )
 
         self._run_async(
             "Running Doctor...",
@@ -8253,22 +8328,22 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted and dialog.result_action:
             self.refresh_all()
             state = dialog.result_action.state
-            assert state is not None
-            self.statusBar().showMessage(
-                f"Bisect started: {len(state.suspects)} suspects ({len(state.keep_enabled)} kept enabled)."
-            )
+            if state is not None:
+                self.statusBar().showMessage(
+                    f"Bisect started: {len(state.suspects)} suspects ({len(state.keep_enabled)} kept enabled)."
+                )
 
     def _on_bisect_verdict(self, verdict: str) -> None:
         try:
             res = self.controller.bisect_verdict(verdict)
             self.refresh_all()
-            assert res.state is not None
-            msg = (
-                f"Culprit isolated: {res.state.culprit}!"
-                if res.state.culprit
-                else f"Bisect step {res.state.step}: {len(res.state.suspects)} suspects left."
-            )
-            self.statusBar().showMessage(msg)
+            if res.state is not None:
+                msg = (
+                    f"Culprit isolated: {res.state.culprit}!"
+                    if res.state.culprit
+                    else f"Bisect step {res.state.step}: {len(res.state.suspects)} suspects left."
+                )
+                self.statusBar().showMessage(msg)
         except Exception as exc:
             self._show_error(str(exc))
 
@@ -8422,6 +8497,46 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         tk_row.addWidget(tk_hint, 1)
         paths_form.addRow("Preferred GUI Toolkit:", tk_row)
         layout.addWidget(paths_box)
+
+        # Group 1b: Active Folders & Locations
+        loc_box = QtWidgets.QGroupBox("Active Folders && Locations")
+        loc_form = QtWidgets.QFormLayout(loc_box)
+        loc_form.setSpacing(6)
+
+        def _loc_row(
+            label_text: str, open_cb: Callable[[], None] | None = None
+        ) -> QtWidgets.QLabel:
+            row = QtWidgets.QHBoxLayout()
+            row.setSpacing(8)
+            val_lbl = QtWidgets.QLabel("")
+            val_lbl.setObjectName("BannerSubtitle")
+            val_lbl.setWordWrap(True)
+            val_lbl.setTextInteractionFlags(
+                QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            row.addWidget(val_lbl, 1)
+            if open_cb is not None:
+                btn_open = _make_btn(
+                    "Open",
+                    "folder",
+                    accessible_name=f"Open {label_text.rstrip(':')}",
+                    description=f"Open {label_text.rstrip(':')} in your default file manager",
+                )
+                btn_open.clicked.connect(open_cb)
+                row.addWidget(btn_open)
+            loc_form.addRow(label_text, row)
+            return val_lbl
+
+        self.loc_mods_label = _loc_row("Mods Folder:", self._on_open_mods_folder)
+        self.loc_tray_label = _loc_row("Tray Folder:", self._on_open_tray_folder)
+        self.loc_saves_label = _loc_row(
+            "Saves Folder:",
+            lambda: self.statusBar().showMessage(self.controller.open_saves_folder()[1]),
+        )
+        self.loc_staging_label = _loc_row("Staging Directory:")
+        self.loc_config_label = _loc_row("Config File:")
+        self.loc_db_label = _loc_row("Database File:")
+        layout.addWidget(loc_box)
 
         # Group 2: CurseForge API
         cf_box = QtWidgets.QGroupBox("CurseForge Core API v1")
@@ -8665,7 +8780,42 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             )
         )
         vt_row.addWidget(btn_vt_show)
+        btn_vt_test = _make_btn(
+            "Test VirusTotal",
+            "doctor",
+            description="Verify VirusTotal v3 API key and connectivity via a hash-only lookup",
+        )
+        btn_vt_test.clicked.connect(lambda: self._on_test_api("virustotal"))
+        vt_row.addWidget(btn_vt_test)
         sec_form.addRow("VirusTotal API Key:", vt_row)
+
+        self.set_vt_url_input = QtWidgets.QLineEdit()
+        set_qt_a11y(
+            self.set_vt_url_input,
+            name="VirusTotal API Base URL",
+            description="Base endpoint URL for VirusTotal v3 API requests",
+        )
+        sec_form.addRow("VirusTotal Base URL:", self.set_vt_url_input)
+
+        self.set_vt_timeout_input = QtWidgets.QLineEdit()
+        self.set_vt_timeout_input.setPlaceholderText("20")
+        set_qt_a11y(
+            self.set_vt_timeout_input,
+            name="VirusTotal Timeout",
+            description="HTTP timeout in seconds for VirusTotal requests",
+        )
+        sec_form.addRow("Timeout (seconds):", self.set_vt_timeout_input)
+
+        self.set_sec_excl_input = QtWidgets.QLineEdit()
+        self.set_sec_excl_input.setPlaceholderText(
+            "Comma-separated trusted mod slugs/names (e.g. better-exceptions)"
+        )
+        set_qt_a11y(
+            self.set_sec_excl_input,
+            name="Security Scanner Excluded Mods",
+            description="Comma-separated slugs or names of trusted mods (such as Better Exceptions) to skip during security scans",
+        )
+        sec_form.addRow("Excluded Mods:", self.set_sec_excl_input)
         layout.addWidget(sec_box)
 
         self.settings_feedback_label = QtWidgets.QLabel("")
@@ -8680,10 +8830,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         # Bottom save/reload bar
         footer = QtWidgets.QHBoxLayout()
         footer.setSpacing(8)
-        cfg_path_lbl = QtWidgets.QLabel(f"Config file: {self.controller.paths.config_file}")
-        cfg_path_lbl.setObjectName("BannerSubtitle")
-        cfg_path_lbl.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        footer.addWidget(cfg_path_lbl, 1)
+        footer.addStretch(1)
 
         btn_desktop = _make_btn(
             "Install App Launcher",
@@ -8700,7 +8847,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Discard unsaved edits and reload settings from config.toml",
             shortcut="F5",
         )
-        btn_reload.clicked.connect(self._load_settings_fields)
+        btn_reload.clicked.connect(lambda: self._load_settings_fields(notify=True))
         footer.addWidget(btn_reload)
 
         btn_save = _make_btn(
@@ -8763,7 +8910,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         self.statusBar().showMessage("No Sims 4 Tray folder auto-detected.")
 
-    def _load_settings_fields(self) -> None:
+    def _load_settings_fields(self, *, notify: bool = False) -> None:
         cfg = self.controller.load_persisted_config()
         self.set_mods_dir_input.setText(str(cfg.mods_dir) if cfg.mods_dir else "")
         self.set_tray_dir_input.setText(str(cfg.tray_dir) if cfg.tray_dir else "")
@@ -8783,7 +8930,15 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.set_itch_timeout_input.setText(f"{cfg.itch.timeout_seconds:g}")
         self.set_sec_scan_install_cb.setChecked(bool(cfg.security.scan_on_install))
         self.set_vt_key_input.setText(cfg.security.virustotal_api_key or "")
-        self.settings_feedback_label.setText("")
+        self.set_vt_url_input.setText(cfg.security.virustotal_base_url)
+        self.set_vt_timeout_input.setText(f"{cfg.security.virustotal_timeout_seconds:g}")
+        self.set_sec_excl_input.setText(", ".join(cfg.security.excluded_slugs))
+        if notify:
+            msg = "Reloaded saved settings from config.toml."
+            self.settings_feedback_label.setText(msg)
+            self.statusBar().showMessage(msg)
+        else:
+            self.settings_feedback_label.setText("")
 
     def _on_save_settings(self) -> None:
         try:
@@ -8804,11 +8959,17 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 itch_timeout=self.set_itch_timeout_input.text(),
                 scan_on_install=self.set_sec_scan_install_cb.isChecked(),
                 virustotal_api_key=self.set_vt_key_input.text(),
+                virustotal_base_url=self.set_vt_url_input.text(),
+                virustotal_timeout=self.set_vt_timeout_input.text(),
+                security_excluded_slugs=self.set_sec_excl_input.text(),
             )
             self.refresh_all()
-            msg = f"Saved settings to {self.controller.paths.config_file} (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit})."
+            msg = (
+                f"Saved settings (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit}, "
+                f"excluded mods: {len(saved.security.excluded_slugs)})."
+            )
             self.settings_feedback_label.setText(msg)
-            self.statusBar().showMessage("Settings saved.")
+            self.statusBar().showMessage(msg)
         except Exception as exc:
             self._show_error(str(exc))
 
@@ -8819,18 +8980,28 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         pt_url = self.set_pt_url_input.text()
         itch_key = self.set_itch_key_input.text()
         itch_url = self.set_itch_url_input.text()
+        vt_key = self.set_vt_key_input.text()
+        vt_url = self.set_vt_url_input.text()
+        vt_timeout = self.set_vt_timeout_input.text()
+        label_map = {
+            "curseforge": "CurseForge",
+            "patreon": "Patreon",
+            "itch": "itch.io",
+            "virustotal": "VirusTotal",
+        }
+        prov_label = label_map.get(provider, provider.title())
 
         def _done(diag: Any) -> None:
             status = f"HTTP {diag.status_code}" if diag.status_code else "no HTTP response"
             prefix = "[OK]" if diag.ok else "[ERR]"
-            text = f"{prefix} {provider.title()} ({status}): {diag.diagnosis}"
+            text = f"{prefix} {prov_label} ({status}): {diag.diagnosis}"
             if diag.hint:
                 text += f" — {diag.hint}"
             self.settings_feedback_label.setText(text)
-            self.statusBar().showMessage(f"{provider.title()} API check complete.")
+            self.statusBar().showMessage(text)
 
         self._run_async(
-            f"Testing {provider.title()} API...",
+            f"Testing {prov_label} API...",
             lambda: self.controller.test_provider_api(
                 provider,
                 curseforge_api_key=cf_key,
@@ -8839,6 +9010,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 patreon_base_url=pt_url,
                 itch_api_key=itch_key,
                 itch_api_base_url=itch_url,
+                virustotal_api_key=vt_key,
+                virustotal_base_url=vt_url,
+                virustotal_timeout=vt_timeout,
             ),
             _done,
         )
@@ -8846,7 +9020,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
     def _on_probe_web_url(self) -> None:
         url = self.set_web_probe_input.text().strip()
         if not url:
-            self.settings_feedback_label.setText("Enter an http(s):// URL to probe first.")
+            msg = "Enter an http(s):// URL to probe first."
+            self.settings_feedback_label.setText(msg)
+            self.statusBar().showMessage(msg)
             return
 
         def _done(diag: Any) -> None:
@@ -8856,7 +9032,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             if diag.hint:
                 text += f" — {diag.hint}"
             self.settings_feedback_label.setText(text)
-            self.statusBar().showMessage("Website URL probe complete.")
+            self.statusBar().showMessage(text)
 
         self._run_async(
             f"Probing {url}...",
@@ -8883,8 +9059,22 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
 
     def refresh_all(self) -> None:
         summary = self.controller.summary()
-        mods_txt = str(summary.mods_dir) if summary.mods_dir else (summary.error or "(not configured)")
-        self.header_label.setText(f"Mods ({summary.deploy_mode}): {mods_txt}")
+        mods_txt = (
+            f"{summary.mods_dir}  ({summary.deploy_mode})"
+            if summary.mods_dir
+            else (summary.error or "(not detected)")
+        )
+        self.header_label.setText(f"The Sims 4 Mod & Tray Manager  ·  Deploy: {summary.deploy_mode}")
+        self.loc_mods_label.setText(mods_txt)
+        self.loc_tray_label.setText(
+            str(self.controller.tray_dir) if self.controller.tray_dir else "(not detected)"
+        )
+        self.loc_saves_label.setText(
+            str(self.controller.saves_dir) if self.controller.saves_dir else "(not detected)"
+        )
+        self.loc_staging_label.setText(str(self.controller.paths.staging_dir))
+        self.loc_config_label.setText(str(self.controller.paths.config_file))
+        self.loc_db_label.setText(str(self.controller.paths.db_file))
         self.status_pill.setText(f"{summary.enabled_mods} / {summary.total_mods} active")
         self.bisect_pill.setVisible(summary.bisect_active)
         gv = self.controller.check_game_version()

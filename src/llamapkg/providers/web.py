@@ -19,6 +19,7 @@ from urllib import request as urllib_request
 from llamapkg.archives import ARCHIVE_EXTENSIONS, normalize_slug, sha256_file
 from llamapkg.config import WebConfig
 from llamapkg.models import ModRecord
+from llamapkg.net import validate_http_url
 from llamapkg.providers.base import (
     ApiDiagnostic,
     DownloadResult,
@@ -625,11 +626,16 @@ class WebProvider(ModProvider):
         accept: str = "*/*",
         read_body: bool = True,
     ) -> tuple[bytes, dict[str, str], ApiDiagnostic]:
+        validate_http_url(url)
         req_headers = self._headers(accept=accept)
-        req = urllib_request.Request(url, headers=req_headers, method=method)
+        req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
+            url, headers=req_headers, method=method
+        )
         started = time.monotonic()
         try:
-            with urllib_request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
+            with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=self.config.timeout_seconds
+            ) as resp:
                 elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
                 raw = resp.read() if read_body else b""
                 resp_headers = dict(resp.headers.items())
@@ -741,12 +747,15 @@ class WebProvider(ModProvider):
         else:
             # Fetch the page lightly to inspect <link rel="alternate" type="application/rss+xml">
             try:
-                req = urllib_request.Request(
+                validate_http_url(target.url)
+                req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
                     target.url,
                     headers=self._headers(accept="text/html, application/xhtml+xml;q=0.9, */*;q=0.1"),
                     method="GET",
                 )
-                with urllib_request.urlopen(req, timeout=min(self.config.timeout_seconds, timeout_seconds)) as resp:
+                with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                    req, timeout=min(self.config.timeout_seconds, timeout_seconds)
+                ) as resp:
                     ctype = (resp.headers.get("Content-Type") or "").lower()
                     body = resp.read(200_000).decode("utf-8", errors="replace")
                     if "xml" in ctype or "rss" in ctype or "atom" in ctype:
@@ -766,14 +775,17 @@ class WebProvider(ModProvider):
 
         for cand in candidates[:3]:
             try:
-                req = urllib_request.Request(
+                validate_http_url(cand)
+                req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
                     cand,
                     headers=self._headers(
                         accept="application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9"
                     ),
                     method="GET",
                 )
-                with urllib_request.urlopen(req, timeout=min(self.config.timeout_seconds, timeout_seconds)) as resp:
+                with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                    req, timeout=min(self.config.timeout_seconds, timeout_seconds)
+                ) as resp:
                     raw = resp.read(250_000).decode("utf-8", errors="replace")
                     posts = parse_feed_xml(raw)
                     if posts:
@@ -796,12 +808,13 @@ class WebProvider(ModProvider):
         if target.site_kind not in {"mts", "tsr"}:
             return {}
         try:
-            req = urllib_request.Request(
+            validate_http_url(target.url)
+            req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
                 target.url,
                 headers=self._headers(accept="text/html, application/xhtml+xml;q=0.9, */*;q=0.1"),
                 method="GET",
             )
-            with urllib_request.urlopen(
+            with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
                 req, timeout=min(self.config.timeout_seconds, timeout_seconds)
             ) as resp:
                 raw = resp.read(200_000).decode("utf-8", errors="replace")
@@ -961,13 +974,16 @@ class WebProvider(ModProvider):
         except ProviderError as exc:
             if exc.diagnostic and exc.diagnostic.status_code in {405, 501}:
                 # Server disallows HEAD; do a lightweight GET headers probe without reading full file.
-                req = urllib_request.Request(
+                validate_http_url(download_url)
+                req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
                     download_url,
                     headers={**self._headers(), "Range": "bytes=0-0"},
                     method="GET",
                 )
                 try:
-                    with urllib_request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
+                    with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                        req, timeout=self.config.timeout_seconds
+                    ) as resp:
                         return dict(resp.headers.items())
                 except Exception:
                     return {}
@@ -1289,15 +1305,18 @@ class WebProvider(ModProvider):
     ) -> tuple[DownloadResult, dict[str, str]]:
         """Download an archive directly from a custom website URL and return HTTP validators."""
         target = parse_web_url(download_url)
+        validate_http_url(target.url)
         dest_dir.mkdir(parents=True, exist_ok=True)
-        req = urllib_request.Request(
+        req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
             target.url,
             headers=self._headers(),
             method="GET",
         )
         started = time.monotonic()
         try:
-            with urllib_request.urlopen(req, timeout=max(self.config.timeout_seconds, 60.0)) as resp:
+            with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=max(self.config.timeout_seconds, 60.0)
+            ) as resp:
                 resp_headers = dict(resp.headers.items())
                 lower_h = {k.lower(): v for k, v in resp_headers.items()}
                 content_type = lower_h.get("content-type", "").lower()

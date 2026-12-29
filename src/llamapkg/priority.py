@@ -155,7 +155,7 @@ def _packedfile_matches(rel_mods_path: str, pattern: str) -> bool:
     pat_parts = pat_norm.split("/")
     if len(rel_parts) != len(pat_parts):
         return False
-    return all(fnmatch.fnmatchcase(rp, pp) for rp, pp in zip(rel_parts, pat_parts))
+    return all(fnmatch.fnmatchcase(rp, pp) for rp, pp in zip(rel_parts, pat_parts, strict=True))
 
 
 def effective_package_priority(
@@ -270,7 +270,7 @@ def render_managed_priority_block(db: Database) -> tuple[str, list[PriorityRuleE
     lines: list[str] = [MANAGED_BLOCK_BEGIN]
     for prio in sorted(by_prio.keys()):
         lines.append(f"Priority {prio}")
-        for slug, rel_pkg in sorted(by_prio[prio], key=lambda item: (item[0].lower(), item[1].lower())):
+        for _slug, rel_pkg in sorted(by_prio[prio], key=lambda item: (item[0].lower(), item[1].lower())):
             lines.append(f"PackedFile {rel_pkg}")
         lines.append("")
     if lines[-1] == "":

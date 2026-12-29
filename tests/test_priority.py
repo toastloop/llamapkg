@@ -29,8 +29,6 @@ from llamapkg.priority import (
     is_resource_cfg_priority_synced,
     parse_resource_cfg_priorities,
     reset_mod_priority,
-    resolve_conflict_priority,
-    set_mod_priority,
 )
 from llamapkg.profiles import build_lockfile, read_lockfile, write_lockfile
 from llamapkg.ui import LlamaPkgController, probe_gui_toolkits

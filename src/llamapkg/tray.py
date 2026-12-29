@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
@@ -57,7 +57,7 @@ class TrayItemRecord:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "TrayItemRecord":
+    def from_dict(cls, raw: dict[str, Any]) -> TrayItemRecord:
         return cls(
             slug=str(raw["slug"]),
             name=str(raw.get("name") or raw["slug"]),
@@ -618,7 +618,7 @@ def scan_tray_folder(
         # Use newest file mtime as installed_at timestamp.
         try:
             newest_mtime = max(p.stat().st_mtime for p in file_paths)
-            ts = datetime.fromtimestamp(newest_mtime, tz=timezone.utc).isoformat(timespec="seconds")
+            ts = datetime.fromtimestamp(newest_mtime, tz=UTC).isoformat(timespec="seconds")
         except OSError:
             ts = utc_now_iso()
 

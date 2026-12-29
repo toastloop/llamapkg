@@ -53,7 +53,7 @@ class _FakeHTTPResponse:
     def getcode(self) -> int:
         return self.status
 
-    def __enter__(self) -> "_FakeHTTPResponse":
+    def __enter__(self) -> _FakeHTTPResponse:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -95,7 +95,7 @@ class TestProfilesAndLockfile(unittest.TestCase):
 
     def _add_mod(self, slug: str, *, enabled: bool = True) -> None:
         pkg = self.root / f"{slug}.package"
-        pkg.write_bytes(f"bytes-{slug}".encode("utf-8"))
+        pkg.write_bytes(f"bytes-{slug}".encode())
         self.manager.add(pkg, slug=slug, enabled=enabled)
 
     def test_profile_save_use_list_delete_and_bisect_guard(self) -> None:

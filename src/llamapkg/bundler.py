@@ -97,7 +97,7 @@ class BundleManifest:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "BundleManifest":
+    def from_dict(cls, raw: dict[str, Any]) -> BundleManifest:
         raw_enabled = raw.get("member_was_enabled")
         enabled_map = (
             {str(k): bool(v) for k, v in raw_enabled.items()}

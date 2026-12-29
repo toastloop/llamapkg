@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sqlite3
@@ -112,7 +112,7 @@ CREATE INDEX IF NOT EXISTS idx_mod_files_rel_mods_path
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 class Database:
@@ -302,7 +302,7 @@ class Database:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
             rows = conn.execute(
-                f"SELECT * FROM mods {where} ORDER BY LOWER(slug) ASC",
+                f"SELECT * FROM mods {where} ORDER BY LOWER(slug) ASC",  # noqa: S608  # static ?-only clauses
                 params,
             ).fetchall()
             result: list[ModRecord] = []
@@ -420,7 +420,8 @@ class Database:
                 )
 
             row = conn.execute("SELECT * FROM mods WHERE id = ?", (mod_id,)).fetchone()
-            assert row is not None
+            if row is None:
+                raise RuntimeError(f"Failed to reload mod record id={mod_id}.")
             files = self._fetch_files(conn, mod_id)
             return self._row_to_mod(row, files)
 
@@ -516,7 +517,8 @@ class Database:
                 ),
             )
             row = conn.execute("SELECT * FROM mods WHERE id = ?", (mod_id,)).fetchone()
-            assert row is not None
+            if row is None:
+                raise RuntimeError(f"Failed to reload mod record id={mod_id}.")
             return self._row_to_mod(row, self._fetch_files(conn, mod_id))
 
     def set_categories(self, slug: str, categories: list[str] | str | None) -> ModRecord | None:
@@ -617,7 +619,8 @@ class Database:
                 (new_name, new_version, new_category, new_cats_json, new_notes, new_reqs_json, new_game_ver, utc_now_iso(), mod_id),
             )
             row = conn.execute("SELECT * FROM mods WHERE id = ?", (mod_id,)).fetchone()
-            assert row is not None
+            if row is None:
+                raise RuntimeError(f"Failed to reload mod record id={mod_id}.")
             return self._row_to_mod(row, self._fetch_files(conn, mod_id))
 
     def get_dependents(self, slug: str, *, enabled_only: bool = False) -> list[ModRecord]:
@@ -694,7 +697,7 @@ class Database:
             FROM mod_files mf
             JOIN mods m ON m.id = mf.mod_id
             WHERE mf.rel_mods_path IN ({placeholders})
-        """
+        """  # noqa: S608  # placeholders are strictly generated '?' tokens
         if exclude_slug is not None:
             sql += " AND LOWER(m.slug) != LOWER(?)"
             params.append(exclude_slug)

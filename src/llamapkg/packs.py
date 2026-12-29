@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
 import re
 import tempfile
-from typing import Any, Iterable
+from typing import Any
 
 from llamapkg.config import AppPaths
 

@@ -292,6 +292,24 @@ QTableWidget:focus, QListWidget:focus, QPlainTextEdit:focus {{
     border: 2px solid {p['focus_ring']};
 }}
 
+QPlainTextEdit[inputStyle="true"] {{
+    background-color: {p['bg_input']};
+    color: {p['text_primary']};
+    border: 1px solid {p['border']};
+    border-radius: 7px;
+    padding: 4px 6px;
+}}
+
+QPlainTextEdit[inputStyle="true"]:focus {{
+    border: 2px solid {p['focus_ring']};
+}}
+
+#ToolbarCard {{
+    background-color: {p['bg_surface']};
+    border: 1px solid {p['border']};
+    border-radius: 10px;
+}}
+
 QTableWidget::item {{
     padding: 0px 10px;
     border: none;
@@ -665,6 +683,28 @@ entry, passwordentry, searchentry, dropdown > button {{
 
 entry:focus-within, passwordentry:focus-within, searchentry:focus-within {{
     border-color: {p['emerald']};
+}}
+
+scrolledwindow.llamapkg-text-input {{
+    background-color: {p['bg_input']};
+    border: 1px solid {p['border']};
+    border-radius: 8px;
+}}
+
+scrolledwindow.llamapkg-text-input:focus-within {{
+    border-color: {p['emerald']};
+}}
+
+textview.llamapkg-text-input, textview.llamapkg-text-input text {{
+    background-color: {p['bg_input']};
+    color: {p['text_primary']};
+    font-size: 13px;
+}}
+
+.llamapkg-row-label {{
+    color: {p['text_muted']};
+    font-size: 11px;
+    font-weight: 700;
 }}
 
 switch {{

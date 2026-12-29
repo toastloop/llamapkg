@@ -254,7 +254,7 @@ def uninstall_update_timer(
     if run_systemctl and systemctl:
         try:
             subprocess.run([systemctl, "--user", "daemon-reload"], capture_output=True, timeout=10)
-            note = f"Removed and reloaded systemd user units."
+            note = "Removed and reloaded systemd user units."
         except (OSError, subprocess.SubprocessError):
             pass
     st = get_timer_status(systemd_dir=sdir)

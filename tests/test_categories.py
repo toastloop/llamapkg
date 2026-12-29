@@ -37,7 +37,7 @@ class _FakeHTTPResponse:
     def getcode(self) -> int:
         return self.status
 
-    def __enter__(self) -> "_FakeHTTPResponse":
+    def __enter__(self) -> _FakeHTTPResponse:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -80,7 +80,7 @@ class TestCategories(unittest.TestCase):
 
     def _add_dummy(self, slug: str, category: str | None = None) -> None:
         p = self.root / f"{slug}.package"
-        p.write_bytes(f"bytes-{slug}".encode("utf-8"))
+        p.write_bytes(f"bytes-{slug}".encode())
         cmd = ["add", str(p), "--name", slug]
         if category:
             cmd.extend(["-c", category])

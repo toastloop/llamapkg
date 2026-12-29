@@ -456,7 +456,7 @@ class LocalThumbCacheIndex:
             return False
 
     @classmethod
-    def open(cls, path: Path) -> "LocalThumbCacheIndex | None":
+    def open(cls, path: Path) -> LocalThumbCacheIndex | None:
         """Parse only the DBPF index table of `localthumbcache.package` (never reads payloads)."""
         try:
             st = path.stat()

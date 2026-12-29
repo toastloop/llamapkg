@@ -12,8 +12,8 @@ files (or lets users quickly move broken CC found on a Sim/Lot to recoverable Tr
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import struct

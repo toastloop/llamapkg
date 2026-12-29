@@ -6,7 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **VirusTotal API Settings & Connection Test:** Added **Test VirusTotal** button, **VirusTotal Base URL**, and **Timeout (seconds)** settings in Qt6, GTK4, and `llamapkg api check virustotal` (matching CurseForge, Patreon, and itch.io blocks).
+- **Security Scanner Exclusions (Allowlist):** Exclude trusted known-good mods (such as Better Exceptions) from the 3-Layer Mod Security Scanner via `llamapkg security --exclude <slug>` / `--unexclude` / `--list-excluded`, Settings (`Excluded Mods`), or 1-click **Trust / Exclude** directly inside the Qt6 & GTK4 Security Scan dialogs (respected by Doctor and the install guard).
+- **Active Folders & Locations Card (Settings):** Grouped active Mods (with deploy mode), Tray, Saves, Staging, Config, and Database locations (with quick **Open** buttons) into one clean card in Settings across Qt6 and GTK4.
 - **REUSE 3.3 Licensing Compliance (`reuse.software`):** Added `LICENSES/MIT.txt` and `LICENSES/CC0-1.0.txt`, root `REUSE.toml`, explicit `SPDX-FileCopyrightText` and `SPDX-License-Identifier` headers across all Python and shell files, and automated `fsfe/reuse-action@v6` verification in CI.
+- **OSSF Secure Coding & PEP 8 Enforcement:** Added `llamapkg.net` (`validate_http_url` strict `http`/`https` enforcement before all `urlopen` calls and `safe_xml_fromstring` DTD/ENTITY rejection), replaced all production `assert` checks with explicit runtime checks, and expanded Ruff CI lint rules to enforce PEP 8 (`E`/`W`/`F`), import sorting (`I`), Bugbear (`B`), Pyupgrade (`UP`), and Bandit/OSSF security checks (`S`).
+
+### Changed & Fixed
+- **Doctor & Conflicts Toolbar:** Unified both button rows cleanly inside a single card with clear **Health & Security** and **Conflicts & CC Tools** groupings in both GTK4 and Qt6, and renamed `"Fix Cache, Resource.cfg & Empty Dirs"` (with `"doctor"` icon) to **"Auto-Fix Doctor Issues"** so it is distinct from Mods-bar Cache clearing.
+- **Cleaner Main Window & Tray Layout:** Removed repetitive raw filesystem path bars from the top of the main window, Tray page, and Settings footer in favor of the grouped **Active Folders & Locations** Settings card.
+- **Status Bar Feedback:** Surfaced real diagnostic and action outcomes directly in the main window status bar for all API test buttons, URL probe, Save/Reload Settings, Doctor scans, Cache clear, and Security Scanner actions in both GTK4 and Qt6.
+- **Alternate Links Input Styling:** Styled the multi-line Alternate Links editor on the Edit & Link Mod dialog to match standard text inputs seamlessly in both GTK4 (`llamapkg-text-input`) and Qt6 (`inputStyle="true"`).
+- Fixed `llamapkg config show` referencing legacy `[security]` attributes.
 
 ## [0.2.2] - 2026-12-29
 

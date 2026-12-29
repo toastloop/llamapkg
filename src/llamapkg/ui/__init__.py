@@ -5,14 +5,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import sys
-from typing import Sequence
 
-from llamapkg.config import VALID_GUI_TOOLKITS, AppConfig, AppPaths, load_config
+from llamapkg.config import VALID_GUI_TOOLKITS, AppConfig, AppPaths
 from llamapkg.installer import LlamaPkgError
 from llamapkg.ui.controller import LlamaPkgController
 

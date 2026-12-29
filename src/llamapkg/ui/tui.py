@@ -2215,27 +2215,27 @@ class LlamaPkgTUI:
                     keep=kslugs or None,
                     keep_categories=kcats or None,
                 )
-                assert res.state is not None
-                self.status_message = (
-                    f"Started 50/50 bisect: {len(res.state.suspects)} suspects "
-                    f"({len(res.state.keep_enabled)} kept)."
-                )
+                if res.state is not None:
+                    self.status_message = (
+                        f"Started 50/50 bisect: {len(res.state.suspects)} suspects "
+                        f"({len(res.state.keep_enabled)} kept)."
+                    )
             elif ch == ord("g"):
                 res = self.controller.bisect_verdict("good")
-                assert res.state is not None
-                self.status_message = (
-                    f"Culprit found: {res.state.culprit}!"
-                    if res.state.culprit
-                    else f"Bisect step {res.state.step}: {len(res.state.suspects)} suspects left."
-                )
+                if res.state is not None:
+                    self.status_message = (
+                        f"Culprit found: {res.state.culprit}!"
+                        if res.state.culprit
+                        else f"Bisect step {res.state.step}: {len(res.state.suspects)} suspects left."
+                    )
             elif ch == ord("b"):
                 res = self.controller.bisect_verdict("bad")
-                assert res.state is not None
-                self.status_message = (
-                    f"Culprit found: {res.state.culprit}!"
-                    if res.state.culprit
-                    else f"Bisect step {res.state.step}: {len(res.state.suspects)} suspects left."
-                )
+                if res.state is not None:
+                    self.status_message = (
+                        f"Culprit found: {res.state.culprit}!"
+                        if res.state.culprit
+                        else f"Bisect step {res.state.step}: {len(res.state.suspects)} suspects left."
+                    )
             elif ch == ord("R"):
                 res = self.controller.bisect_reset(disable_culprit=True)
                 self.status_message = (

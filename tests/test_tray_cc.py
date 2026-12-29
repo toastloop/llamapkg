@@ -24,7 +24,7 @@ from llamapkg.doctor import STANDARD_RESOURCE_CFG
 from llamapkg.installer import ModManager
 from llamapkg.trash import list_trash_items
 from llamapkg.tray import scan_tray_folder
-from llamapkg.tray_cc import export_tray_with_cc, inspect_tray_cc, trash_matched_tray_cc
+from llamapkg.tray_cc import inspect_tray_cc, trash_matched_tray_cc
 from llamapkg.ui import LlamaPkgController, probe_gui_toolkits
 from llamapkg.ui.tui import LlamaPkgTUI
 

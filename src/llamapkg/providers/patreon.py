@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 from llamapkg.archives import normalize_slug
 from llamapkg.config import PatreonConfig, mask_secret
 from llamapkg.models import ModRecord
+from llamapkg.net import safe_xml_fromstring, validate_http_url
 from llamapkg.providers.base import (
     ApiDiagnostic,
     DownloadResult,
@@ -209,8 +210,8 @@ def _child_text(elem: ET.Element, *names: str) -> str:
 def parse_feed_xml(xml_text: str) -> list[PatreonPost]:
     """Parse an RSS 2.0 or Atom XML feed into normalized PatreonPost entries."""
     try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError as exc:
+        root = safe_xml_fromstring(xml_text)
+    except (ET.ParseError, ValueError) as exc:
         raise ProviderError(f"Invalid RSS/Atom feed XML: {exc}") from exc
 
     posts: list[PatreonPost] = []
@@ -338,11 +339,16 @@ class PatreonProvider(ModProvider):
         *,
         headers: dict[str, str],
     ) -> tuple[str, ApiDiagnostic]:
+        validate_http_url(url)
         safe_req_headers = self._sanitize_headers(headers)
-        req = urllib_request.Request(url, headers=headers, method="GET")
+        req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
+            url, headers=headers, method="GET"
+        )
         started = time.monotonic()
         try:
-            with urllib_request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
+            with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=self.config.timeout_seconds
+            ) as resp:
                 elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
                 body = resp.read().decode("utf-8", errors="replace")
                 resp_headers = dict(resp.headers.items())

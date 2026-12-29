@@ -137,8 +137,8 @@ class ManualDownloadRequiredError(ProviderError):
         self,
         message: str,
         *,
-        mod: "RemoteMod",
-        file: "RemoteFile",
+        mod: RemoteMod,
+        file: RemoteFile,
         file_page_url: str | None = None,
     ) -> None:
         super().__init__(message)

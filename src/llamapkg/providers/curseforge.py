@@ -19,6 +19,7 @@ from urllib import request as urllib_request
 from llamapkg.archives import md5_file, sha1_file
 from llamapkg.config import CurseForgeConfig, mask_secret
 from llamapkg.models import ModRecord
+from llamapkg.net import validate_http_url
 from llamapkg.providers.base import (
     ApiDiagnostic,
     ArchiveMatch,
@@ -312,12 +313,17 @@ class CurseForgeProvider(ModProvider):
         if json_body is not None:
             data_bytes = json.dumps(json_body).encode("utf-8")
             req_headers["Content-Type"] = "application/json"
+        validate_http_url(url)
         safe_req_headers = _sanitize_request_headers(req_headers)
-        req = urllib_request.Request(url, data=data_bytes, headers=req_headers, method=method)
+        req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
+            url, data=data_bytes, headers=req_headers, method=method
+        )
 
         started = time.monotonic()
         try:
-            with urllib_request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
+            with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=self.config.timeout_seconds
+            ) as resp:
                 elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
                 raw_bytes = resp.read()
                 body_text = raw_bytes.decode("utf-8", errors="replace")
@@ -843,14 +849,17 @@ class CurseForgeProvider(ModProvider):
         dest_path = dest_dir / safe_name
 
         # CDN downloads do not need the CurseForge API key header, just User-Agent.
-        req = urllib_request.Request(
+        validate_http_url(download_url)
+        req = urllib_request.Request(  # noqa: S310  # validated http(s) via validate_http_url
             download_url,
             headers={"User-Agent": self.config.user_agent},
             method="GET",
         )
         started = time.monotonic()
         try:
-            with urllib_request.urlopen(req, timeout=max(self.config.timeout_seconds, 60.0)) as resp:
+            with urllib_request.urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=max(self.config.timeout_seconds, 60.0)
+            ) as resp:
                 with dest_path.open("wb") as out:
                     shutil.copyfileobj(resp, out)
         except urllib_error.HTTPError as exc:

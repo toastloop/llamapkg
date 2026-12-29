@@ -30,7 +30,7 @@ import zlib
 from llamapkg.bundler import DbpfRawEntry, read_dbpf_raw_entries
 from llamapkg.config import AppPaths
 from llamapkg.db import Database
-from llamapkg.dbpf import DbpfFormatError, GEOM_RESOURCE_TYPE
+from llamapkg.dbpf import GEOM_RESOURCE_TYPE, DbpfFormatError
 from llamapkg.packs import (
     detect_installed_packs,
     format_pack_label,

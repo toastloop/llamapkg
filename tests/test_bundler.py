@@ -274,7 +274,7 @@ class TestReversibleCCBundler(unittest.TestCase):
     @unittest.skipUnless(probe_gui_toolkits().qt_available, "Qt6 not installed")
     def test_qt6_cc_bundler_dialog_create_rebuild_and_unmerge(self) -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        from llamapkg.ui.qt_app import CCBundlerDialog, LlamaPkgQtWindow, QtCore, QtWidgets
+        from llamapkg.ui.qt_app import CCBundlerDialog, LlamaPkgQtWindow, QtWidgets
 
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         with tempfile.TemporaryDirectory() as tmp:

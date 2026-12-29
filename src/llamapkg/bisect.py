@@ -76,7 +76,7 @@ class BisectState:
         }
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "BisectState":
+    def from_dict(cls, raw: dict[str, Any]) -> BisectState:
         history = [
             BisectStepLog(
                 step=int(h["step"]),

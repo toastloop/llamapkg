@@ -20,7 +20,6 @@ from llamapkg.config import AppConfig, AppPaths
 from llamapkg.db import Database
 from llamapkg.doctor import STANDARD_RESOURCE_CFG, run_doctor
 from llamapkg.gameversion import (
-    acknowledge_game_version,
     check_game_version,
     parse_game_version_bytes,
 )

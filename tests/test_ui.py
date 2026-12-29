@@ -99,7 +99,7 @@ class TestToolkitResolutionAndController(unittest.TestCase):
 
             for slug, cat in (("xml-injector", "library"), ("mccc", "utility"), ("rpo", "gameplay")):
                 p = root / f"{slug}.package"
-                p.write_bytes(f"data-{slug}".encode("utf-8"))
+                p.write_bytes(f"data-{slug}".encode())
                 controller.add_mod(p, slug=slug, category=cat)
 
             self.assertEqual(controller.summary().total_mods, 3)
@@ -243,7 +243,7 @@ class TestToolkitResolutionAndController(unittest.TestCase):
             def getcode(self) -> int:
                 return self.status
 
-            def __enter__(self) -> "_FakeHTTPResponse":
+            def __enter__(self) -> _FakeHTTPResponse:
                 return self
 
             def __exit__(self, *args: object) -> None:
@@ -421,21 +421,15 @@ class TestQt6OffscreenGUI(unittest.TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from llamapkg.ui.qt_app import (
             AdoptModsDialog,
-            BatchCategoriesDialog,
-            BatchProfileDialog,
             BisectStartDialog,
-            CCBundlerDialog,
-            CasCCCheckDialog,
             CurseForgeMatchDialog,
             DuplicatesDialog,
             EditModDialog,
-            HealthScanDialog,
             LlamaPkgQtWindow,
             ModInfoDialog,
             PackDisablerDialog,
             PatchDayDialog,
             PolyScanDialog,
-            PriorityRulesDialog,
             QtCore,
             QtWidgets,
             QuickPreviewDialog,
@@ -443,7 +437,6 @@ class TestQt6OffscreenGUI(unittest.TestCase):
             RestoreLockfileDialog,
             SavesBackupDialog,
             TrashDialog,
-            TrayCCInspectorDialog,
             TrayInfoDialog,
             UpdatesDialog,
         )
@@ -1244,8 +1237,8 @@ class TestAccessibilityCompliance(unittest.TestCase):
             BatchCategoriesDialog,
             BatchProfileDialog,
             BisectStartDialog,
-            CCBundlerDialog,
             CasCCCheckDialog,
+            CCBundlerDialog,
             CurseForgeMatchDialog,
             DuplicatesDialog,
             EditModDialog,
@@ -1666,6 +1659,7 @@ class TestGuiAuditRegressions(unittest.TestCase):
 
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PyQt6 import QtWidgets  # type: ignore[import-not-found]
+
         from llamapkg.ui.qt_app import (
             CurseForgeMatchDialog,
             EditModDialog,

@@ -54,7 +54,7 @@ SAMPLE_DEVLOG_RSS = """<?xml version="1.0" encoding="UTF-8"?>
     </item>
   </channel>
 </rss>
-""".encode("utf-8")
+""".encode()
 
 
 class _FakeHTTPResp:
@@ -64,7 +64,7 @@ class _FakeHTTPResp:
         self.reason = "OK"
         self.headers = {"Content-Type": "application/json"}
 
-    def __enter__(self) -> "_FakeHTTPResp":
+    def __enter__(self) -> _FakeHTTPResp:
         return self
 
     def __exit__(self, *args: object) -> bool:
@@ -258,6 +258,7 @@ class TestItchProvider(unittest.TestCase):
     def test_qt6_edit_dialog_links_mod_to_itch_provider(self) -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PyQt6 import QtWidgets  # type: ignore[import-not-found]
+
         from llamapkg.ui.qt_app import EditModDialog
 
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])

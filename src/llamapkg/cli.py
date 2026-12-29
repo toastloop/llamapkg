@@ -6,10 +6,11 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import json
 from pathlib import Path
 import sys
-from typing import Any, Sequence
+from typing import Any
 
 from llamapkg import __app_id__, __app_name__, __cli_name__, __version__
 from llamapkg.adopt import adopt_mods
@@ -81,7 +82,6 @@ from llamapkg.packs import (
 )
 from llamapkg.patchday import (
     find_transitive_dependents,
-    fix_options_ini_mods,
     run_patch_day_safe_mode,
 )
 from llamapkg.priority import (
@@ -103,6 +103,18 @@ from llamapkg.profiles import (
     save_profile,
     use_profile,
     write_lockfile,
+)
+from llamapkg.providers import (
+    ApiDiagnostic,
+    CurseForgeProvider,
+    ManualDownloadRequiredError,
+    ProviderError,
+    WebProvider,
+    build_default_registry,
+    derive_file_pattern,
+    infer_version_from_filename,
+    parse_patreon_url,
+    parse_web_url,
 )
 from llamapkg.saves import (
     create_save_backup,
@@ -129,18 +141,6 @@ from llamapkg.tray_cc import (
     inspect_tray_cc,
 )
 from llamapkg.ui import launch_gui, launch_tui, probe_gui_toolkits, resolve_gui_toolkit
-from llamapkg.providers import (
-    ApiDiagnostic,
-    CurseForgeProvider,
-    ManualDownloadRequiredError,
-    ProviderError,
-    WebProvider,
-    build_default_registry,
-    derive_file_pattern,
-    infer_version_from_filename,
-    parse_patreon_url,
-    parse_web_url,
-)
 
 
 def _print_json(data: Any) -> None:
@@ -269,10 +269,12 @@ def _cmd_config(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             print(f"  patreon.base_url:      {config.patreon.base_url}")
             print(f"  itch.api_key:          {itch_key_status}")
             print(f"  itch.api_base_url:     {config.itch.api_base_url}")
-            print(f"  security.block_exec:   {config.security.block_executables}")
-            print(f"  security.scan_scripts: {config.security.scan_ts4scripts}")
-            print(f"  security.clamav:       {config.security.clamav_enabled}")
+            print(f"  security.scan_install: {config.security.scan_on_install}")
             print(f"  security.virustotal:   {vt_key_status}")
+            print(f"  security.vt_base_url:  {config.security.virustotal_base_url}")
+            print(f"  security.vt_timeout:   {config.security.virustotal_timeout_seconds:g}s")
+            excl_str = ", ".join(config.security.excluded_slugs) or "(none)"
+            print(f"  security.excluded:     {excl_str}")
             print(f"  ui.toolkit:            {config.ui.toolkit}")
         return 0
 
@@ -423,7 +425,8 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         itch_meta_summary = dict(source_meta)
     elif has_web_flags:
         primary_raw = args.url or args.download_url or args.manifest_url
-        assert primary_raw is not None
+        if primary_raw is None:
+            raise ValueError("Web source requires --url, --download-url, or --manifest-url.")
         target = parse_web_url(primary_raw)
         derived_slug = normalize_slug(slug or source_path.name)
         file_pattern = args.file_pattern or derive_file_pattern(source_path.name, derived_slug)
@@ -653,7 +656,8 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         )
     else:
         primary_raw = args.url or args.download_url or args.manifest_url
-        assert primary_raw is not None
+        if primary_raw is None:
+            raise ValueError("Web source requires --url, --download-url, or --manifest-url.")
         target = parse_web_url(primary_raw)
         existing_meta = dict(mod.source_meta) if mod.source_provider == "web" else {}
         archive_hint = existing_meta.get("archive_name") or mod.slug
@@ -709,7 +713,8 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             source_meta=new_meta,
         )
 
-    assert updated is not None
+    if updated is None:
+        raise RuntimeError(f"Failed to reload updated mod {mod.slug!r}.")
     if _use_json(args):
         _print_json(updated.to_dict())
         return 0
@@ -892,7 +897,8 @@ def _cmd_bisect(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
         print(f"  [warn] {warn}")
 
     if action == "reset":
-        assert result.state is not None
+        if result.state is None:
+            raise RuntimeError("Bisect reset returned no state.")
         print(
             f"Bisect reset: re-enabled {len(result.enabled_now)} mod(s), "
             f"disabled {len(result.disabled_now)} mod(s)."
@@ -903,7 +909,8 @@ def _cmd_bisect(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             print("  Cleared localthumbcache.package.")
         return 0
 
-    assert result.state is not None
+    if result.state is None:
+        raise RuntimeError("Bisect action returned no state.")
     _print_bisect_state(result.state, cache_cleared=result.cache_cleared)
     return 0
 
@@ -1098,7 +1105,8 @@ def _cmd_restore(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
             if entry.load_priority != existing.load_priority:
                 actions.append(f"priority:{entry.load_priority}")
                 if not args.dry_run:
-                    assert manager is not None
+                    if manager is None:
+                        raise RuntimeError("Mod manager is required when not in dry-run mode.")
                     set_mod_priority(
                         existing.slug,
                         entry.load_priority,
@@ -1108,7 +1116,8 @@ def _cmd_restore(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
             if existing.enabled != entry.enabled:
                 actions.append("enable" if entry.enabled else "disable")
                 if not args.dry_run:
-                    assert manager is not None
+                    if manager is None:
+                        raise RuntimeError("Mod manager is required when not in dry-run mode.")
                     if entry.enabled:
                         manager.enable(existing.slug, force=args.force)
                     else:
@@ -1160,7 +1169,8 @@ def _cmd_restore(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
                 )
             continue
 
-        assert manager is not None
+        if manager is None:
+            raise RuntimeError("Mod manager is required to restore missing mods.")
         try:
             archive_path: Path | None = None
             verified_by: str | None = None
@@ -1347,7 +1357,8 @@ def _cmd_restore(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
                 )
                 continue
 
-            assert archive_path is not None
+            if archive_path is None:
+                raise RuntimeError(f"Expected downloaded archive for {entry.slug!r}.")
             manager.add(
                 archive_path,
                 slug=entry.slug,
@@ -2484,15 +2495,20 @@ def _cmd_bundle(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
 
 
 def _cmd_api_check(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
-    registry = build_default_registry()
-    provider = registry.create(args.provider, config)
-    if args.url:
-        if isinstance(provider, WebProvider):
-            diag = provider.probe_url(args.url)
-        else:
-            diag = WebProvider(config.web).probe_url(args.url)
+    if args.provider == "virustotal":
+        from llamapkg.security import test_virustotal_api
+
+        diag = test_virustotal_api(config.security)
     else:
-        diag = provider.check_api()
+        registry = build_default_registry()
+        provider = registry.create(args.provider, config)
+        if args.url:
+            if isinstance(provider, WebProvider):
+                diag = provider.probe_url(args.url)
+            else:
+                diag = WebProvider(config.web).probe_url(args.url)
+        else:
+            diag = provider.check_api()
     if _use_json(args):
         _print_json(diag.to_dict())
     else:
@@ -2934,7 +2950,8 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                 print(f"  [notes]  {mod.slug} changelog:")
                 for ln in check.changelog.splitlines():
                     print(f"             {ln}")
-            assert manager is not None
+            if manager is None:
+                raise RuntimeError("Mod manager is required to apply updates.")
             paths.ensure_dirs()
             direct_dl_url = (
                 check.latest_file.download_url
@@ -2946,7 +2963,7 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             extra_validators: dict[str, str] = {}
 
             if is_itch and check.update_available and check.latest_file and not check.requires_manual_download:
-                from llamapkg.providers.base import RemoteFile, RemoteMod
+                from llamapkg.providers.base import RemoteMod
                 from llamapkg.providers.itch import ItchProvider
 
                 if isinstance(provider, ItchProvider):
@@ -3093,7 +3110,8 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                 via = f" ({archive_path.name}, {verified_by})" if verified_by else f" ({archive_path.name})"
                 print(f"  [updated] {mod.slug}: {mod.version} -> {new_version}{via}")
         else:
-            assert manager is not None and check.latest_file is not None
+            if manager is None or check.latest_file is None:
+                raise RuntimeError("Mod manager and latest file metadata are required to apply updates.")
             if getattr(args, "changelog", False) and check.changelog and not _use_json(args):
                 print(f"  [notes]  {mod.slug} changelog:")
                 for ln in check.changelog.splitlines():
@@ -3797,7 +3815,8 @@ def _cmd_meta(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
     updated = db.update_mod_details(
         mod.slug, notes=notes_arg, requires=reqs_arg, game_version=gv_arg
     )
-    assert updated is not None
+    if updated is None:
+        raise RuntimeError(f"Mod {mod.slug!r} disappeared during metadata update.")
 
     # Optional multi-source alternate links management in source_meta["alt_links"]
     clear_links = bool(getattr(args, "clear_links", False))
@@ -3823,7 +3842,8 @@ def _cmd_meta(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             source_url=updated.source_url,
             source_meta=new_meta,
         )
-        assert updated is not None
+        if updated is None:
+            raise RuntimeError(f"Mod {mod.slug!r} disappeared while saving alternate links.")
 
     missing, disabled = db.check_dependency_issues(updated.slug)
     dependents = [d.slug for d in db.get_dependents(updated.slug)]
@@ -4017,11 +4037,41 @@ def _cmd_security(args: argparse.Namespace, paths: AppPaths, config: AppConfig) 
     import tempfile
 
     from llamapkg.archives import extract_source, unwrap_single_root
+    from llamapkg.config import add_security_exclusion, remove_security_exclusion
     from llamapkg.security import (
         scan_mods_security,
         scan_path_security,
         trash_security_findings,
     )
+
+    if getattr(args, "exclude", None):
+        updated = add_security_exclusion(args.exclude, paths)
+        if _use_json(args):
+            _print_json({"excluded_slugs": updated})
+        else:
+            print(f"Excluded {args.exclude!r} from security scans. Allowlist: {', '.join(updated)}")
+        return 0
+    if getattr(args, "unexclude", None):
+        updated = remove_security_exclusion(args.unexclude, paths)
+        if _use_json(args):
+            _print_json({"excluded_slugs": updated})
+        else:
+            print(
+                f"Removed {args.unexclude!r} from security exclusions. "
+                f"Allowlist: {', '.join(updated) if updated else '(empty)'}"
+            )
+        return 0
+    if getattr(args, "list_excluded", False):
+        excl = list(config.security.excluded_slugs)
+        if _use_json(args):
+            _print_json({"excluded_slugs": excl})
+        elif not excl:
+            print("No mods are currently excluded from security scans.")
+        else:
+            print("Security scan exclusions (trusted mods):")
+            for item in excl:
+                print(f"  - {item}")
+        return 0
 
     use_clamav = bool(getattr(args, "clamav", False))
     use_vt = bool(getattr(args, "virustotal", False))
@@ -4098,6 +4148,11 @@ def _cmd_security(args: argparse.Namespace, paths: AppPaths, config: AppConfig) 
         f"  Scanned: {report.scanned_files} file(s), {report.scanned_scripts} .ts4script archive(s)\n"
         f"  Layers:  {', '.join(layers)}"
     )
+    if report.excluded_files:
+        print(
+            f"  Excluded: {report.excluded_files} file(s) from trusted allowlist "
+            f"({', '.join(report.excluded_mods)})"
+        )
     for note in report.layer3_notes:
         print(f"  [note] {note}")
     if not report.findings:
@@ -4290,7 +4345,7 @@ def _cmd_desktop(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
         if _use_json(args):
             _print_json(st.to_dict())
             return 0
-        print(f"Installed LlamaPkg desktop launcher and icon:")
+        print("Installed LlamaPkg desktop launcher and icon:")
         print(f"  Desktop file: {st.desktop_file}")
         print(f"  SVG icon:     {st.icon_file}")
         print(f"  Exec:         {st.exec_command}")
@@ -5104,7 +5159,7 @@ def build_parser() -> argparse.ArgumentParser:
         "provider",
         nargs="?",
         default="curseforge",
-        help="Provider to check (curseforge, patreon, itch, or web; default: curseforge).",
+        help="Provider to check (curseforge, patreon, itch, web, or virustotal; default: curseforge).",
     )
     p_api_check.add_argument(
         "--url",
@@ -5491,6 +5546,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--trash",
         action="store_true",
         help="Quarantine critical findings in Mods/ (moves unmanaged files to recoverable Trash & disables flagged managed mods).",
+    )
+    p_sec.add_argument(
+        "--exclude",
+        metavar="SLUG",
+        help="Add a trusted mod slug or filename pattern (e.g. better-exceptions) to security scan exclusions.",
+    )
+    p_sec.add_argument(
+        "--unexclude",
+        metavar="SLUG",
+        help="Remove a mod slug or pattern from security scan exclusions.",
+    )
+    p_sec.add_argument(
+        "--list-excluded",
+        action="store_true",
+        help="List all trusted mods currently excluded from security scans.",
     )
     p_sec.set_defaults(handler=_cmd_security)
 

@@ -44,7 +44,7 @@ class AppPaths:
         env: dict[str, str] | None = None,
         *,
         platform: str | None = None,
-    ) -> "AppPaths":
+    ) -> AppPaths:
         environ = os.environ if env is None else env
         plat = (platform or sys.platform).lower()
 
@@ -243,6 +243,23 @@ class UiConfig:
         return {"toolkit": self.toolkit}
 
 
+def normalize_security_exclusions(values: list[str] | str | None) -> list[str]:
+    """Normalize mod slugs/names excluded from the 3-Layer Mod Security Scanner."""
+    if values is None:
+        return []
+    raw_items = [values] if isinstance(values, str) else list(values)
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        for piece in str(item).replace("\n", ",").split(","):
+            cleaned = piece.strip().lower()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                out.append(cleaned)
+    out.sort()
+    return out
+
+
 @dataclass(slots=True)
 class SecurityConfig:
     """Configuration for the 3-Layer Mod Security Scanner."""
@@ -251,6 +268,7 @@ class SecurityConfig:
     virustotal_api_key: str | None = None
     virustotal_base_url: str = DEFAULT_VIRUSTOTAL_BASE_URL
     virustotal_timeout_seconds: float = 15.0
+    excluded_slugs: list[str] = field(default_factory=list)
 
     def to_safe_dict(self) -> dict[str, Any]:
         return {
@@ -259,6 +277,7 @@ class SecurityConfig:
             "virustotal_api_key_configured": bool(self.virustotal_api_key),
             "virustotal_base_url": self.virustotal_base_url,
             "virustotal_timeout_seconds": self.virustotal_timeout_seconds,
+            "excluded_slugs": list(self.excluded_slugs),
         }
 
 
@@ -377,6 +396,7 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
     ui = UiConfig(toolkit=ui_toolkit)
 
     sec_raw = raw.get("security") if isinstance(raw.get("security"), dict) else {}
+    raw_excl = sec_raw.get("excluded_slugs")
     security = SecurityConfig(
         scan_on_install=bool(sec_raw.get("scan_on_install", True)),
         virustotal_api_key=sec_raw.get("virustotal_api_key") or None,
@@ -384,6 +404,9 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
             sec_raw.get("virustotal_base_url") or DEFAULT_VIRUSTOTAL_BASE_URL
         ).rstrip("/"),
         virustotal_timeout_seconds=float(sec_raw.get("virustotal_timeout_seconds") or 15.0),
+        excluded_slugs=normalize_security_exclusions(
+            raw_excl if isinstance(raw_excl, (list, str)) else None
+        ),
     )
 
     # Environment overrides take precedence over config.toml.
@@ -499,6 +522,10 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
         lines.append(f"virustotal_api_key = {_toml_escape(config.security.virustotal_api_key)}")
     lines.append(f"virustotal_base_url = {_toml_escape(config.security.virustotal_base_url)}")
     lines.append(f"virustotal_timeout_seconds = {float(config.security.virustotal_timeout_seconds):g}")
+    excl = normalize_security_exclusions(config.security.excluded_slugs)
+    if excl:
+        formatted = ", ".join(_toml_escape(s) for s in excl)
+        lines.append(f"excluded_slugs = [{formatted}]")
     lines.append("")
 
     content = "\n".join(lines)
@@ -578,16 +605,38 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
         )
     elif normalized == "security.virustotal_timeout_seconds":
         config.security.virustotal_timeout_seconds = float(value)
+    elif normalized == "security.excluded_slugs":
+        config.security.excluded_slugs = normalize_security_exclusions(value)
     else:
         supported = (
             "mods_dir, tray_dir, deploy_mode, browser_downloads_dir, ui.toolkit, "
             "security.scan_on_install, security.virustotal_api_key, security.virustotal_base_url, "
-            "security.virustotal_timeout_seconds, "
+            "security.virustotal_timeout_seconds, security.excluded_slugs, "
             "curseforge.api_key, curseforge.base_url, curseforge.game_id, "
             "curseforge.user_agent, curseforge.timeout_seconds, "
-            "patreon.access_token, patreon.base_url, patreon.user_agent, patreon.timeout_seconds"
+            "patreon.access_token, patreon.base_url, patreon.user_agent, patreon.timeout_seconds, "
+            "itch.api_key, itch.api_base_url, itch.user_agent, itch.timeout_seconds"
         )
         raise KeyError(f"Unknown config key {key!r}. Supported keys: {supported}")
 
     save_config(config, paths)
     return config
+
+
+def add_security_exclusion(slug: str, paths: AppPaths) -> list[str]:
+    """Add a trusted mod slug/pattern to `[security] excluded_slugs` in config.toml."""
+    config = load_config(paths, env={})
+    merged = normalize_security_exclusions([*config.security.excluded_slugs, slug])
+    config.security.excluded_slugs = merged
+    save_config(config, paths)
+    return merged
+
+
+def remove_security_exclusion(slug: str, paths: AppPaths) -> list[str]:
+    """Remove a mod slug/pattern from `[security] excluded_slugs` in config.toml."""
+    config = load_config(paths, env={})
+    target = slug.strip().lower()
+    remaining = [s for s in normalize_security_exclusions(config.security.excluded_slugs) if s != target]
+    config.security.excluded_slugs = remaining
+    save_config(config, paths)
+    return remaining

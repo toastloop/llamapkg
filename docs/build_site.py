@@ -1030,7 +1030,7 @@ def build_site(out_dir: Path) -> None:
         )
 
         nav_links = [
-            f'<a href="../">Overview</a>',
+            '<a href="../">Overview</a>',
             *[
                 f'<a href="../{p.slug}/" class="{"active" if p.slug == page.slug else ""}">'
                 f"{html.escape(p.nav_label)}</a>"

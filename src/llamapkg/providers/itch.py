@@ -26,6 +26,7 @@ from urllib.request import Request, urlopen
 from llamapkg.archives import normalize_slug
 from llamapkg.config import ItchConfig
 from llamapkg.models import ModRecord
+from llamapkg.net import validate_http_url
 from llamapkg.providers.base import (
     ApiDiagnostic,
     DownloadResult,
@@ -135,15 +136,20 @@ class ItchProvider(ModProvider):
         *,
         accept: str = "application/json, application/rss+xml, application/xml, */*",
     ) -> tuple[bytes, ApiDiagnostic]:
+        validate_http_url(url)
         safe_url = self._mask_endpoint(url)
         req_headers = {
             "Accept": accept,
             "User-Agent": self.config.user_agent,
         }
-        req = Request(url, headers=req_headers, method="GET")
+        req = Request(  # noqa: S310  # validated http(s) via validate_http_url
+            url, headers=req_headers, method="GET"
+        )
         t0 = time.monotonic()
         try:
-            with urlopen(req, timeout=self.config.timeout_seconds) as resp:
+            with urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=self.config.timeout_seconds
+            ) as resp:
                 status = getattr(resp, "status", 200)
                 reason = getattr(resp, "reason", "OK")
                 raw = resp.read()
@@ -524,9 +530,14 @@ class ItchProvider(ModProvider):
         safe_name = Path(file.file_name or f"itch_{file.file_id}.zip").name
         out_path = dest_dir / safe_name
 
-        req = Request(dl_url, headers={"User-Agent": self.config.user_agent}, method="GET")
+        validate_http_url(dl_url)
+        req = Request(  # noqa: S310  # validated http(s) via validate_http_url
+            dl_url, headers={"User-Agent": self.config.user_agent}, method="GET"
+        )
         try:
-            with urlopen(req, timeout=self.config.timeout_seconds) as resp:
+            with urlopen(  # noqa: S310  # validated http(s) via validate_http_url
+                req, timeout=self.config.timeout_seconds
+            ) as resp:
                 data = resp.read()
         except HTTPError as exc:
             code = exc.code

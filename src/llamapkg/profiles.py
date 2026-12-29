@@ -50,7 +50,7 @@ class ProfileSpec:
         }
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "ProfileSpec":
+    def from_dict(cls, raw: dict[str, Any]) -> ProfileSpec:
         return cls(
             schema_version=int(raw.get("schema_version", PROFILE_SCHEMA_VERSION)),
             name=str(raw["name"]),
@@ -105,7 +105,7 @@ class LockfileModEntry:
         return asdict(self)
 
     @classmethod
-    def from_mod(cls, mod: ModRecord, *, enabled_override: bool | None = None) -> "LockfileModEntry":
+    def from_mod(cls, mod: ModRecord, *, enabled_override: bool | None = None) -> LockfileModEntry:
         # Strip transient machine-local fields if any, keeping portable tracking metadata.
         portable_meta = dict(mod.source_meta or {})
         cats = list(mod.categories)
@@ -128,7 +128,7 @@ class LockfileModEntry:
         )
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "LockfileModEntry":
+    def from_dict(cls, raw: dict[str, Any]) -> LockfileModEntry:
         meta = raw.get("source_meta")
         raw_cats = raw.get("categories")
         cats = parse_categories(raw_cats if raw_cats is not None else raw.get("category"))
@@ -187,7 +187,7 @@ class Lockfile:
         return payload
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "Lockfile":
+    def from_dict(cls, raw: dict[str, Any]) -> Lockfile:
         if not isinstance(raw, dict) or not isinstance(raw.get("mods"), list):
             raise ProfileError("Invalid LlamaPkg lockfile: expected a JSON object with a 'mods' list.")
         entries = [

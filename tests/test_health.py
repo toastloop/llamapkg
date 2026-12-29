@@ -20,7 +20,7 @@ from llamapkg.cli import main as cli_main
 from llamapkg.config import AppConfig, AppPaths
 from llamapkg.db import Database
 from llamapkg.doctor import STANDARD_RESOURCE_CFG, run_doctor
-from llamapkg.health import scan_mod_health, trash_health_issues
+from llamapkg.health import scan_mod_health
 from llamapkg.installer import ModManager
 from llamapkg.trash import list_trash_items
 from llamapkg.ui import LlamaPkgController, probe_gui_toolkits

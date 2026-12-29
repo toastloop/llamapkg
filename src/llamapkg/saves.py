@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
@@ -56,7 +56,7 @@ class SaveBackupRecord:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "SaveBackupRecord":
+    def from_dict(cls, raw: dict[str, Any]) -> SaveBackupRecord:
         return cls(
             backup_id=str(raw["backup_id"]),
             label=str(raw.get("label") or raw["backup_id"]),
@@ -125,7 +125,7 @@ def list_save_slots(saves_dir: Path) -> list[SaveSlotInfo]:
             st = p.stat()
         except OSError:
             continue
-        mtime_iso = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat()
+        mtime_iso = datetime.fromtimestamp(st.st_mtime, tz=UTC).isoformat()
         slots.append(
             SaveSlotInfo(
                 filename=p.name,
@@ -139,7 +139,7 @@ def list_save_slots(saves_dir: Path) -> list[SaveSlotInfo]:
 
 
 def _make_backup_id(root: Path, label: str | None) -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     slug = normalize_slug(label) if (label and label.strip()) else "snapshot"
     base = f"{stamp}-{slug}"
     candidate = base

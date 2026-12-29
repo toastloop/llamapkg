@@ -60,7 +60,7 @@ class _FakeHTTPResponse:
     def getcode(self) -> int:
         return self.status
 
-    def __enter__(self) -> "_FakeHTTPResponse":
+    def __enter__(self) -> _FakeHTTPResponse:
         return self
 
     def __exit__(self, *args: object) -> None:

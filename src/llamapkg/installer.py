@@ -495,6 +495,7 @@ class ModManager:
 
                 sec_report = scan_path_security(
                     payload_root,
+                    owner_slug_default=mod_slug,
                     target_label=source_path.name,
                     security_config=self.config.security,
                 )
@@ -713,7 +714,8 @@ class ModManager:
             True,
             deploy_mode=self.last_effective_deploy_mode,
         )
-        assert updated is not None
+        if updated is None:
+            raise ModNotFoundError(f"Mod {mod.slug!r} disappeared during enable.")
         if updated.load_priority != DEFAULT_LOAD_PRIORITY:
             from llamapkg.priority import sync_resource_cfg_priorities
 
@@ -731,7 +733,8 @@ class ModManager:
             deploy_mode=mod.deploy_mode,
         )
         updated = self.db.set_enabled(mod.slug, False)
-        assert updated is not None
+        if updated is None:
+            raise ModNotFoundError(f"Mod {mod.slug!r} disappeared during disable.")
         if updated.load_priority != DEFAULT_LOAD_PRIORITY:
             from llamapkg.priority import sync_resource_cfg_priorities
 
@@ -787,7 +790,8 @@ class ModManager:
 
         if target_slug == mod.slug:
             updated = self.db.update_mod_details(mod.slug, name=target_name)
-            assert updated is not None
+            if updated is None:
+                raise ModNotFoundError(f"Mod {mod.slug!r} disappeared during rename.")
             return updated
 
         if self.db.get_mod(target_slug) is not None:
