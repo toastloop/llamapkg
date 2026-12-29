@@ -35,10 +35,31 @@ _VERSION_TOKEN_RE = re.compile(
     r"(?:^|[\s._-])(v?\d+(?:[._-]\d+){1,3}(?:[a-z])?|\d{4}[._-]\d{2}[._-]\d{2})(?:$|[\s._-])",
     re.IGNORECASE,
 )
-_TRAILING_VERSION_RE = re.compile(
-    r"(?:[\s._-]+(?:v?\d+(?:[._-]\d+)*|public|early[\s._-]*access|release|update|hotfix|patch))+$",
+_TRAILING_SINGLE_TOKEN_RE = re.compile(
+    r"[\s._-]+(?:v?\d+|public|early[\s._-]?access|release|update|hotfix|patch)$",
     re.IGNORECASE,
 )
+
+
+def _strip_trailing_version_tokens(stem: str) -> str:
+    """Linear-time removal of trailing version/release tokens (avoids ReDoS backtracking)."""
+    cur = stem
+    while True:
+        nxt = _TRAILING_SINGLE_TOKEN_RE.sub("", cur, count=1)
+        if nxt == cur:
+            return cur
+        cur = nxt
+
+
+def _is_patreon_url(value: str) -> bool:
+    """Return True only when `value` parses to patreon.com or a subdomain of patreon.com."""
+    candidate = value.strip()
+    if not candidate:
+        return False
+    if "://" not in candidate:
+        candidate = f"https://{candidate}"
+    host = (urllib_parse.urlparse(candidate).hostname or "").lower()
+    return host == "patreon.com" or host.endswith(".patreon.com")
 
 
 @dataclass(slots=True)
@@ -148,7 +169,7 @@ def derive_file_pattern(archive_name: str, slug: str) -> str:
             stem = stem[: -len(ext)]
             break
     stem = _COPY_SUFFIX_RE.sub("", stem).strip()
-    base = _TRAILING_VERSION_RE.sub("", stem).strip(" ._-")
+    base = _strip_trailing_version_tokens(stem).strip(" ._-")
     if len(base) < 3:
         base = slug.replace("-", "*")
     # Collapse separators to wildcards so minor creator naming changes still match.
@@ -503,7 +524,7 @@ class PatreonProvider(ModProvider):
         )
 
     def get_mod(self, mod_id: str) -> RemoteMod:
-        target = parse_patreon_url(mod_id) if "patreon.com" in mod_id else PatreonTarget(
+        target = parse_patreon_url(mod_id) if _is_patreon_url(mod_id) else PatreonTarget(
             kind="creator",
             source_id=normalize_slug(mod_id),
             url=f"https://www.patreon.com/{mod_id.lstrip('@')}",

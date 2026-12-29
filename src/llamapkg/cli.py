@@ -250,14 +250,15 @@ def _cmd_config(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                 f"  browser_downloads_dir: "
                 f"{config.browser_downloads_dir or resolve_browser_downloads_dir(config)}"
             )
-            print(f"  curseforge.api_key:    {config.curseforge.to_safe_dict()['api_key'] or '(not set)'}")
+            cf_key_status = "<configured>" if config.curseforge.api_key else "(not set)"
+            pat_tok_status = (
+                "<configured>" if config.patreon.access_token else "(not set — browser/RSS mode)"
+            )
+            print(f"  curseforge.api_key:    {cf_key_status}")
             print(f"  curseforge.base_url:   {config.curseforge.base_url}")
             print(f"  curseforge.game_id:    {config.curseforge.game_id}")
             print(f"  curseforge.user_agent: {config.curseforge.user_agent}")
-            print(
-                f"  patreon.access_token:  "
-                f"{config.patreon.to_safe_dict()['access_token'] or '(not set — browser/RSS mode)'}"
-            )
+            print(f"  patreon.access_token:  {pat_tok_status}")
             print(f"  patreon.base_url:      {config.patreon.base_url}")
             print(f"  ui.toolkit:            {config.ui.toolkit}")
         return 0

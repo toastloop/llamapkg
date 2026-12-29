@@ -246,12 +246,10 @@ class AppConfig:
 
 
 def mask_secret(value: str | None) -> str | None:
-    """Return a non-sensitive summary of an API key for diagnostics/display."""
+    """Return a non-sensitive summary of an API key without exposing any key characters."""
     if not value:
         return None
-    if len(value) <= 8:
-        return f"<set, len={len(value)}>"
-    return f"{value[:4]}...{value[-4:]} (len={len(value)})"
+    return f"<configured, len={len(value)}>"
 
 
 def _toml_escape(value: str) -> str:

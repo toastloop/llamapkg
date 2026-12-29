@@ -130,6 +130,19 @@ class TestPatreonHelpersAndProvider(unittest.TestCase):
         self.assertEqual(atom_posts[0].post_id, "445566")
         self.assertEqual(atom_posts[0].url, "https://www.patreon.com/posts/bbb-445566")
 
+    def test_patreon_url_host_validation_and_linear_pattern_stripping(self) -> None:
+        from llamapkg.providers.patreon import _is_patreon_url
+
+        self.assertTrue(_is_patreon_url("https://www.patreon.com/c/lumpinou"))
+        self.assertTrue(_is_patreon_url("https://patreon.com/posts/12345"))
+        self.assertFalse(_is_patreon_url("https://evil.example/patreon.com/c/lumpinou"))
+        self.assertFalse(_is_patreon_url("https://notpatreon.com/c/lumpinou"))
+
+        # Pathological input that previously triggered exponential backtracking must run linearly.
+        adversarial = "\t9" + ("-9" * 2000) + "!.zip"
+        pat = derive_file_pattern(adversarial, "safe-slug")
+        self.assertTrue(pat.startswith("*") and pat.endswith("*"))
+
     def test_check_api_modes_and_cloudflare_detection(self) -> None:
         # Without token: ready in browser-handoff + RSS mode.
         no_tok = PatreonProvider(PatreonConfig(access_token=None))
