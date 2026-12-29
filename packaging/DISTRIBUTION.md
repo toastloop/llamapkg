@@ -56,16 +56,17 @@ Every future `v*` tag will automatically push the updated `Formula/llamapkg.rb` 
 
 ---
 
-## 4. Arch User Repository (`llamapkg-bin` / `llamapkg`)
+## 4. Arch User Repository (`llamapkg`)
+
+> **AUR Naming Note:** Because LlamaPkg is a pure-Python (`arch=('any')`) application that builds a wheel in <1 second, AUR guidelines require submitting **`llamapkg`** (built from source via `python-build` + `python-installer`), rather than a redundant `-bin` package.
 
 1. Register an account on [aur.archlinux.org](https://aur.archlinux.org/) and add your SSH public key.
 2. Clone the empty AUR package repo:
    ```bash
-   git clone ssh://aur@aur.archlinux.org/llamapkg-bin.git
-   cd llamapkg-bin
+   git clone ssh://aur@aur.archlinux.org/llamapkg.git
+   cd llamapkg
    ```
-3. Copy `aur/llamapkg-bin/PKGBUILD` and `aur/llamapkg-bin/.SRCINFO` from the release's `store-manifests` artifact into that directory, commit, and `git push`.
-   *(Repeat with `llamapkg` if you also want to offer the build-from-source AUR package.)*
+3. Copy `aur/llamapkg/PKGBUILD` and `aur/llamapkg/.SRCINFO` from the release's `store-manifests` artifact into that directory, commit, and `git push`.
 
 ---
 

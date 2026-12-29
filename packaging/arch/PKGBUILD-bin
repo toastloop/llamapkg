@@ -1,27 +1,29 @@
-# Maintainer: toastloop <https://github.com/toastloop/llamapkg>
-# Ready-to-publish AUR PKGBUILD for the prebuilt GitHub Release tarball (llamapkg-bin).
+# Maintainer: toastloop <toastloop@users.noreply.github.com>
+# Note: For AUR submission of pure-Python packages, prefer `PKGBUILD` (`llamapkg`) built from source.
 pkgname=llamapkg-bin
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
-pkgdesc="A Linux-native package manager for The Sims 4 mods, Tray items, and saves"
+pkgdesc="Package manager for The Sims 4 mods, Tray items, and saves"
 arch=('any')
 url="https://github.com/toastloop/llamapkg"
 license=('MIT')
-depends=('python>=3.11')
+depends=('python' 'hicolor-icon-theme')
 optdepends=(
   'python-pyqt6: native Qt6 desktop GUI (KDE/LXQt)'
+  'qt6-svg: SVG icon rendering for Qt6 GUI'
   'pyside6: alternative Qt6 desktop GUI'
   'python-gobject: native GTK4/libadwaita desktop GUI (GNOME)'
   'gtk4: GTK4 GUI toolkit'
   'libadwaita: libadwaita theme integration for GTK4 GUI'
-  'p7zip: extract .7z and .rar mod archives'
+  '7zip: extract .7z and .rar mod archives'
   'ffmpeg: WebP/AVIF cover photo conversion for GTK4'
   'libnotify: desktop notifications for mod updates and EA patches'
+  'clamav: optional Layer 3 antivirus scanning'
 )
 provides=('llamapkg')
 conflicts=('llamapkg')
 source=("https://github.com/toastloop/llamapkg/releases/download/v${pkgver}/llamapkg-${pkgver}-linux-any.tar.gz")
-# Replace 'SKIP' with the sha256 from SHA256SUMS.txt before pushing to AUR:
+# Replace 'SKIP' with the sha256 from SHA256SUMS.txt before publishing:
 sha256sums=('SKIP')
 
 package() {

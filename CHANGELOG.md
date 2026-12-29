@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+
+### Added
+- Real GTK4/libadwaita application window screenshots (`assets/screenshots/mods-grid.png` and `assets/screenshots/doctor-diagnostics.png`) for Flathub and software centers.
+- Automated `Flathub Lint` CI workflow (`.github/workflows/flathub-lint.yml`) running Flathub's official `flatpak-builder-lint` (`manifest`, `appstream`, and `repo`).
+- Zero-dependency `check()` test suite in Arch `PKGBUILD` plus `hicolor-icon-theme`, `7zip`, `qt6-svg`, and `clamav` metadata.
+
+### Changed
+- Upgraded Flatpak runtime/SDK from EOL `org.gnome.Platform//47` to active `org.gnome.Platform//51`, removed redundant `--talk-name=org.freedesktop.portal.Desktop`, and switched standard XDG paths to `xdg-data`/`xdg-config`.
+- Polished AppStream MetaInfo (`<summary>`, copyright header, deduplicated `<recommends>`/`<supports>`) and Arch `PKGBUILD`/`.SRCINFO` metadata for full Flathub and AUR guideline compliance.
+- Enabled `include-hidden-files: true` on `store-manifests` release artifact uploads so `.SRCINFO` is bundled automatically, and added `publish_pypi` manual dispatch support to `release.yml`.
+
 ## [0.2.1] - 2026-12-29
 
 ### Fixed
@@ -49,7 +61,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Patch Day Safe Mode (whole script mods + transitive dependency cascade + `Options.ini` repair), Automatic Patch Detection (`GameVersion.txt`), Mod Notes & Dependencies, Saves Backup & Rollback, 50/50 Bisect, Profiles & Portable Lockfiles, Pack Disabler (`-disablepacks:...`), and one-click Launch The Sims 4.
 - Multi-format Linux packaging (`.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz`, `.AppImage`, `.flatpak`, `.snap`) with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/toastloop/llamapkg/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/toastloop/llamapkg/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/toastloop/llamapkg/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/toastloop/llamapkg/releases/tag/v0.1.0

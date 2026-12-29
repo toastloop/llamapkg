@@ -555,15 +555,18 @@ packager = ${MAINTAINER}
 size = ${total_size}
 arch = any
 license = MIT
-depend = python>=3.11
+depend = python
+depend = hicolor-icon-theme
 optdepend = python-pyqt6: native Qt6 desktop GUI (KDE/LXQt)
+optdepend = qt6-svg: SVG icon rendering for Qt6 GUI
 optdepend = pyside6: alternative Qt6 desktop GUI
 optdepend = python-gobject: native GTK4/libadwaita desktop GUI (GNOME)
 optdepend = gtk4: GTK4 GUI toolkit
 optdepend = libadwaita: libadwaita theme integration for GTK4 GUI
-optdepend = p7zip: extract .7z and .rar mod archives
+optdepend = 7zip: extract .7z and .rar mod archives
 optdepend = ffmpeg: WebP/AVIF cover photo conversion for GTK4
 optdepend = libnotify: desktop notifications for mod updates and EA patches
+optdepend = clamav: optional Layer 3 antivirus scanning
 EOF
 
   (

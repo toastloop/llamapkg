@@ -47,7 +47,7 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 
 - [x] **PyPI (`pipx install llamapkg`):** Live on [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/) with automated Trusted Publishing (`ENABLE_PYPI_PUBLISH=true`) + PEP 740 attestations.
 - [ ] **Flathub:** AppStream metainfo (`<branding>`, `<screenshots>`) & automated Flathub manifest generator ready — open the 1-time submission PR on `flathub/flathub`.
-- [ ] **AUR (`llamapkg` / `llamapkg-bin`):** Automated `PKGBUILD` + `.SRCINFO` generation ready — push initial commits to `aur.archlinux.org`.
+- [ ] **AUR (`llamapkg`):** AUR-compliant source `PKGBUILD` (with `check()`, `7zip`, `hicolor-icon-theme`) + `.SRCINFO` generator ready — push initial commit to `aur.archlinux.org/llamapkg.git`.
 - [x] **Homebrew Tap:** Live at [`toastloop/homebrew-tap`](https://github.com/toastloop/homebrew-tap) (`brew install toastloop/tap/llamapkg`); optionally add `HOMEBREW_TAP_TOKEN` + `ENABLE_HOMEBREW_TAP_PUBLISH=true` for zero-touch release updates.
 
 ---

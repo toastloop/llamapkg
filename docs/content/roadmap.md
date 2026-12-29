@@ -28,7 +28,7 @@ Every versioned release automatically builds SHA-256-verified manifests (`store-
 - **PyPI (Available):** Install anywhere with `pipx install llamapkg` (or `pip install "llamapkg[qt]"` / `"llamapkg[gtk]"`) via [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/) with automated Trusted Publishing & PEP 740 digital attestations.
 - **Homebrew Tap (Available):** Install on Bazzite / Universal Blue / Linuxbrew with `brew install toastloop/tap/llamapkg` (`toastloop/homebrew-tap`).
 - **Flathub (Ready for Submission):** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software** (Flathub AppStream metainfo & manifest generator ready).
-- **AUR (`llamapkg` & `llamapkg-bin` — Ready):** Automated `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
+- **AUR (`llamapkg` — Ready):** AUR-compliant source `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
 
 ## Ongoing Polish
 

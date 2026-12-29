@@ -1,6 +1,6 @@
 ; Inno Setup script for LlamaPkg (Windows x64)
 #ifndef AppVersion
-  #define AppVersion "0.2.1"
+  #define AppVersion "0.2.2"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\build-win\dist\LlamaPkg"

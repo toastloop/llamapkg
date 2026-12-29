@@ -75,6 +75,11 @@
   </supports>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.2.2" date="2026-12-29">
+      <description>
+        <p>Upgraded Flatpak runtime to GNOME 51, added real GTK4/libadwaita AppStream screenshots, and aligned Flatpak, AppStream, and Arch AUR packaging with Flathub and AUR submission guidelines.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-29">
       <description>
         <p>Fixed Windows and macOS universal2 PyInstaller asset path resolution for cross-platform release builds.</p>
