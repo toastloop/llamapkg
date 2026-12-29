@@ -119,6 +119,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.mods_batch_label: Any = None
             self._selected_tray_slugs: set[str] = set()
             self._visible_tray_slugs: list[str] = []
+            self.set_itch_key_entry: Any = None
+            self.set_itch_url_entry: Any = None
+            self.set_itch_timeout_entry: Any = None
             self.set_sec_scan_install_cb: Any = None
             self.set_vt_key_entry: Any = None
             self.tray_batch_bar: Any = None
@@ -2306,7 +2309,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             cov_row.append(btn_cov_clr)
             outer.append(cov_row)
 
-            prov_opts = ["local", "curseforge", "patreon", "web"]
+            prov_opts = ["local", "curseforge", "patreon", "itch", "web"]
             prov_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             prov_lbl = Gtk.Label(label="Remote Source:", xalign=0.0)
             prov_lbl.set_size_request(150, -1)
@@ -2392,6 +2395,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     "local": set(),
                     "curseforge": {"cf_id", "file_id", "url"},
                     "patreon": {"url", "feed_url", "pattern", "post_filter", "file_id"},
+                    "itch": {"url", "feed_url", "pattern", "post_filter", "file_id"},
                     "web": {"url", "download_url", "manifest_url", "feed_url", "pattern", "post_filter"},
                 }.get(p, set())
                 for k, rw in field_rows.items():
@@ -7754,6 +7758,37 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             web_card.append(_row("URL to Probe:", self.set_web_probe_entry, [btn_web_probe]))
             content.append(web_card)
 
+            # Card 4b: itch.io Integration
+            itch_card = _section("itch.io Integration")
+            self.set_itch_key_entry = Gtk.PasswordEntry()
+            self.set_itch_key_entry.set_property("show-peek-icon", True)
+            self.set_itch_key_entry.set_property(
+                "placeholder-text",
+                "Optional API key (public data.json, devlog.rss & browser handoff work without one)",
+            )
+            set_gtk_a11y(
+                self.set_itch_key_entry,
+                Gtk,
+                label="itch.io API Key",
+                description="Optional itch.io API key for direct upload listings and downloads",
+            )
+            btn_itch_test = make_gtk_icon_button(
+                "doctor",
+                "Test itch.io",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Verify itch.io API key or confirm zero-auth public tracking mode",
+            )
+            btn_itch_test.connect("clicked", lambda _: self._on_test_api("itch"))
+            itch_card.append(_row("API Key:", self.set_itch_key_entry, [btn_itch_test]))
+            self.set_itch_url_entry = Gtk.Entry()
+            itch_card.append(_row("API Base URL:", self.set_itch_url_entry))
+            self.set_itch_timeout_entry = Gtk.Entry()
+            self.set_itch_timeout_entry.set_placeholder_text("20")
+            itch_card.append(_row("Timeout (seconds):", self.set_itch_timeout_entry))
+            content.append(itch_card)
+
             # Card 5: 3-Layer Mod Security Scanner
             sec_card = _section("3-Layer Mod Security Scanner")
             self.set_sec_scan_install_cb = Gtk.CheckButton(
@@ -7917,6 +7952,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_pt_tok_entry.set_text(cfg.patreon.access_token or "")
             self.set_pt_url_entry.set_text(cfg.patreon.base_url)
             self.set_pt_timeout_entry.set_text(f"{cfg.patreon.timeout_seconds:g}")
+            self.set_itch_key_entry.set_text(cfg.itch.api_key or "")
+            self.set_itch_url_entry.set_text(cfg.itch.api_base_url)
+            self.set_itch_timeout_entry.set_text(f"{cfg.itch.timeout_seconds:g}")
             self.set_sec_scan_install_cb.set_active(bool(cfg.security.scan_on_install))
             self.set_vt_key_entry.set_text(cfg.security.virustotal_api_key or "")
             self.settings_feedback_label.set_label("")
@@ -7937,6 +7975,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     patreon_access_token=self.set_pt_tok_entry.get_text(),
                     patreon_base_url=self.set_pt_url_entry.get_text(),
                     patreon_timeout=self.set_pt_timeout_entry.get_text(),
+                    itch_api_key=self.set_itch_key_entry.get_text(),
+                    itch_api_base_url=self.set_itch_url_entry.get_text(),
+                    itch_timeout=self.set_itch_timeout_entry.get_text(),
                     scan_on_install=self.set_sec_scan_install_cb.get_active(),
                     virustotal_api_key=self.set_vt_key_entry.get_text(),
                 )
@@ -7956,6 +7997,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             cf_url = self.set_cf_url_entry.get_text()
             pt_tok = self.set_pt_tok_entry.get_text()
             pt_url = self.set_pt_url_entry.get_text()
+            itch_key = self.set_itch_key_entry.get_text()
+            itch_url = self.set_itch_url_entry.get_text()
 
             def _done(diag: Any) -> None:
                 status = f"HTTP {diag.status_code}" if diag.status_code else "no HTTP response"
@@ -7974,6 +8017,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     curseforge_base_url=cf_url,
                     patreon_access_token=pt_tok,
                     patreon_base_url=pt_url,
+                    itch_api_key=itch_key,
+                    itch_api_base_url=itch_url,
                 ),
                 _done,
             )

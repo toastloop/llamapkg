@@ -894,6 +894,35 @@ class LlamaPkgController:
                 source_url=target.url,
                 source_meta=_with_alt(meta),
             )
+        elif prov == "itch":
+            from llamapkg.providers.itch import parse_itch_url
+
+            raw_url = (source_url or "").strip()
+            if not raw_url:
+                raise ValueError(
+                    "itch.io project URL is required (e.g. https://<creator>.itch.io/<project>)."
+                )
+            itch_target = parse_itch_url(raw_url)
+            meta = {
+                "creator": itch_target.creator,
+                "project": itch_target.project,
+                "file_pattern": (file_pattern or "").strip()
+                or derive_file_pattern(active_slug, active_slug),
+            }
+            if feed_url and feed_url.strip():
+                meta["feed_url"] = feed_url.strip()
+            if post_filter and post_filter.strip():
+                meta["post_filter"] = post_filter.strip()
+            updated = self.db.update_source_link(
+                active_slug,
+                source_provider="itch",
+                source_id=itch_target.source_id,
+                source_file_id=(file_id or "").strip()
+                or itch_target.post_id
+                or current.source_file_id,
+                source_url=itch_target.url,
+                source_meta=_with_alt(meta),
+            )
         elif prov == "web":
             primary = (source_url or download_url or manifest_url or "").strip()
             if not primary:
@@ -2360,6 +2389,7 @@ class LlamaPkgController:
                 continue
 
             is_patreon = mod.source_provider == "patreon"
+            is_itch = mod.source_provider == "itch"
             is_web = mod.source_provider == "web"
             is_bookmark = (
                 (
@@ -2367,6 +2397,11 @@ class LlamaPkgController:
                     and not chk.update_available
                     and not mod.source_meta.get("feed_url")
                     and not (mod.source_meta.get("campaign_id") and self.config.patreon.access_token)
+                )
+                or (
+                    is_itch
+                    and not chk.update_available
+                    and chk.latest_file is None
                 )
                 or (
                     is_web
@@ -2391,7 +2426,7 @@ class LlamaPkgController:
                 continue
 
             try:
-                if is_patreon or is_web:
+                if is_patreon or is_itch or is_web:
                     direct_dl_url = (
                         chk.latest_file.download_url
                         if (is_web and chk.update_available and chk.latest_file and chk.latest_file.download_url)
@@ -2401,7 +2436,28 @@ class LlamaPkgController:
                     verified_by: str | None = None
                     extra_validators: dict[str, str] = {}
 
-                    if direct_dl_url and isinstance(provider, WebProvider):
+                    if is_itch and chk.update_available and chk.latest_file and not chk.requires_manual_download:
+                        from llamapkg.providers.itch import ItchProvider
+
+                        if isinstance(provider, ItchProvider):
+                            try:
+                                rmod = RemoteMod(
+                                    provider=provider.name,
+                                    mod_id=mod.source_id or mod.slug,
+                                    slug=mod.slug,
+                                    name=mod.name,
+                                    website_url=mod.source_url,
+                                )
+                                dl = provider.download_file(
+                                    rmod,
+                                    chk.latest_file,
+                                    self.paths.downloads_dir / provider.name / mod.slug,
+                                )
+                                archive_path = dl.archive_path
+                            except ManualDownloadRequiredError as exc:
+                                chk.requires_manual_download = True
+                                chk.manual_download_url = exc.file_page_url or chk.manual_download_url
+                    elif direct_dl_url and isinstance(provider, WebProvider):
                         expected_sha256: str | None = None
                         if mod.source_meta.get("manifest_url"):
                             try:
@@ -3065,6 +3121,9 @@ class LlamaPkgController:
         patreon_access_token: str | None = None,
         patreon_base_url: str | None = None,
         patreon_timeout: str | float | None = None,
+        itch_api_key: str | None = None,
+        itch_api_base_url: str | None = None,
+        itch_timeout: str | float | None = None,
         scan_on_install: bool | None = None,
         virustotal_api_key: str | None = None,
     ) -> AppConfig:
@@ -3122,6 +3181,16 @@ class LlamaPkgController:
                 raise ValueError("Patreon timeout must be greater than 0.")
             cfg.patreon.timeout_seconds = val
 
+        if itch_api_key is not None:
+            cfg.itch.api_key = itch_api_key.strip() if itch_api_key.strip() else None
+        if itch_api_base_url is not None and itch_api_base_url.strip():
+            cfg.itch.api_base_url = itch_api_base_url.strip().rstrip("/")
+        if itch_timeout is not None and str(itch_timeout).strip():
+            val = float(str(itch_timeout).strip())
+            if val <= 0:
+                raise ValueError("itch.io timeout must be greater than 0.")
+            cfg.itch.timeout_seconds = val
+
         if scan_on_install is not None:
             cfg.security.scan_on_install = bool(scan_on_install)
         if virustotal_api_key is not None:
@@ -3145,9 +3214,17 @@ class LlamaPkgController:
         curseforge_base_url: str | None = None,
         patreon_access_token: str | None = None,
         patreon_base_url: str | None = None,
+        itch_api_key: str | None = None,
+        itch_api_base_url: str | None = None,
     ) -> Any:
-        """Run transparent API check for 'curseforge' or 'patreon' using form or active settings."""
-        from llamapkg.config import CurseForgeConfig, PatreonConfig
+        """Run transparent API check for 'curseforge', 'patreon', or 'itch' using form or active settings."""
+        from llamapkg.config import (
+            DEFAULT_ITCH_API_BASE_URL,
+            CurseForgeConfig,
+            ItchConfig,
+            PatreonConfig,
+        )
+        from llamapkg.providers.itch import ItchProvider
 
         key = provider.strip().lower()
         if key == "curseforge":
@@ -3183,6 +3260,22 @@ class LlamaPkgController:
                 timeout_seconds=self.config.patreon.timeout_seconds,
             )
             return PatreonProvider(pt_cfg).check_api()
+        if key == "itch":
+            itch_cfg = ItchConfig(
+                api_key=(
+                    itch_api_key.strip() or None
+                    if itch_api_key is not None
+                    else self.config.itch.api_key
+                ),
+                api_base_url=(
+                    itch_api_base_url.strip().rstrip("/") or DEFAULT_ITCH_API_BASE_URL
+                    if itch_api_base_url is not None
+                    else self.config.itch.api_base_url
+                ),
+                user_agent=self.config.itch.user_agent,
+                timeout_seconds=self.config.itch.timeout_seconds,
+            )
+            return ItchProvider(itch_cfg).check_api()
         raise ValueError(f"Unsupported provider {provider!r} for API check.")
 
     def probe_web_url(self, url: str) -> Any:

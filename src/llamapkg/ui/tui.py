@@ -214,7 +214,7 @@ class LlamaPkgTUI:
         if raw_notes is None:
             return
         prov = self._prompt_line(
-            stdscr, "Provider (local/curseforge/patreon/web): ", mod.source_provider
+            stdscr, "Provider (local/curseforge/patreon/itch/web): ", mod.source_provider
         )
         if prov is None:
             return
@@ -234,6 +234,17 @@ class LlamaPkgTUI:
             cf_id = ans
         elif prov == "patreon":
             ans = self._prompt_line(stdscr, "Patreon URL: ", src_url)
+            if ans is None:
+                return
+            src_url = ans
+            pat = self._prompt_line(stdscr, "Downloads Pattern (optional): ", pattern)
+            if pat is None:
+                return
+            pattern = pat
+        elif prov == "itch":
+            ans = self._prompt_line(
+                stdscr, "itch.io Project URL (https://<creator>.itch.io/<project>): ", src_url
+            )
             if ans is None:
                 return
             src_url = ans

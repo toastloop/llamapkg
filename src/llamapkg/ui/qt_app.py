@@ -745,8 +745,12 @@ class EditModDialog(QtWidgets.QDialog):
         link_form.setSpacing(8)
 
         self.provider_combo = QtWidgets.QComboBox()
-        self.provider_combo.addItems(["local", "curseforge", "patreon", "web"])
-        cur_prov = mod.source_provider if mod.source_provider in {"local", "curseforge", "patreon", "web"} else "local"
+        self.provider_combo.addItems(["local", "curseforge", "patreon", "itch", "web"])
+        cur_prov = (
+            mod.source_provider
+            if mod.source_provider in {"local", "curseforge", "patreon", "itch", "web"}
+            else "local"
+        )
         self.provider_combo.setCurrentText(cur_prov)
         self.provider_combo.currentTextChanged.connect(self._update_provider_fields)
         link_form.addRow("Provider:", self.provider_combo)
@@ -843,6 +847,7 @@ class EditModDialog(QtWidgets.QDialog):
             "local": set(),
             "curseforge": {"cf_id", "file_id", "url"},
             "patreon": {"url", "feed_url", "pattern", "post_filter", "file_id"},
+            "itch": {"url", "feed_url", "pattern", "post_filter", "file_id"},
             "web": {"url", "download_url", "manifest_url", "feed_url", "pattern", "post_filter"},
         }
         visible = visible_by_provider.get(provider, set())
@@ -8522,6 +8527,68 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         pt_form.addRow("Timeout (seconds):", self.set_pt_timeout_input)
         layout.addWidget(pt_box)
 
+        # Group 3b: itch.io Integration
+        itch_box = QtWidgets.QGroupBox("itch.io Integration")
+        itch_form = QtWidgets.QFormLayout(itch_box)
+        itch_form.setSpacing(8)
+
+        itch_key_row = QtWidgets.QHBoxLayout()
+        itch_key_row.setSpacing(6)
+        self.set_itch_key_input = QtWidgets.QLineEdit()
+        self.set_itch_key_input.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
+        self.set_itch_key_input.setPlaceholderText(
+            "Optional API key (public data.json, devlog.rss & browser handoff work without one)"
+        )
+        set_qt_a11y(
+            self.set_itch_key_input,
+            name="itch.io API Key",
+            description="Optional itch.io API key for direct upload listings and downloads (stored chmod 600)",
+        )
+        itch_key_row.addWidget(self.set_itch_key_input, 1)
+        btn_itch_show = _make_plain_btn(
+            "Show",
+            accessible_name="Show or Hide itch.io API Key",
+            description="Toggle visibility of the itch.io API key field",
+        )
+        btn_itch_show.setCheckable(True)
+        btn_itch_show.toggled.connect(
+            lambda checked: (
+                self.set_itch_key_input.setEchoMode(
+                    QtWidgets.QLineEdit.EchoMode.Normal
+                    if checked
+                    else QtWidgets.QLineEdit.EchoMode.Password
+                ),
+                btn_itch_show.setText("Hide" if checked else "Show"),
+            )
+        )
+        itch_key_row.addWidget(btn_itch_show)
+        btn_itch_test = _make_btn(
+            "Test itch.io",
+            "doctor",
+            description="Verify itch.io API key or confirm zero-auth public tracking mode",
+        )
+        btn_itch_test.clicked.connect(lambda: self._on_test_api("itch"))
+        itch_key_row.addWidget(btn_itch_test)
+        itch_form.addRow("API Key:", itch_key_row)
+
+        self.set_itch_url_input = QtWidgets.QLineEdit()
+        set_qt_a11y(
+            self.set_itch_url_input,
+            name="itch.io API Base URL",
+            description="Base endpoint URL for itch.io API v1 requests",
+        )
+        itch_form.addRow("API Base URL:", self.set_itch_url_input)
+
+        self.set_itch_timeout_input = QtWidgets.QLineEdit()
+        self.set_itch_timeout_input.setPlaceholderText("20")
+        set_qt_a11y(
+            self.set_itch_timeout_input,
+            name="itch.io Timeout",
+            description="HTTP timeout in seconds for itch.io requests",
+        )
+        itch_form.addRow("Timeout (seconds):", self.set_itch_timeout_input)
+        layout.addWidget(itch_box)
+
         # Group 4: Custom Website / Feed / Manifest Probe
         web_box = QtWidgets.QGroupBox("Custom Website / Feed / Manifest Probe")
         web_form = QtWidgets.QFormLayout(web_box)
@@ -8708,6 +8775,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.set_pt_token_input.setText(cfg.patreon.access_token or "")
         self.set_pt_url_input.setText(cfg.patreon.base_url)
         self.set_pt_timeout_input.setText(f"{cfg.patreon.timeout_seconds:g}")
+        self.set_itch_key_input.setText(cfg.itch.api_key or "")
+        self.set_itch_url_input.setText(cfg.itch.api_base_url)
+        self.set_itch_timeout_input.setText(f"{cfg.itch.timeout_seconds:g}")
         self.set_sec_scan_install_cb.setChecked(bool(cfg.security.scan_on_install))
         self.set_vt_key_input.setText(cfg.security.virustotal_api_key or "")
         self.settings_feedback_label.setText("")
@@ -8726,6 +8796,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 patreon_access_token=self.set_pt_token_input.text(),
                 patreon_base_url=self.set_pt_url_input.text(),
                 patreon_timeout=self.set_pt_timeout_input.text(),
+                itch_api_key=self.set_itch_key_input.text(),
+                itch_api_base_url=self.set_itch_url_input.text(),
+                itch_timeout=self.set_itch_timeout_input.text(),
                 scan_on_install=self.set_sec_scan_install_cb.isChecked(),
                 virustotal_api_key=self.set_vt_key_input.text(),
             )
@@ -8741,6 +8814,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         cf_url = self.set_cf_url_input.text()
         pt_tok = self.set_pt_token_input.text()
         pt_url = self.set_pt_url_input.text()
+        itch_key = self.set_itch_key_input.text()
+        itch_url = self.set_itch_url_input.text()
 
         def _done(diag: Any) -> None:
             status = f"HTTP {diag.status_code}" if diag.status_code else "no HTTP response"
@@ -8759,6 +8834,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 curseforge_base_url=cf_url,
                 patreon_access_token=pt_tok,
                 patreon_base_url=pt_url,
+                itch_api_key=itch_key,
+                itch_api_base_url=itch_url,
             ),
             _done,
         )

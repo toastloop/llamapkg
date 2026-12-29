@@ -208,6 +208,26 @@ class WebConfig:
 
 
 DEFAULT_VIRUSTOTAL_BASE_URL = "https://www.virustotal.com/api/v3"
+DEFAULT_ITCH_API_BASE_URL = "https://itch.io/api/1"
+
+
+@dataclass(slots=True)
+class ItchConfig:
+    """Configuration for the itch.io (`itch`) provider."""
+
+    api_key: str | None = None
+    api_base_url: str = DEFAULT_ITCH_API_BASE_URL
+    user_agent: str = DEFAULT_USER_AGENT
+    timeout_seconds: float = 20.0
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "api_key": mask_secret(self.api_key),
+            "api_key_configured": bool(self.api_key),
+            "api_base_url": self.api_base_url,
+            "user_agent": self.user_agent,
+            "timeout_seconds": self.timeout_seconds,
+        }
 
 
 @dataclass(slots=True)
@@ -249,6 +269,7 @@ class AppConfig:
     browser_downloads_dir: Path | None = None
     curseforge: CurseForgeConfig = field(default_factory=CurseForgeConfig)
     patreon: PatreonConfig = field(default_factory=PatreonConfig)
+    itch: ItchConfig = field(default_factory=ItchConfig)
     web: WebConfig = field(default_factory=WebConfig)
     ui: UiConfig = field(default_factory=UiConfig)
     security: SecurityConfig = field(default_factory=SecurityConfig)
@@ -263,6 +284,7 @@ class AppConfig:
             ),
             "curseforge": self.curseforge.to_safe_dict(),
             "patreon": self.patreon.to_safe_dict(),
+            "itch": self.itch.to_safe_dict(),
             "web": self.web.to_safe_dict(),
             "ui": self.ui.to_safe_dict(),
             "security": self.security.to_safe_dict(),
@@ -328,6 +350,14 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         timeout_seconds=float(pt_raw.get("timeout_seconds") or 20.0),
     )
 
+    itch_raw = raw.get("itch") if isinstance(raw.get("itch"), dict) else {}
+    itch = ItchConfig(
+        api_key=itch_raw.get("api_key") or None,
+        api_base_url=str(itch_raw.get("api_base_url") or DEFAULT_ITCH_API_BASE_URL).rstrip("/"),
+        user_agent=str(itch_raw.get("user_agent") or DEFAULT_USER_AGENT),
+        timeout_seconds=float(itch_raw.get("timeout_seconds") or 20.0),
+    )
+
     web_raw = raw.get("web") if isinstance(raw.get("web"), dict) else {}
     web = WebConfig(
         user_agent=str(web_raw.get("user_agent") or DEFAULT_USER_AGENT),
@@ -382,6 +412,12 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         pt.access_token = env_pt_token.strip()
     if environ.get("LLAMAPKG_PATREON_BASE_URL"):
         pt.base_url = environ["LLAMAPKG_PATREON_BASE_URL"].strip().rstrip("/")
+
+    env_itch_key = environ.get("LLAMAPKG_ITCH_API_KEY") or environ.get("ITCH_API_KEY")
+    if env_itch_key:
+        itch.api_key = env_itch_key.strip()
+    if environ.get("LLAMAPKG_ITCH_API_BASE_URL"):
+        itch.api_base_url = environ["LLAMAPKG_ITCH_API_BASE_URL"].strip().rstrip("/")
     if environ.get("LLAMAPKG_GUI_TOOLKIT"):
         env_tk = environ["LLAMAPKG_GUI_TOOLKIT"].strip().lower()
         if env_tk not in VALID_GUI_TOOLKITS:
@@ -404,6 +440,7 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         browser_downloads_dir=browser_downloads_dir,
         curseforge=cf,
         patreon=pt,
+        itch=itch,
         web=web,
         ui=ui,
         security=security,
@@ -443,6 +480,13 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
     lines.append(f"user_agent = {_toml_escape(config.patreon.user_agent)}")
     lines.append(f"timeout_seconds = {float(config.patreon.timeout_seconds):g}")
     lines.append("")
+    lines.append("[itch]")
+    if config.itch.api_key:
+        lines.append(f"api_key = {_toml_escape(config.itch.api_key)}")
+    lines.append(f"api_base_url = {_toml_escape(config.itch.api_base_url)}")
+    lines.append(f"user_agent = {_toml_escape(config.itch.user_agent)}")
+    lines.append(f"timeout_seconds = {float(config.itch.timeout_seconds):g}")
+    lines.append("")
     lines.append("[ui]")
     lines.append(f"toolkit = {_toml_escape(config.ui.toolkit)}")
     lines.append("")
@@ -459,6 +503,7 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
     if (
         config.curseforge.api_key
         or config.patreon.access_token
+        or config.itch.api_key
         or config.security.virustotal_api_key
     ):
         try:
@@ -505,6 +550,14 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
         config.patreon.user_agent = value.strip() or DEFAULT_USER_AGENT
     elif normalized == "patreon.timeout_seconds":
         config.patreon.timeout_seconds = float(value)
+    elif normalized == "itch.api_key":
+        config.itch.api_key = value.strip() or None
+    elif normalized == "itch.api_base_url":
+        config.itch.api_base_url = value.strip().rstrip("/") or DEFAULT_ITCH_API_BASE_URL
+    elif normalized == "itch.user_agent":
+        config.itch.user_agent = value.strip() or DEFAULT_USER_AGENT
+    elif normalized == "itch.timeout_seconds":
+        config.itch.timeout_seconds = float(value)
     elif normalized == "ui.toolkit":
         tk = value.strip().lower()
         if tk not in VALID_GUI_TOOLKITS:

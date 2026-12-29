@@ -19,12 +19,12 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 - [x] Optional multi-source update check fallback (e.g., check CurseForge primary + creator site/Patreon secondary to spot early hotfixes).
 
 ### 1. Dedicated `itch.io` (`itch`) Provider
-- [ ] Add `ItchConfig` (`itch.api_key` / `ITCH_API_KEY`, `chmod 600`) to `config.py` and `ItchProvider` to `src/llamapkg/providers/itch.py` + `registry.py`.
-- [ ] Parse `https://<creator>.itch.io/<project>` URLs with strict hostname validation (`itch.io` / `*.itch.io`).
-- [ ] Zero-auth public tracking via `/data.json` (title, author, cover image, game ID) + `/devlog.rss` (new releases & update changelogs).
-- [ ] Optional authenticated uploads & direct downloads via itch.io API (`/api/1/<key>/game/<id>/uploads`) with transparent `llamapkg api check itch` diagnostics.
-- [ ] Browser handoff (`--open` + `~/Downloads` pattern import) for pay-what-you-want / browser-only Sims 4 downloads.
-- [ ] Full frontend support: CLI (`--itch-url`, `api check itch`), Qt6 & GTK4 (Edit/Link dialog, Settings tab, Updates changelog preview), TUI, docs/Wiki, and unit tests (`tests/test_itch.py`).
+- [x] Add `ItchConfig` (`itch.api_key` / `ITCH_API_KEY`, `chmod 600`) to `config.py` and `ItchProvider` to `src/llamapkg/providers/itch.py` + `registry.py`.
+- [x] Parse `https://<creator>.itch.io/<project>` URLs with strict hostname validation (`itch.io` / `*.itch.io`).
+- [x] Zero-auth public tracking via `/data.json` (title, author, cover image, game ID) + `/devlog.rss` (new releases & update changelogs).
+- [x] Optional authenticated uploads & direct downloads via itch.io API (`/api/1/<key>/game/<id>/uploads`) with transparent `llamapkg api check itch` diagnostics.
+- [x] Browser handoff (`--open` + `~/Downloads` pattern import) for pay-what-you-want / browser-only Sims 4 downloads.
+- [x] Full frontend support: CLI (`--itch-url`, `api check itch`), Qt6 & GTK4 (Edit/Link dialog, Settings tab, Updates changelog preview), TUI, docs/Wiki, and unit tests (`tests/test_itch.py`).
 
 ### 2. Smart `web` Provider Auto-Detection (GitHub Repos & Creator WordPress Feeds)
 - [ ] Auto-convert bare `https://github.com/<owner>/<repo>` URLs into the GitHub Releases API automatically (no manual `api.github.com/...` URL needed), pulling release changelogs and direct `.zip`/`.ts4script` assets.

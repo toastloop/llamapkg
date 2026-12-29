@@ -17,6 +17,7 @@ from llamapkg.providers.curseforge import (
     compute_curseforge_fingerprint_bytes,
     compute_curseforge_fingerprint_file,
 )
+from llamapkg.providers.itch import ItchProvider, ItchTarget, parse_itch_url
 from llamapkg.providers.patreon import (
     PatreonPost,
     PatreonProvider,
@@ -35,6 +36,8 @@ __all__ = [
     "CurseForgeProvider",
     "DownloadResult",
     "FingerprintMatch",
+    "ItchProvider",
+    "ItchTarget",
     "ManualDownloadRequiredError",
     "ModProvider",
     "PatreonPost",
@@ -53,6 +56,7 @@ __all__ = [
     "derive_file_pattern",
     "infer_version_from_filename",
     "parse_feed_xml",
+    "parse_itch_url",
     "parse_patreon_url",
     "parse_web_url",
 ]

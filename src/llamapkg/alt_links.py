@@ -252,6 +252,7 @@ def check_alt_links_for_updates(
     if not links:
         return []
 
+    from llamapkg.providers.itch import ItchProvider, parse_itch_url
     from llamapkg.providers.patreon import PatreonProvider, parse_patreon_url
     from llamapkg.providers.web import WebProvider, parse_web_url
 
@@ -261,7 +262,33 @@ def check_alt_links_for_updates(
         prov = link["provider"]
         label = link["label"]
         try:
-            if prov == "patreon":
+            if prov == "itch":
+                target = parse_itch_url(url)
+                virt_mod = replace(
+                    mod,
+                    source_provider="itch",
+                    source_id=target.source_id,
+                    source_file_id=target.post_id,
+                    source_url=target.url,
+                    source_meta={"creator": target.creator, "project": target.project},
+                )
+                chk = ItchProvider(config.itch).check_update(virt_mod)
+                latest_ver = (
+                    chk.latest_file.display_name or chk.latest_file.file_name
+                    if chk.latest_file
+                    else None
+                )
+                findings.append(
+                    {
+                        "label": label,
+                        "provider": prov,
+                        "url": url,
+                        "update_available": bool(chk.update_available),
+                        "latest_version": latest_ver,
+                        "message": chk.note or (latest_ver or "Up to date"),
+                    }
+                )
+            elif prov == "patreon":
                 target = parse_patreon_url(url)
                 virt_mod = replace(
                     mod,

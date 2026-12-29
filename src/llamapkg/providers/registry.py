@@ -7,6 +7,7 @@ from collections.abc import Callable
 from llamapkg.config import AppConfig
 from llamapkg.providers.base import ModProvider
 from llamapkg.providers.curseforge import CurseForgeProvider
+from llamapkg.providers.itch import ItchProvider
 from llamapkg.providers.patreon import PatreonProvider
 from llamapkg.providers.web import WebProvider
 
@@ -36,9 +37,10 @@ class ProviderRegistry:
 
 
 def build_default_registry() -> ProviderRegistry:
-    """Return the default provider registry (CurseForge, Patreon, and custom websites)."""
+    """Return the default provider registry (CurseForge, Patreon, itch.io, and custom websites)."""
     registry = ProviderRegistry()
     registry.register("curseforge", lambda cfg: CurseForgeProvider(cfg.curseforge))
     registry.register("patreon", lambda cfg: PatreonProvider(cfg.patreon))
+    registry.register("itch", lambda cfg: ItchProvider(cfg.itch))
     registry.register("web", lambda cfg: WebProvider(cfg.web))
     return registry

@@ -322,15 +322,19 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
     source_meta: dict[str, Any] = {}
     cf_match_dict: dict[str, Any] | None = None
     patreon_meta_summary: dict[str, Any] | None = None
+    itch_meta_summary: dict[str, Any] | None = None
     web_meta_summary: dict[str, Any] | None = None
 
     has_web_flags = bool(args.url or args.download_url or args.manifest_url)
+    has_itch_flag = bool(getattr(args, "itch_url", None))
     source_flag_count = sum(
-        1 for flag in (bool(args.curseforge_id), bool(args.patreon_url), has_web_flags) if flag
+        1
+        for flag in (bool(args.curseforge_id), bool(args.patreon_url), has_itch_flag, has_web_flags)
+        if flag
     )
     if source_flag_count > 1:
         raise ValueError(
-            "Pass only one remote source type: --curseforge-id, --patreon-url, or --url/--download-url/--manifest-url."
+            "Pass only one remote source type: --curseforge-id, --patreon-url, --itch-url, or --url/--download-url/--manifest-url."
         )
 
     if args.curseforge_id:
@@ -376,6 +380,34 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         if args.post_filter:
             source_meta["post_filter"] = args.post_filter.strip()
         patreon_meta_summary = dict(source_meta)
+    elif has_itch_flag:
+        from llamapkg.providers.itch import parse_itch_url
+
+        target = parse_itch_url(args.itch_url)
+        derived_slug = normalize_slug(slug or target.project or source_path.name)
+        file_pattern = args.file_pattern or derive_file_pattern(source_path.name, derived_slug)
+        inferred_ver = infer_version_from_filename(source_path.name)
+
+        slug = slug or derived_slug
+        display_name = display_name or source_path.stem
+        version = args.mod_version or inferred_ver or "itch"
+        source_provider = "itch"
+        source_id = target.source_id
+        source_file_id = args.post_id or target.post_id
+        source_url = target.url
+        source_meta = {
+            "creator": target.creator,
+            "project": target.project,
+            "file_pattern": file_pattern,
+            "archive_name": source_path.name,
+        }
+        if args.feed_url:
+            source_meta["feed_url"] = args.feed_url.strip()
+        if getattr(args, "game_id", None):
+            source_meta["game_id"] = str(args.game_id).strip()
+        if args.post_filter:
+            source_meta["post_filter"] = args.post_filter.strip()
+        itch_meta_summary = dict(source_meta)
     elif has_web_flags:
         primary_raw = args.url or args.download_url or args.manifest_url
         assert primary_raw is not None
@@ -441,6 +473,8 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
             payload["curseforge_match"] = cf_match_dict
         if patreon_meta_summary is not None:
             payload["patreon_link"] = patreon_meta_summary
+        if itch_meta_summary is not None:
+            payload["itch_link"] = itch_meta_summary
         if web_meta_summary is not None:
             payload["web_link"] = web_meta_summary
         _print_json(payload)
@@ -488,12 +522,15 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         return 1
 
     has_web_flags = bool(args.url or args.download_url or args.manifest_url)
+    has_itch_flag = bool(getattr(args, "itch_url", None))
     chosen_count = sum(
-        1 for flag in (bool(args.curseforge_id), bool(args.patreon_url), has_web_flags) if flag
+        1
+        for flag in (bool(args.curseforge_id), bool(args.patreon_url), has_itch_flag, has_web_flags)
+        if flag
     )
     if chosen_count != 1:
         raise ValueError(
-            "Specify exactly one source type: --curseforge-id, --patreon-url, or --url/--download-url/--manifest-url."
+            "Specify exactly one source type: --curseforge-id, --patreon-url, --itch-url, or --url/--download-url/--manifest-url."
         )
 
     if args.curseforge_id:
@@ -532,6 +569,40 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         updated = db.update_source_link(
             mod.slug,
             source_provider="patreon",
+            source_id=target.source_id,
+            source_file_id=args.post_id or target.post_id or mod.source_file_id,
+            source_url=target.url,
+            source_meta=new_meta,
+        )
+    elif has_itch_flag:
+        from llamapkg.providers.itch import parse_itch_url
+
+        target = parse_itch_url(args.itch_url)
+        existing_meta = dict(mod.source_meta) if mod.source_provider == "itch" else {}
+        archive_hint = existing_meta.get("archive_name") or mod.slug
+        file_pattern = (
+            args.file_pattern
+            or existing_meta.get("file_pattern")
+            or derive_file_pattern(str(archive_hint), mod.slug)
+        )
+        new_meta = {
+            **existing_meta,
+            "creator": target.creator,
+            "project": target.project,
+            "file_pattern": file_pattern,
+        }
+        if mod.alt_links and "alt_links" not in new_meta:
+            new_meta["alt_links"] = mod.alt_links
+        if args.feed_url:
+            new_meta["feed_url"] = args.feed_url.strip()
+        if getattr(args, "game_id", None):
+            new_meta["game_id"] = str(args.game_id).strip()
+        if args.post_filter:
+            new_meta["post_filter"] = args.post_filter.strip()
+
+        updated = db.update_source_link(
+            mod.slug,
+            source_provider="itch",
             source_id=target.source_id,
             source_file_id=args.post_id or target.post_id or mod.source_file_id,
             source_url=target.url,
@@ -2674,6 +2745,7 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
                         )
 
         is_patreon = mod.source_provider == "patreon"
+        is_itch = mod.source_provider == "itch"
         is_web = mod.source_provider == "web"
         is_patreon_bookmark = (
             is_patreon
@@ -2681,6 +2753,7 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             and not mod.source_meta.get("feed_url")
             and not (mod.source_meta.get("campaign_id") and config.patreon.access_token)
         )
+        is_itch_bookmark = is_itch and not check.update_available and check.latest_file is None
         is_web_bookmark = (
             is_web
             and not check.update_available
@@ -2688,13 +2761,13 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             and not mod.source_meta.get("feed_url")
             and not mod.source_meta.get("manifest_url")
         )
-        is_bookmark = is_patreon_bookmark or is_web_bookmark
+        is_bookmark = is_patreon_bookmark or is_itch_bookmark or is_web_bookmark
 
         if not check.update_available and not (is_bookmark and not args.check_only):
             entry["status"] = "bookmark" if is_bookmark else "up-to-date"
             if not _use_json(args):
                 if is_bookmark:
-                    label_src = "Patreon" if is_patreon else "Website"
+                    label_src = "Patreon" if is_patreon else ("itch.io" if is_itch else "Website")
                     print(f"  [manual] {mod.slug}: {label_src} bookmark ({mod.version})")
                     if check.manual_download_url:
                         print(f"           page: {check.manual_download_url}")
@@ -4138,6 +4211,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Link mod to a Patreon creator or post URL for browser handoff and update tracking.",
     )
     p_add.add_argument(
+        "--itch-url",
+        help="Link mod to an itch.io project URL (https://<creator>.itch.io/<project>) for devlog/API tracking.",
+    )
+    p_add.add_argument(
+        "--game-id",
+        help="Optional itch.io numeric game ID (auto-discovered from data.json when omitted).",
+    )
+    p_add.add_argument(
         "--url",
         help="Link mod to a custom website URL (e.g. creator site, Tumblr, itch.io, GitHub).",
     )
@@ -4201,6 +4282,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_link.add_argument("--curseforge-id", help="CurseForge numeric mod ID.")
     p_link.add_argument("--file-id", help="Optional CurseForge file ID.")
     p_link.add_argument("--patreon-url", help="Patreon creator or post URL.")
+    p_link.add_argument("--itch-url", help="itch.io project URL (https://<creator>.itch.io/<project>).")
+    p_link.add_argument("--game-id", help="Optional itch.io numeric game ID.")
     p_link.add_argument("--url", help="Custom website URL (creator page, blog, itch.io, GitHub).")
     p_link.add_argument("--download-url", help="Optional direct archive URL (ETag/Last-Modified tracking).")
     p_link.add_argument("--manifest-url", help="Optional JSON manifest or GitHub Releases API URL.")
@@ -4859,7 +4942,7 @@ def build_parser() -> argparse.ArgumentParser:
         "provider",
         nargs="?",
         default="curseforge",
-        help="Provider to check (curseforge, patreon, or web; default: curseforge).",
+        help="Provider to check (curseforge, patreon, itch, or web; default: curseforge).",
     )
     p_api_check.add_argument(
         "--url",
