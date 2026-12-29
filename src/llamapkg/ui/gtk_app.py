@@ -1497,17 +1497,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             btn_cancel.connect("clicked", lambda _: dlg.close())
             bar.append(btn_cancel)
 
-            btn_apply_sel = make_gtk_icon_button(
-                "downloads",
-                "Apply Selected",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Apply only the currently selected mod update after reading its changelog",
-            )
-            btn_apply_sel.connect("clicked", lambda _: _do_apply(False, selected_only=True))
-            bar.append(btn_apply_sel)
-
             btn_apply = make_gtk_icon_button(
                 "tag",
                 "Apply to Selected",
@@ -3121,16 +3110,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             btn_close.connect("clicked", lambda _: dlg.close())
             bar.append(btn_close)
-            btn_apply_sel = make_gtk_icon_button(
-                "downloads",
-                "Apply Selected",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Apply only the currently selected mod update after reading its changelog",
-            )
-            btn_apply_sel.connect("clicked", lambda _: _do_apply(False, selected_only=True))
-            bar.append(btn_apply_sel)
 
             btn_apply = make_gtk_icon_button(
                 "check",
@@ -6606,17 +6585,6 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             btn_close.connect("clicked", lambda _: dlg.close())
             bar.append(btn_close)
-
-            btn_apply_sel = make_gtk_icon_button(
-                "downloads",
-                "Apply Selected",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Apply only the currently selected mod update after reading its changelog",
-            )
-            btn_apply_sel.connect("clicked", lambda _: _do_apply(False, selected_only=True))
-            bar.append(btn_apply_sel)
 
             btn_apply = make_gtk_icon_button(
                 "warning",

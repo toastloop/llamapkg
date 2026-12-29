@@ -2925,6 +2925,8 @@ def _cmd_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             more = f" (+{len(avail) - 5} more)" if len(avail) > 5 else ""
             notify_parts.append(f"{len(avail)} mod update(s) available: {names}{more}.")
         try:
+            from llamapkg.gameversion import check_game_version
+
             _, gdir, _ = resolve_mods_dir(config, explicit_mods_dir=_explicit_mods_dir(args))
             gv = check_game_version(paths, gdir, db=db)
             if gv.updated_since_last_seen and gv.current_version:
