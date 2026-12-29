@@ -52,3 +52,18 @@ All 7 package formats are built by the shared reusable workflow [`.github/workfl
   git push origin main --tags
   ```
 - **Rolling Nightly Pre-release ([`nightly.yml`](../.github/workflows/nightly.yml)):** Runs daily at `04:00 UTC` (only if `main` has new commits since the last `nightly` tag) or via manual **Actions → Nightly Build → Run workflow**. Publishes `<ver>.dev<YYYYMMDD>` packages to the rolling `nightly` tag with `prerelease: true` and `make_latest: false`, removing stale assets automatically so it never steals the **Latest** badge from stable releases.
+
+## Additional Distribution Channels
+
+- **Nix / NixOS ([`flake.nix`](../flake.nix)):**
+  - `nix run github:toastloop/llamapkg` (GTK4/libadwaita GUI + CLI/TUI)
+  - `nix run github:toastloop/llamapkg#llamapkg-qt` (Qt6 GUI + CLI/TUI)
+  - `nix run github:toastloop/llamapkg#llamapkg-cli` (minimal CLI/TUI)
+  - `nix develop github:toastloop/llamapkg` (full test & packaging dev shell)
+- **PyPI Trusted Publishing (`pipx install llamapkg`):**
+  1. Register `toastloop/llamapkg` as a Trusted Publisher on `pypi.org` with workflow `release.yml` and environment `pypi`.
+  2. In GitHub **Settings → Secrets and variables → Actions → Variables**, add `ENABLE_PYPI_PUBLISH` = `true`.
+  3. Every subsequent `v*` tag automatically builds and publishes wheel + sdist to PyPI.
+- **AUR (`llamapkg` / `llamapkg-bin`):** Ready-to-publish PKGBUILDs live in [arch/PKGBUILD](arch/PKGBUILD) (source) and [arch/PKGBUILD-bin](arch/PKGBUILD-bin) (GitHub Release tarball). Update `sha256sums` from `SHA256SUMS.txt`, run `makepkg --printsrcinfo > .SRCINFO`, and push to AUR.
+- **Homebrew / Linuxbrew ([`homebrew/llamapkg.rb`](homebrew/llamapkg.rb)):** Works directly via `brew install --HEAD --formula packaging/homebrew/llamapkg.rb` or in a dedicated `toastloop/homebrew-tap` repo (fill in `sha256` from `SHA256SUMS.txt`).
+- **Flathub:** Submit [flatpak/io.github.toastloop.LlamaPkg.yml](flatpak/io.github.toastloop.LlamaPkg.yml) (switching `sources:` from `type: dir` to the release tarball + `sha256`) to `flathub/flathub` so LlamaPkg appears in Steam Deck Discover and GNOME Software.

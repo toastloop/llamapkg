@@ -108,6 +108,23 @@ class TestPackagingAndMetadata(unittest.TestCase):
         snap = (REPO_ROOT / "packaging" / "snap" / "snapcraft.yaml").read_text(encoding="utf-8")
         self.assertIn(f"version: '{__version__}'", snap)
         self.assertIn("base: core24", snap)
+        self.assertIn("plugin: nil", snap)
+
+        pkgbuild_bin = (REPO_ROOT / "packaging" / "arch" / "PKGBUILD-bin").read_text(encoding="utf-8")
+        self.assertIn(f"pkgver={__version__}", pkgbuild_bin)
+        self.assertIn("pkgname=llamapkg-bin", pkgbuild_bin)
+
+        flake = (REPO_ROOT / "flake.nix").read_text(encoding="utf-8")
+        self.assertIn(f'version = "{__version__}"', flake)
+        self.assertIn("llamapkg-qt", flake)
+        self.assertIn("llamapkg-cli", flake)
+
+        brew = (REPO_ROOT / "packaging" / "homebrew" / "llamapkg.rb").read_text(encoding="utf-8")
+        self.assertIn(f'version "{__version__}"', brew)
+        self.assertIn("class Llamapkg < Formula", brew)
+
+        dependabot = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        self.assertIn("github-actions", dependabot)
 
         tools_check = subprocess.run(
             [str(script), "--check-tools"],

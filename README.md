@@ -44,6 +44,8 @@
 
 - **Stable Release (recommended for most users):** Download `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.flatpak`, `.snap`, or portable `.tar.gz` + `SHA256SUMS.txt` from the **[Latest Stable Release](https://github.com/toastloop/llamapkg/releases/latest)**.
 - **Nightly Build (bleeding edge / testers):** Automated rolling pre-release built from `main` whenever new commits land is available at the **[Nightly Pre-release](https://github.com/toastloop/llamapkg/releases/tag/nightly)**.
+- **Nix / NixOS:** Run directly via flake: `nix run github:toastloop/llamapkg` (GTK4 default), `nix run github:toastloop/llamapkg#llamapkg-qt` (Qt6), or `nix run github:toastloop/llamapkg#llamapkg-cli`.
+- **Homebrew / Linuxbrew (Bazzite / Universal Blue):** Formula available at [packaging/homebrew/llamapkg.rb](packaging/homebrew/llamapkg.rb).
 
 ### 1. Run Directly from a Git Checkout (Zero Dependencies)
 
