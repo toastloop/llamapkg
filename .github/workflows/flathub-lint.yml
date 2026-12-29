@@ -35,9 +35,10 @@ jobs:
             org.gnome.Sdk//51 \
             org.flatpak.Builder
 
-      - name: Build Flatpak OSTree repo
+      - name: Build Flatpak OSTree repo with official flathub-build
         run: |
-          flatpak-builder --force-clean --repo=flatpak-repo flatpak-build \
+          flatpak run --command=flathub-build org.flatpak.Builder \
+            --disable-rofiles-fuse \
             packaging/flatpak/io.github.toastloop.LlamaPkg.yml
 
       - name: Run flatpak-builder-lint (manifest, appstream, repo)
@@ -50,4 +51,4 @@ jobs:
             assets/io.github.toastloop.LlamaPkg.metainfo.xml
           echo "=== repo ==="
           flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo \
-            flatpak-repo
+            repo
