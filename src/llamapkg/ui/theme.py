@@ -787,6 +787,12 @@ switch:checked {{
     border: 1px solid {p['amber']};
 }}
 
+.llamapkg-pill.status-coral {{
+    color: #FCA5A5;
+    background-color: {p['coral_tint']};
+    border: 1px solid {p['coral']};
+}}
+
 togglebutton.llamapkg-cat-toggle {{
     background-color: {p['bg_input']};
     color: {p['text_secondary']};

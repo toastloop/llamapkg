@@ -115,6 +115,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_vt_url_entry: Any = None
             self.set_vt_timeout_entry: Any = None
             self.set_sec_excl_entry: Any = None
+            self.set_compat_feeds_entry: Any = None
+            self.set_compat_timeout_entry: Any = None
+            self.set_compat_auto_cb: Any = None
             self.loc_mods_label: Any = None
             self.loc_tray_label: Any = None
             self.loc_saves_label: Any = None
@@ -1309,6 +1312,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self.mods_grid_flow.append(empty)
                 return
 
+            compat_map = self.controller.get_cached_compat_map()
             for mod in mods:
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 card.add_css_class("llamapkg-mod-card")
@@ -1340,6 +1344,25 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 sp.add_css_class("llamapkg-pill")
                 sp.add_css_class("source-pill")
                 pills_row.append(sp)
+                cm = compat_map.get(mod.slug.lower())
+                if cm is not None and cm.status != "unknown":
+                    cmp_lbl = Gtk.Label(label=cm.badge_label)
+                    cmp_lbl.add_css_class("llamapkg-pill")
+                    cmp_css = {
+                        "broken": "status-coral",
+                        "needs_update": "status-amber",
+                        "updated": "source-pill",
+                        "compatible": "status-emerald",
+                    }.get(cm.status, "")
+                    if cmp_css:
+                        cmp_lbl.add_css_class(cmp_css)
+                    tip_bits = [
+                        f"Patch status: {cm.badge_label}",
+                        cm.version_note or "",
+                        cm.notes or "",
+                    ]
+                    cmp_lbl.set_tooltip_text("\n".join(b for b in tip_bits if b))
+                    pills_row.append(cmp_lbl)
                 card.append(pills_row)
 
                 foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -1783,6 +1806,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     self._set_status(f"Add folder cancelled/error: {exc}")
 
             dialog.select_folder(self.window, None, _done)
+
+        def _browse_file(self, target_entry: Any, title: str) -> None:
+            dialog = Gtk.FileDialog(title=title)
+
+            def _done(dlg: Any, res: Any) -> None:
+                try:
+                    gfile = dlg.open_finish(res)
+                    if gfile is not None and gfile.get_path():
+                        target_entry.set_text(gfile.get_path())
+                except Exception:
+                    pass
+
+            dialog.open(self.window, None, _done)
 
         def _on_adopt(self) -> None:
             dlg = Gtk.Window(
@@ -3905,6 +3941,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             dialog.select_folder(self.window, None, _done)
 
+        def _browse_file(self, target_entry: Any, title: str) -> None:
+            dialog = Gtk.FileDialog(title=title)
+
+            def _done(dlg: Any, res: Any) -> None:
+                try:
+                    gfile = dlg.open_finish(res)
+                    if gfile is not None and gfile.get_path():
+                        target_entry.set_text(gfile.get_path())
+                except Exception:
+                    pass
+
+            dialog.open(self.window, None, _done)
+
         def _on_remove_tray(self, slug: str) -> None:
             try:
                 _, count = self.controller.remove_tray_item(slug)
@@ -4624,6 +4673,12 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 "Scanners",
                 [
                     (
+                        "update",
+                        "Patch Compatibility Check...",
+                        self._on_compat_check,
+                        "Cross-reference installed mods against community broken-mod / patch compatibility JSON feeds",
+                    ),
+                    (
                         "doctor",
                         "3-Layer Security Scan...",
                         self._on_security_scan,
@@ -5065,6 +5120,281 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             dlg.set_child(outer)
             dlg.present()
             _do_scan()
+
+        def _on_compat_check(self) -> None:
+            dlg = Gtk.Window(
+                title=f"Patch Compatibility Status Checker — {__app_name__}",
+                transient_for=self.window,
+                modal=True,
+            )
+            dlg.set_default_size(940, 580)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.set_margin_start(14)
+            outer.set_margin_end(14)
+            outer.set_margin_top(14)
+            outer.set_margin_bottom(14)
+
+            intro = Gtk.Label(
+                label=(
+                    "Cross-reference installed mods against community broken-mod JSON feeds "
+                    "(or a local .json file). Results are cached locally for Mod card badges, Doctor, and Patch Day Safe Mode."
+                ),
+                xalign=0.0,
+                wrap=True,
+            )
+            intro.add_css_class("llamapkg-subtitle")
+            outer.append(intro)
+
+            top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            feed_entry = Gtk.Entry()
+            feed_entry.set_hexpand(True)
+            feed_entry.set_text(", ".join(self.controller.config.compat.feed_urls))
+            feed_entry.set_placeholder_text(
+                "https://.../compat-feed.json or local .json path (comma-separated)"
+            )
+            set_gtk_a11y(
+                feed_entry,
+                Gtk,
+                label="Compatibility Feed URL or File",
+                description="One or more http(s):// JSON feed URLs or local .json paths",
+            )
+            top.append(feed_entry)
+
+            btn_browse = make_gtk_icon_button(
+                "folder",
+                "Browse JSON...",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Choose a local community compatibility JSON file from disk",
+            )
+            top.append(btn_browse)
+
+            chk_issues = Gtk.CheckButton(label="Only broken / needs update")
+            top.append(chk_issues)
+
+            btn_check = make_gtk_icon_button(
+                "update",
+                "Check Feed",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-primary",
+                tooltip="Fetch the compatibility feed(s), update local cache, and refresh mod badges",
+            )
+            top.append(btn_check)
+            outer.append(top)
+
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_vexpand(True)
+            listbox = Gtk.ListBox()
+            listbox.add_css_class("llamapkg-list")
+            listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            scrolled.set_child(listbox)
+            outer.append(scrolled)
+
+            status_lbl = Gtk.Label(
+                label="Enter a compatibility JSON feed URL or browse a local .json file.",
+                xalign=0.0,
+                wrap=True,
+            )
+            status_lbl.add_css_class("llamapkg-subtitle")
+            outer.append(status_lbl)
+
+            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_dis_broken = make_gtk_icon_button(
+                "warning",
+                "Disable Broken Mods",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-danger",
+                tooltip="Safely disable all enabled mods flagged BROKEN (plus transitive dependents)",
+            )
+            btn_dis_broken.set_sensitive(False)
+            bar.append(btn_dis_broken)
+
+            bspacer = Gtk.Box()
+            bspacer.set_hexpand(True)
+            bar.append(bspacer)
+
+            btn_close = self._make_plain_btn(
+                "Close",
+                description="Close the Patch Compatibility Status Checker dialog",
+                shortcut="Esc",
+            )
+            btn_close.connect("clicked", lambda _: dlg.close())
+            bar.append(btn_close)
+            outer.append(bar)
+
+            state: dict[str, Any] = {"report": None}
+
+            def _clear_rows() -> None:
+                while True:
+                    row = listbox.get_row_at_index(0)
+                    if row is None:
+                        break
+                    listbox.remove(row)
+
+            def _render_rows() -> None:
+                _clear_rows()
+                rep = state.get("report")
+                if rep is None:
+                    return
+                only_issues = chk_issues.get_active()
+                shown = [
+                    m
+                    for m in rep.matches
+                    if (not only_issues or m.status in {"broken", "needs_update"})
+                ]
+                if not shown:
+                    msg = (
+                        "No compatibility issues matched your installed mods."
+                        if rep.total_feed_entries > 0
+                        else "No compatibility feed loaded yet — enter a feed URL or browse a .json file."
+                    )
+                    ok_lbl = Gtk.Label(label=msg, xalign=0.0, wrap=True)
+                    ok_lbl.add_css_class("llamapkg-ok" if rep.total_feed_entries > 0 else "llamapkg-subtitle")
+                    ok_lbl.set_margin_top(12)
+                    ok_lbl.set_margin_bottom(12)
+                    ok_lbl.set_margin_start(10)
+                    listbox.append(ok_lbl)
+                else:
+                    for m in shown:
+                        row_outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                        row_outer.set_margin_start(10)
+                        row_outer.set_margin_end(10)
+                        row_outer.set_margin_top(6)
+                        row_outer.set_margin_bottom(6)
+
+                        row_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                        row_box.set_hexpand(True)
+                        st_txt = "ON" if m.mod_enabled else "OFF"
+                        ver_txt = (
+                            f" ({m.installed_version or '?'} → {m.fixed_version})"
+                            if m.fixed_version
+                            else ""
+                        )
+                        hdr = Gtk.Label(
+                            label=f"[{m.badge_label}] {m.mod_name} [{m.mod_slug}] · {st_txt}{ver_txt}",
+                            xalign=0.0,
+                            wrap=True,
+                        )
+                        hdr.add_css_class(
+                            "llamapkg-danger-text"
+                            if m.status == "broken"
+                            else "llamapkg-brand-title"
+                        )
+                        note_bits = [b for b in (m.version_note, m.notes) if b]
+                        det = Gtk.Label(
+                            label=" · ".join(note_bits) or f"Matched by {m.matched_by}",
+                            xalign=0.0,
+                            wrap=True,
+                        )
+                        det.add_css_class("llamapkg-subtitle")
+                        row_box.append(hdr)
+                        row_box.append(det)
+                        row_outer.append(row_box)
+
+                        if m.url:
+                            btn_open = self._make_plain_btn(
+                                "Open Link",
+                                accessible_label=f"Open link for {m.mod_name}",
+                                description=f"Open {m.url} in your browser",
+                            )
+                            btn_open.set_valign(Gtk.Align.CENTER)
+                            btn_open.connect(
+                                "clicked",
+                                lambda _, u=m.url: self._set_status(self.controller.open_url(u)[1]),
+                            )
+                            row_outer.append(btn_open)
+                        listbox.append(row_outer)
+                btn_dis_broken.set_sensitive(bool(rep.enabled_broken_slugs))
+
+            def _do_check(*, refresh: bool = True) -> None:
+                raw_feeds = feed_entry.get_text().strip()
+                btn_check.set_sensitive(False)
+                btn_dis_broken.set_sensitive(False)
+                status_lbl.set_label(
+                    "Fetching Patch Compatibility feed(s)..." if refresh else "Loading cached compatibility statuses..."
+                )
+
+                def _done(rep: Any) -> None:
+                    state["report"] = rep
+                    btn_check.set_sensitive(True)
+                    _render_rows()
+                    self._refresh_all()
+                    mode_lbl = "cached" if rep.from_cache else "live"
+                    gv_lbl = f" · patch {rep.feed_game_version}" if rep.feed_game_version else ""
+                    if rep.errors and rep.total_feed_entries == 0:
+                        msg = f"Error: {rep.errors[0]}"
+                    elif rep.total_feed_entries == 0:
+                        msg = "No compatibility feed loaded yet. Enter a feed URL or browse a local .json file."
+                    else:
+                        msg = (
+                            f"Checked ({mode_lbl}{gv_lbl}): {len(rep.matches)} matched — "
+                            f"{rep.broken_count} broken, {rep.needs_update_count} needs update, "
+                            f"{rep.updated_count} updated, {rep.compatible_count} compatible."
+                        )
+                    status_lbl.set_label(msg)
+                    self._set_status(msg)
+
+                def _err(msg: str) -> None:
+                    btn_check.set_sensitive(True)
+                    status_lbl.set_label(f"Error: {msg}")
+                    self._set_status(f"Error: {msg}")
+
+                def _worker() -> None:
+                    try:
+                        rep = self.controller.check_compat(
+                            feed_urls=raw_feeds if (refresh and raw_feeds) else None,
+                            refresh=refresh,
+                        )
+                        GLib.idle_add(lambda r=rep: (_done(r), False)[1])
+                    except Exception as exc:
+                        err = str(exc)
+                        GLib.idle_add(lambda m=err: (_err(m), False)[1])
+
+                threading.Thread(target=_worker, daemon=True).start()
+
+            def _pick_json(_: Any) -> None:
+                fd = Gtk.FileDialog(title="Select Community Compatibility JSON Feed")
+
+                def _chosen(d: Any, res: Any) -> None:
+                    try:
+                        gfile = d.open_finish(res)
+                        if gfile is not None and gfile.get_path():
+                            feed_entry.set_text(gfile.get_path())
+                            _do_check(refresh=True)
+                    except Exception:
+                        pass
+
+                fd.open(dlg, None, _chosen)
+
+            def _do_disable_broken(_: Any) -> None:
+                rep = state.get("report")
+                if rep is None or not rep.enabled_broken_slugs:
+                    return
+                res = self.controller.disable_broken_compat_mods(
+                    slugs=list(rep.enabled_broken_slugs)
+                )
+                self._refresh_all()
+                msg = f"Disabled {len(res.succeeded)} broken mod(s)"
+                if res.cascaded:
+                    msg += f" (+ {len(res.cascaded)} dependent(s))"
+                msg += "."
+                status_lbl.set_label(msg)
+                self._set_status(msg)
+                _do_check(refresh=False)
+
+            btn_check.connect("clicked", lambda _: _do_check(refresh=True))
+            btn_browse.connect("clicked", _pick_json)
+            chk_issues.connect("toggled", lambda _: _render_rows())
+            btn_dis_broken.connect("clicked", _do_disable_broken)
+            self._attach_esc_close(dlg)
+            dlg.set_child(outer)
+            dlg.present()
+            _do_check(refresh=bool(feed_entry.get_text().strip()))
 
         def _on_security_scan(self) -> None:
             from llamapkg.security import detect_clamav_binary
@@ -7931,6 +8261,60 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             sec_card.append(_row("Excluded Mods:", self.set_sec_excl_entry))
             content.append(sec_card)
 
+            # Card 6: Patch Compatibility Feeds
+            compat_card = _section("Patch Compatibility Feeds (Broken-Mod Status)")
+            self.set_compat_feeds_entry = Gtk.Entry()
+            self.set_compat_feeds_entry.set_placeholder_text(
+                "https://.../compat-feed.json or local .json path (comma-separated)"
+            )
+            btn_cmp_browse = make_gtk_icon_button(
+                "folder",
+                "Browse...",
+                Gtk,
+                Gdk,
+                GLib,
+                accessible_label="Browse Local Compatibility JSON Feed",
+                tooltip="Choose a local community compatibility JSON file from disk",
+            )
+            btn_cmp_browse.connect(
+                "clicked",
+                lambda _: self._browse_file(
+                    self.set_compat_feeds_entry, "Select Community Compatibility JSON Feed"
+                ),
+            )
+            btn_cmp_test = make_gtk_icon_button(
+                "doctor",
+                "Test Feed",
+                Gtk,
+                Gdk,
+                GLib,
+                accessible_label="Test Compatibility Feed",
+                tooltip="Fetch and validate the configured Patch Compatibility JSON feed(s)",
+            )
+            btn_cmp_test.connect("clicked", lambda _: self._on_test_api("compat"))
+            compat_card.append(
+                _row(
+                    "Feed URL(s) / JSON:",
+                    self.set_compat_feeds_entry,
+                    [btn_cmp_browse, btn_cmp_test],
+                )
+            )
+            self.set_compat_timeout_entry = Gtk.Entry()
+            self.set_compat_timeout_entry.set_placeholder_text("15")
+            compat_card.append(_row("Timeout (seconds):", self.set_compat_timeout_entry))
+
+            self.set_compat_auto_cb = Gtk.CheckButton(
+                label="Highlight broken mods in Doctor and Patch Day Safe Mode"
+            )
+            set_gtk_a11y(
+                self.set_compat_auto_cb,
+                Gtk,
+                label="Highlight broken mods on Patch Day",
+                description="Include feed-flagged broken mods in Doctor diagnostics and Patch Day Safe Mode",
+            )
+            compat_card.append(self.set_compat_auto_cb)
+            content.append(compat_card)
+
             self.settings_feedback_label = Gtk.Label(xalign=0.0, wrap=True)
             self.settings_feedback_label.add_css_class("llamapkg-subtitle")
             content.append(self.settings_feedback_label)
@@ -8007,6 +8391,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             dialog.select_folder(self.window, None, _done)
 
+        def _browse_file(self, target_entry: Any, title: str) -> None:
+            dialog = Gtk.FileDialog(title=title)
+
+            def _done(dlg: Any, res: Any) -> None:
+                try:
+                    gfile = dlg.open_finish(res)
+                    if gfile is not None and gfile.get_path():
+                        target_entry.set_text(gfile.get_path())
+                except Exception:
+                    pass
+
+            dialog.open(self.window, None, _done)
+
         def _on_detect_mods_dir(self) -> None:
             installs = self.controller.detect_installations()
             if not installs:
@@ -8076,6 +8473,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_vt_url_entry.set_text(cfg.security.virustotal_base_url)
             self.set_vt_timeout_entry.set_text(f"{cfg.security.virustotal_timeout_seconds:g}")
             self.set_sec_excl_entry.set_text(", ".join(cfg.security.excluded_slugs))
+            self.set_compat_feeds_entry.set_text(", ".join(cfg.compat.feed_urls))
+            self.set_compat_timeout_entry.set_text(f"{cfg.compat.timeout_seconds:g}")
+            self.set_compat_auto_cb.set_active(bool(cfg.compat.auto_check_on_patch))
             if notify:
                 msg = "Reloaded saved settings from config.toml."
                 self.settings_feedback_label.set_label(msg)
@@ -8107,6 +8507,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     virustotal_base_url=self.set_vt_url_entry.get_text(),
                     virustotal_timeout=self.set_vt_timeout_entry.get_text(),
                     security_excluded_slugs=self.set_sec_excl_entry.get_text(),
+                    compat_feed_urls=self.set_compat_feeds_entry.get_text(),
+                    compat_timeout=self.set_compat_timeout_entry.get_text(),
+                    compat_auto_check=self.set_compat_auto_cb.get_active(),
                 )
                 self._refresh_all()
                 msg = (
@@ -8129,11 +8532,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             vt_key = self.set_vt_key_entry.get_text()
             vt_url = self.set_vt_url_entry.get_text()
             vt_timeout = self.set_vt_timeout_entry.get_text()
+            cmp_feeds = self.set_compat_feeds_entry.get_text()
+            cmp_timeout = self.set_compat_timeout_entry.get_text()
             label_map = {
                 "curseforge": "CurseForge",
                 "patreon": "Patreon",
                 "itch": "itch.io",
                 "virustotal": "VirusTotal",
+                "compat": "Compatibility Feed",
             }
             prov_label = label_map.get(provider, provider.title())
 
@@ -8147,7 +8553,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self._set_status(text)
 
             self._run_bg(
-                f"Testing {prov_label} API...",
+                f"Testing {prov_label}...",
                 lambda: self.controller.test_provider_api(
                     provider,
                     curseforge_api_key=cf_key,
@@ -8159,6 +8565,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     virustotal_api_key=vt_key,
                     virustotal_base_url=vt_url,
                     virustotal_timeout=vt_timeout,
+                    compat_feed_urls=cmp_feeds,
+                    compat_timeout=cmp_timeout,
                 ),
                 _done,
             )

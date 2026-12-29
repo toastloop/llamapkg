@@ -769,6 +769,59 @@ def run_doctor(
             )
         )
 
+    # Check cached Patch Compatibility statuses (strictly offline; zero startup latency).
+    if paths is not None:
+        from llamapkg.compat import load_cached_compat_report
+
+        compat_rep = load_cached_compat_report(db, paths)
+        if compat_rep.total_feed_entries > 0:
+            broken_matches = [m for m in compat_rep.matches if m.status == "broken"]
+            upd_matches = [
+                m for m in compat_rep.matches if m.status == "needs_update" and m.mod_enabled
+            ]
+            for bm in broken_matches:
+                sev = "error" if bm.mod_enabled else "warn"
+                state_tag = "enabled" if bm.mod_enabled else "disabled"
+                detail_bits = [b for b in (bm.notes, bm.version_note) if b]
+                report.findings.append(
+                    DoctorFinding(
+                        severity=sev,  # type: ignore[arg-type]
+                        code="COMPAT_BROKEN",
+                        title=f"Patch-broken mod ({state_tag}): {bm.mod_name} [{bm.mod_slug}]",
+                        detail=" · ".join(detail_bits)
+                        or f"Flagged BROKEN in {bm.feed_name or 'compatibility feed'}.",
+                        hint=(
+                            f"Disable with `llamapkg disable {bm.mod_slug}` or `llamapkg compat disable-broken`."
+                            if bm.mod_enabled
+                            else "Keep disabled until the creator releases a compatible update."
+                        ),
+                    )
+                )
+            for um in upd_matches:
+                detail_bits = [b for b in (um.version_note, um.notes) if b]
+                report.findings.append(
+                    DoctorFinding(
+                        severity="warn",
+                        code="COMPAT_NEEDS_UPDATE",
+                        title=f"Mod needs patch update: {um.mod_name} [{um.mod_slug}]",
+                        detail=" · ".join(detail_bits)
+                        or f"Flagged NEEDS UPDATE in {um.feed_name or 'compatibility feed'}.",
+                        hint=f"Check updates with `llamapkg update` or visit {um.url or 'the creator page'}.",
+                    )
+                )
+            if not broken_matches and not upd_matches:
+                report.findings.append(
+                    DoctorFinding(
+                        severity="ok",
+                        code="COMPAT_OK",
+                        title=(
+                            f"Patch compatibility clean ({len(compat_rep.matches)} matched against "
+                            f"{compat_rep.total_feed_entries} feed entries)"
+                        ),
+                        detail="No enabled mods are flagged broken or outdated in the cached compatibility feed.",
+                    )
+                )
+
     # Check The Sims 4 GameVersion.txt for newly installed EA patches.
     from llamapkg.gameversion import check_game_version
 

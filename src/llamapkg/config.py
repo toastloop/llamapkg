@@ -260,6 +260,38 @@ def normalize_security_exclusions(values: list[str] | str | None) -> list[str]:
     return out
 
 
+def normalize_compat_feed_urls(values: list[str] | str | None) -> list[str]:
+    """Normalize Patch Compatibility feed URLs or local JSON file paths."""
+    if values is None:
+        return []
+    raw_items = [values] if isinstance(values, str) else list(values)
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        for piece in str(item).replace("\n", ",").split(","):
+            cleaned = piece.strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                out.append(cleaned)
+    return out
+
+
+@dataclass(slots=True)
+class CompatConfig:
+    """Configuration for the Patch Compatibility Status Checker (community broken-mod feeds)."""
+
+    feed_urls: list[str] = field(default_factory=list)
+    timeout_seconds: float = 15.0
+    auto_check_on_patch: bool = True
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "feed_urls": list(self.feed_urls),
+            "timeout_seconds": self.timeout_seconds,
+            "auto_check_on_patch": self.auto_check_on_patch,
+        }
+
+
 @dataclass(slots=True)
 class SecurityConfig:
     """Configuration for the 3-Layer Mod Security Scanner."""
@@ -295,6 +327,7 @@ class AppConfig:
     web: WebConfig = field(default_factory=WebConfig)
     ui: UiConfig = field(default_factory=UiConfig)
     security: SecurityConfig = field(default_factory=SecurityConfig)
+    compat: CompatConfig = field(default_factory=CompatConfig)
 
     def to_safe_dict(self) -> dict[str, Any]:
         return {
@@ -310,6 +343,7 @@ class AppConfig:
             "web": self.web.to_safe_dict(),
             "ui": self.ui.to_safe_dict(),
             "security": self.security.to_safe_dict(),
+            "compat": self.compat.to_safe_dict(),
         }
 
 
@@ -409,6 +443,16 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         ),
     )
 
+    compat_raw = raw.get("compat") if isinstance(raw.get("compat"), dict) else {}
+    raw_feeds = compat_raw.get("feed_urls")
+    compat = CompatConfig(
+        feed_urls=normalize_compat_feed_urls(
+            raw_feeds if isinstance(raw_feeds, (list, str)) else None
+        ),
+        timeout_seconds=float(compat_raw.get("timeout_seconds") or 15.0),
+        auto_check_on_patch=bool(compat_raw.get("auto_check_on_patch", True)),
+    )
+
     # Environment overrides take precedence over config.toml.
     if environ.get("LLAMAPKG_MODS_DIR"):
         mods_dir = Path(environ["LLAMAPKG_MODS_DIR"]).expanduser()
@@ -458,6 +502,8 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         security.virustotal_api_key = env_vt_key.strip()
     if environ.get("LLAMAPKG_VIRUSTOTAL_BASE_URL"):
         security.virustotal_base_url = environ["LLAMAPKG_VIRUSTOTAL_BASE_URL"].strip().rstrip("/")
+    if environ.get("LLAMAPKG_COMPAT_FEED_URLS"):
+        compat.feed_urls = normalize_compat_feed_urls(environ["LLAMAPKG_COMPAT_FEED_URLS"])
 
     return AppConfig(
         mods_dir=mods_dir,
@@ -470,6 +516,7 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         web=web,
         ui=ui,
         security=security,
+        compat=compat,
     )
 
 
@@ -526,6 +573,14 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
     if excl:
         formatted = ", ".join(_toml_escape(s) for s in excl)
         lines.append(f"excluded_slugs = [{formatted}]")
+    lines.append("")
+    lines.append("[compat]")
+    compat_feeds = normalize_compat_feed_urls(config.compat.feed_urls)
+    if compat_feeds:
+        formatted_feeds = ", ".join(_toml_escape(u) for u in compat_feeds)
+        lines.append(f"feed_urls = [{formatted_feeds}]")
+    lines.append(f"timeout_seconds = {float(config.compat.timeout_seconds):g}")
+    lines.append(f"auto_check_on_patch = {'true' if config.compat.auto_check_on_patch else 'false'}")
     lines.append("")
 
     content = "\n".join(lines)
@@ -607,11 +662,18 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
         config.security.virustotal_timeout_seconds = float(value)
     elif normalized == "security.excluded_slugs":
         config.security.excluded_slugs = normalize_security_exclusions(value)
+    elif normalized == "compat.feed_urls":
+        config.compat.feed_urls = normalize_compat_feed_urls(value)
+    elif normalized == "compat.timeout_seconds":
+        config.compat.timeout_seconds = float(value)
+    elif normalized == "compat.auto_check_on_patch":
+        config.compat.auto_check_on_patch = value.strip().lower() in {"1", "true", "yes", "on"}
     else:
         supported = (
             "mods_dir, tray_dir, deploy_mode, browser_downloads_dir, ui.toolkit, "
             "security.scan_on_install, security.virustotal_api_key, security.virustotal_base_url, "
             "security.virustotal_timeout_seconds, security.excluded_slugs, "
+            "compat.feed_urls, compat.timeout_seconds, compat.auto_check_on_patch, "
             "curseforge.api_key, curseforge.base_url, curseforge.game_id, "
             "curseforge.user_agent, curseforge.timeout_seconds, "
             "patreon.access_token, patreon.base_url, patreon.user_agent, patreon.timeout_seconds, "
@@ -621,6 +683,25 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
 
     save_config(config, paths)
     return config
+
+
+def add_compat_feed(feed_url: str, paths: AppPaths) -> list[str]:
+    """Add a Patch Compatibility feed URL or local JSON path to `[compat] feed_urls`."""
+    config = load_config(paths, env={})
+    merged = normalize_compat_feed_urls([*config.compat.feed_urls, feed_url])
+    config.compat.feed_urls = merged
+    save_config(config, paths)
+    return merged
+
+
+def remove_compat_feed(feed_url: str, paths: AppPaths) -> list[str]:
+    """Remove a Patch Compatibility feed URL or local JSON path from `[compat] feed_urls`."""
+    config = load_config(paths, env={})
+    target = feed_url.strip()
+    remaining = [u for u in normalize_compat_feed_urls(config.compat.feed_urls) if u != target]
+    config.compat.feed_urls = remaining
+    save_config(config, paths)
+    return remaining
 
 
 def add_security_exclusion(slug: str, paths: AppPaths) -> list[str]:

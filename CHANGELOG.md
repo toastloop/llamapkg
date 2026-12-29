@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Patch Compatibility Status Checker (Community Broken-Mod Feeds):** Added zero-dependency `llamapkg.compat` supporting user-configured remote `http(s)://` JSON feeds or local `.json` files with multi-signal matching (CurseForge ID, URL/alt-links, slug, filename glob, name), smart `fixed_version` comparison (auto-elevating `UPDATED` to `UPDATE` when the installed version is older), offline disk caching (`compat_cache.json`), `BROKEN` / `UPDATE` / `UPDATED` / `COMPATIBLE` badges on Qt6 & GTK4 Mod cards, `CompatCheckDialog` / GTK4 dialog (under `Scanners ▾`), Settings **Patch Compatibility Feeds** card with **Test Feed** button, Doctor (`COMPAT_BROKEN`/`COMPAT_NEEDS_UPDATE`/`COMPAT_OK`), Patch Day Safe Mode auto-inclusion of feed-flagged broken mods, TUI `K` overlay, and `llamapkg compat check|feeds|disable-broken` + `llamapkg api check compat`.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

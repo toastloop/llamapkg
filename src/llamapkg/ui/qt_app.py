@@ -180,6 +180,7 @@ class _ModCardWidget(QtWidgets.QFrame):
         cover_path: Path | None,
         *,
         selected: bool = False,
+        compat_match: Any = None,
         parent: QtWidgets.QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -252,6 +253,28 @@ class _ModCardWidget(QtWidgets.QFrame):
             f"color: {PALETTE['emerald_light'] if mod.enabled else PALETTE['text_muted']}; font-weight: 700; font-size: 11px;"
         )
         meta_row.addWidget(state_lbl)
+        if compat_match is not None and compat_match.status != "unknown":
+            c_colors = {
+                "broken": (PALETTE["coral"], PALETTE["coral_tint"]),
+                "needs_update": (PALETTE["amber_light"], PALETTE["amber_tint"]),
+                "updated": (PALETTE["sky"], PALETTE["sky_tint"]),
+                "compatible": (PALETTE["emerald_light"], PALETTE["emerald_tint"]),
+            }
+            fg_c, bg_c = c_colors.get(
+                compat_match.status, (PALETTE["text_secondary"], PALETTE["bg_input"])
+            )
+            compat_pill = QtWidgets.QLabel(compat_match.badge_label)
+            compat_pill.setStyleSheet(
+                f"color: {fg_c}; background-color: {bg_c}; border: 1px solid {fg_c}; "
+                "border-radius: 6px; padding: 1px 6px; font-size: 10px; font-weight: 700;"
+            )
+            tip_parts = [
+                f"Patch status: {compat_match.badge_label}",
+                compat_match.version_note or "",
+                compat_match.notes or "",
+            ]
+            compat_pill.setToolTip("\n".join(p for p in tip_parts if p))
+            meta_row.addWidget(compat_pill)
         meta_row.addStretch(1)
         src_lbl = QtWidgets.QLabel(f"{mod.source_provider} · {len(mod.files)}f")
         src_lbl.setStyleSheet(f"color: {PALETTE['sky']}; font-size: 11px;")
@@ -3364,6 +3387,314 @@ class DuplicatesDialog(QtWidgets.QDialog):
             )
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
+
+
+class CompatCheckDialog(QtWidgets.QDialog):
+    """Patch Compatibility Status Checker dialog (Community Broken-Mod JSON Feeds)."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        parent: QtWidgets.QWidget | None = None,
+        *,
+        on_changed: Callable[[], None] | None = None,
+        auto_check: bool = True,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.on_changed = on_changed
+        self._workers: list[_WorkerThread] = []
+        self._report: Any = None
+        self._shown_matches: list[Any] = []
+
+        self.setWindowTitle(f"Patch Compatibility Status Checker — {__app_name__}")
+        self.resize(980, 600)
+        set_qt_a11y(
+            self,
+            name="Patch Compatibility Status Checker",
+            description="Cross-reference installed mods against community broken-mod compatibility JSON feeds",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        intro = QtWidgets.QLabel(
+            "Cross-reference your installed mods against a community compatibility JSON feed URL "
+            "(such as a Scarlet's Realm-style broken-mod list) or a local .json file. "
+            "Results are cached locally for instant badges on Mod cards, Doctor, and Patch Day Safe Mode."
+        )
+        intro.setObjectName("BannerSubtitle")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        top = QtWidgets.QHBoxLayout()
+        top.setSpacing(8)
+        self.feed_input = QtWidgets.QLineEdit(", ".join(self.controller.config.compat.feed_urls))
+        self.feed_input.setPlaceholderText(
+            "https://.../compat-feed.json or local path (comma-separated for multiple feeds)"
+        )
+        set_qt_a11y(
+            self.feed_input,
+            name="Compatibility Feed URL or File",
+            description="One or more http(s):// JSON feed URLs or local .json file paths",
+        )
+        top.addWidget(self.feed_input, 1)
+
+        btn_browse = _make_btn(
+            "Browse JSON...",
+            "folder",
+            description="Select a local community compatibility JSON file from disk",
+        )
+        btn_browse.clicked.connect(self._on_browse_json)
+        top.addWidget(btn_browse)
+
+        self.only_issues_cb = QtWidgets.QCheckBox("Only broken / needs update")
+        set_qt_a11y(
+            self.only_issues_cb,
+            name="Show only compatibility issues",
+            description="Filter the table to show only mods flagged BROKEN or UPDATE",
+        )
+        self.only_issues_cb.toggled.connect(lambda _: self._render_table())
+        top.addWidget(self.only_issues_cb)
+
+        self.btn_check = _make_btn(
+            "Check Feed",
+            "update",
+            variant="primary",
+            description="Fetch the compatibility feed(s), update the local cache, and refresh mod badges",
+            shortcut="F5",
+        )
+        self.btn_check.setShortcut(QtGui.QKeySequence("F5"))
+        self.btn_check.clicked.connect(lambda: self.start_check(refresh=True))
+        top.addWidget(self.btn_check)
+        root.addLayout(top)
+
+        self.table = QtWidgets.QTableWidget(0, 6)
+        self.table.setItemDelegate(_NoFocusDelegate(self.table))
+        self.table.setAlternatingRowColors(True)
+        self.table.setWordWrap(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.setHorizontalHeaderLabels(
+            ["Status", "Mod", "State", "Installed / Fix", "Creator", "Notes"]
+        )
+        self.table.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.itemSelectionChanged.connect(self._sync_buttons)
+        hdr = self.table.horizontalHeader()
+        hdr.setHighlightSections(False)
+        hdr.setStretchLastSection(False)
+        hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Interactive)
+        hdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(1, 210)
+        set_qt_a11y(
+            self.table,
+            name="Patch compatibility results table",
+            description="Matched mods and their compatibility verdicts from the configured community feed",
+        )
+        root.addWidget(self.table, 1)
+
+        self.feedback_label = QtWidgets.QLabel(
+            "Enter a compatibility JSON feed URL or browse a local .json file, then click 'Check Feed'."
+        )
+        self.feedback_label.setObjectName("BannerSubtitle")
+        self.feedback_label.setWordWrap(True)
+        root.addWidget(self.feedback_label)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.setSpacing(8)
+        self.btn_disable_broken = _make_btn(
+            "Disable Broken Mods",
+            "warning",
+            variant="danger",
+            description="Safely disable all enabled mods flagged BROKEN (plus transitive dependents)",
+        )
+        self.btn_disable_broken.setEnabled(False)
+        self.btn_disable_broken.clicked.connect(self.disable_broken)
+        bar.addWidget(self.btn_disable_broken)
+
+        self.btn_open_link = _make_btn(
+            "Open Feed / Mod Link",
+            "open",
+            description="Open the selected mod's creator or feed link in your browser",
+        )
+        self.btn_open_link.setEnabled(False)
+        self.btn_open_link.clicked.connect(self._on_open_selected_link)
+        bar.addWidget(self.btn_open_link)
+        bar.addStretch(1)
+
+        btn_close = _make_plain_btn(
+            "Close",
+            description="Close the Patch Compatibility Status Checker dialog",
+            shortcut="Esc",
+        )
+        btn_close.clicked.connect(self.accept)
+        bar.addWidget(btn_close)
+        root.addLayout(bar)
+
+        if auto_check:
+            has_feeds = bool(self.feed_input.text().strip())
+            self.start_check(refresh=has_feeds)
+
+    def _on_browse_json(self) -> None:
+        path_str, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Select Community Compatibility JSON Feed",
+            str(Path.home()),
+            "JSON Feeds (*.json);;All Files (*)",
+        )
+        if path_str:
+            self.feed_input.setText(path_str)
+            self.start_check(refresh=True)
+
+    def start_check(self, *, refresh: bool = True, sync: bool = False) -> None:
+        raw_feeds = self.feed_input.text().strip()
+
+        def _work() -> Any:
+            return self.controller.check_compat(
+                feed_urls=raw_feeds if (refresh and raw_feeds) else None,
+                refresh=refresh,
+            )
+
+        if sync:
+            self._populate(_work())
+            return
+
+        self.btn_check.setEnabled(False)
+        self.btn_disable_broken.setEnabled(False)
+        self.feedback_label.setText(
+            "Fetching Patch Compatibility feed(s)..." if refresh else "Loading cached compatibility statuses..."
+        )
+        worker = _WorkerThread(_work, self)
+        self._workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._workers:
+                self._workers.remove(worker)
+            self.btn_check.setEnabled(True)
+
+        def _ok(rep: Any) -> None:
+            _cleanup()
+            self._populate(rep)
+
+        def _err(msg: str) -> None:
+            _cleanup()
+            self.feedback_label.setText(f"Error: {msg}")
+
+        worker.finished_ok.connect(_ok)
+        worker.failed.connect(_err)
+        worker.start()
+
+    def _populate(self, rep: Any) -> None:
+        self._report = rep
+        self._render_table()
+        if self.on_changed is not None:
+            self.on_changed()
+        mode_lbl = "cached" if rep.from_cache else "live"
+        gv_lbl = f" · patch {rep.feed_game_version}" if rep.feed_game_version else ""
+        if rep.errors and rep.total_feed_entries == 0:
+            msg = f"Error: {rep.errors[0]}"
+        elif rep.total_feed_entries == 0:
+            msg = "No compatibility feed loaded yet. Enter a feed URL or browse a local .json file."
+        else:
+            msg = (
+                f"Checked ({mode_lbl}{gv_lbl}): {len(rep.matches)} matched of {rep.total_installed_mods} mod(s) — "
+                f"{rep.broken_count} broken, {rep.needs_update_count} needs update, "
+                f"{rep.updated_count} updated, {rep.compatible_count} compatible."
+            )
+            if rep.errors:
+                msg += f" ({len(rep.errors)} feed error(s))"
+        self.feedback_label.setText(msg)
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "statusBar"):
+            parent.statusBar().showMessage(msg)
+
+    def _render_table(self) -> None:
+        rep = self._report
+        if rep is None:
+            self._shown_matches = []
+            self.table.setRowCount(0)
+            self._sync_buttons()
+            return
+        only_issues = self.only_issues_cb.isChecked()
+        shown = [
+            m
+            for m in rep.matches
+            if (not only_issues or m.status in {"broken", "needs_update"})
+        ]
+        self._shown_matches = shown
+        self.table.setRowCount(len(shown))
+        color_map = {
+            "broken": PALETTE["coral"],
+            "needs_update": PALETTE["amber_light"],
+            "updated": PALETTE["sky"],
+            "compatible": PALETTE["emerald_light"],
+            "unknown": PALETTE["text_muted"],
+        }
+        for r, m in enumerate(shown):
+            st_item = QtWidgets.QTableWidgetItem(m.badge_label)
+            st_item.setForeground(QtGui.QColor(color_map.get(m.status, PALETTE["text_secondary"])))
+            mod_item = QtWidgets.QTableWidgetItem(f"{m.mod_name} ({m.mod_slug})")
+            en_item = QtWidgets.QTableWidgetItem("ON" if m.mod_enabled else "OFF")
+            en_item.setForeground(
+                QtGui.QColor(PALETTE["emerald_light"] if m.mod_enabled else PALETTE["text_muted"])
+            )
+            ver_txt = f"{m.installed_version or '?'} → {m.fixed_version}" if m.fixed_version else (m.installed_version or "-")
+            ver_item = QtWidgets.QTableWidgetItem(ver_txt)
+            cr_item = QtWidgets.QTableWidgetItem(m.creator or "-")
+            note_bits = [b for b in (m.version_note, m.notes) if b]
+            note_txt = " · ".join(note_bits) or f"Matched by {m.matched_by}"
+            note_item = QtWidgets.QTableWidgetItem(note_txt)
+            note_item.setToolTip(note_txt)
+            for c, cell in enumerate((st_item, mod_item, en_item, ver_item, cr_item, note_item)):
+                self.table.setItem(r, c, cell)
+        self._sync_buttons()
+
+    def _sync_buttons(self) -> None:
+        has_broken = self._report is not None and bool(self._report.enabled_broken_slugs)
+        self.btn_disable_broken.setEnabled(has_broken)
+        row = self.table.currentRow()
+        has_link = 0 <= row < len(self._shown_matches) and bool(self._shown_matches[row].url)
+        self.btn_open_link.setEnabled(has_link)
+
+    def _on_open_selected_link(self) -> None:
+        row = self.table.currentRow()
+        if 0 <= row < len(self._shown_matches) and self._shown_matches[row].url:
+            _, msg = self.controller.open_url(self._shown_matches[row].url)
+            self.feedback_label.setText(msg)
+
+    def disable_broken(self, *, skip_confirm: bool = False) -> int:
+        if self._report is None or not self._report.enabled_broken_slugs:
+            return 0
+        slugs = list(self._report.enabled_broken_slugs)
+        if not skip_confirm:
+            ans = QtWidgets.QMessageBox.question(
+                self,
+                "Disable Broken Mods",
+                f"Safely disable {len(slugs)} enabled mod(s) flagged BROKEN "
+                f"({', '.join(slugs[:6])}) plus any dependent mods?",
+            )
+            if ans != QtWidgets.QMessageBox.StandardButton.Yes:
+                return 0
+        res = self.controller.disable_broken_compat_mods(slugs=slugs)
+        if self.on_changed is not None:
+            self.on_changed()
+        self.start_check(refresh=False, sync=skip_confirm)
+        msg = f"Disabled {len(res.succeeded)} broken mod(s)"
+        if res.cascaded:
+            msg += f" (+ {len(res.cascaded)} dependent(s))"
+        msg += "."
+        self.feedback_label.setText(msg)
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "statusBar"):
+            parent.statusBar().showMessage(msg)
+        return len(res.succeeded)
 
 
 class SecurityScanDialog(QtWidgets.QDialog):
@@ -6822,12 +7153,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         cols = max(2, min(4, max(1, (self.width() - 80) // 250)))
         for c in range(cols):
             self.mods_grid_layout.setColumnStretch(c, 1)
+        compat_map = self.controller.get_cached_compat_map()
         for idx, mod in enumerate(mods):
             cover_path = self.controller.get_mod_cover_path(mod.slug)
             card = _ModCardWidget(
                 mod,
                 cover_path,
                 selected=(mod.slug in self._selected_grid_slugs),
+                compat_match=compat_map.get(mod.slug.lower()),
                 parent=self.mods_grid_container,
             )
             card.clicked_with_modifiers.connect(self._on_select_grid_card)
@@ -7765,6 +8098,13 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         _add_menu_action(
             scan_menu,
+            "Patch Compatibility Check...",
+            "update",
+            self._on_compat_check,
+            tooltip="Cross-reference installed mods against community broken-mod / patch compatibility JSON feeds",
+        )
+        _add_menu_action(
+            scan_menu,
             "3-Layer Security Scan...",
             "doctor",
             self._on_security_scan,
@@ -7922,6 +8262,15 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self,
             on_changed=self.refresh_all,
             auto_scan=True,
+        )
+        dialog.exec()
+
+    def _on_compat_check(self) -> None:
+        dialog = CompatCheckDialog(
+            self.controller,
+            self,
+            on_changed=self.refresh_all,
+            auto_check=True,
         )
         dialog.exec()
 
@@ -8903,6 +9252,61 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         sec_form.addRow("Excluded Mods:", self.set_sec_excl_input)
         layout.addWidget(sec_box)
 
+        # Group 6: Patch Compatibility Feeds
+        compat_box = QtWidgets.QGroupBox("Patch Compatibility Feeds (Broken-Mod Status)")
+        compat_form = QtWidgets.QFormLayout(compat_box)
+        compat_form.setSpacing(8)
+
+        cmp_row = QtWidgets.QHBoxLayout()
+        cmp_row.setSpacing(6)
+        self.set_compat_feeds_input = QtWidgets.QLineEdit()
+        self.set_compat_feeds_input.setPlaceholderText(
+            "https://.../compat-feed.json or local .json path (comma-separated)"
+        )
+        set_qt_a11y(
+            self.set_compat_feeds_input,
+            name="Patch Compatibility Feed URLs",
+            description="Comma-separated http(s):// JSON feed URLs or local .json file paths for community broken-mod tracking",
+        )
+        cmp_row.addWidget(self.set_compat_feeds_input, 1)
+        btn_cmp_browse = _make_btn(
+            "Browse...",
+            "folder",
+            accessible_name="Browse Local Compatibility JSON Feed",
+            description="Choose a local community compatibility JSON file from disk",
+        )
+        btn_cmp_browse.clicked.connect(self._on_browse_compat_feed)
+        cmp_row.addWidget(btn_cmp_browse)
+        btn_cmp_test = _make_btn(
+            "Test Feed",
+            "doctor",
+            accessible_name="Test Compatibility Feed",
+            description="Fetch and validate the configured Patch Compatibility JSON feed(s)",
+        )
+        btn_cmp_test.clicked.connect(lambda: self._on_test_api("compat"))
+        cmp_row.addWidget(btn_cmp_test)
+        compat_form.addRow("Feed URL(s) / JSON:", cmp_row)
+
+        self.set_compat_timeout_input = QtWidgets.QLineEdit()
+        self.set_compat_timeout_input.setPlaceholderText("15")
+        set_qt_a11y(
+            self.set_compat_timeout_input,
+            name="Compatibility Feed Timeout",
+            description="HTTP timeout in seconds when fetching remote Patch Compatibility feeds",
+        )
+        compat_form.addRow("Timeout (seconds):", self.set_compat_timeout_input)
+
+        self.set_compat_auto_cb = QtWidgets.QCheckBox(
+            "Highlight broken mods in Doctor and Patch Day Safe Mode"
+        )
+        set_qt_a11y(
+            self.set_compat_auto_cb,
+            name="Highlight broken mods on Patch Day",
+            description="Include feed-flagged broken mods in Doctor diagnostics and Patch Day Safe Mode",
+        )
+        compat_form.addRow("Patch Day Integration:", self.set_compat_auto_cb)
+        layout.addWidget(compat_box)
+
         self.settings_feedback_label = QtWidgets.QLabel("")
         self.settings_feedback_label.setObjectName("BannerSubtitle")
         self.settings_feedback_label.setWordWrap(True)
@@ -8952,6 +9356,16 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         chosen = QtWidgets.QFileDialog.getExistingDirectory(self, title, start)
         if chosen:
             target_input.setText(chosen)
+
+    def _on_browse_compat_feed(self) -> None:
+        chosen, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Select Community Compatibility JSON Feed",
+            str(Path.home()),
+            "JSON Feeds (*.json);;All Files (*)",
+        )
+        if chosen:
+            self.set_compat_feeds_input.setText(chosen)
 
     def _on_detect_mods_dir(self) -> None:
         installs = self.controller.detect_installations()
@@ -9018,6 +9432,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.set_vt_url_input.setText(cfg.security.virustotal_base_url)
         self.set_vt_timeout_input.setText(f"{cfg.security.virustotal_timeout_seconds:g}")
         self.set_sec_excl_input.setText(", ".join(cfg.security.excluded_slugs))
+        self.set_compat_feeds_input.setText(", ".join(cfg.compat.feed_urls))
+        self.set_compat_timeout_input.setText(f"{cfg.compat.timeout_seconds:g}")
+        self.set_compat_auto_cb.setChecked(bool(cfg.compat.auto_check_on_patch))
         if notify:
             msg = "Reloaded saved settings from config.toml."
             self.settings_feedback_label.setText(msg)
@@ -9047,6 +9464,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 virustotal_base_url=self.set_vt_url_input.text(),
                 virustotal_timeout=self.set_vt_timeout_input.text(),
                 security_excluded_slugs=self.set_sec_excl_input.text(),
+                compat_feed_urls=self.set_compat_feeds_input.text(),
+                compat_timeout=self.set_compat_timeout_input.text(),
+                compat_auto_check=self.set_compat_auto_cb.isChecked(),
             )
             self.refresh_all()
             msg = (
@@ -9068,11 +9488,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         vt_key = self.set_vt_key_input.text()
         vt_url = self.set_vt_url_input.text()
         vt_timeout = self.set_vt_timeout_input.text()
+        cmp_feeds = self.set_compat_feeds_input.text()
+        cmp_timeout = self.set_compat_timeout_input.text()
         label_map = {
             "curseforge": "CurseForge",
             "patreon": "Patreon",
             "itch": "itch.io",
             "virustotal": "VirusTotal",
+            "compat": "Compatibility Feed",
         }
         prov_label = label_map.get(provider, provider.title())
 
@@ -9086,7 +9509,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(text)
 
         self._run_async(
-            f"Testing {prov_label} API...",
+            f"Testing {prov_label}...",
             lambda: self.controller.test_provider_api(
                 provider,
                 curseforge_api_key=cf_key,
@@ -9098,6 +9521,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 virustotal_api_key=vt_key,
                 virustotal_base_url=vt_url,
                 virustotal_timeout=vt_timeout,
+                compat_feed_urls=cmp_feeds,
+                compat_timeout=cmp_timeout,
             ),
             _done,
         )

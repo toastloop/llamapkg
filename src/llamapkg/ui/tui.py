@@ -104,6 +104,8 @@ class LlamaPkgTUI:
         self.showing_cas_check: bool = False
         self.cached_security_scan: Any = None
         self.showing_security_scan: bool = False
+        self.cached_compat: Any = None
+        self.showing_compat: bool = False
         self.showing_priorities: bool = False
         self.showing_packs: bool = False
         self.showing_saves: bool = False
@@ -425,10 +427,12 @@ class LlamaPkgTUI:
             return " [r]RescanBrokenCC [D]TrashBrokenErrors [b/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2 and self.showing_cas_check:
             return " [f/Enter]QuickFix [r]RescanCASCC [c/Esc]BackToDoctor [?]Help [q]Quit"
+        if self.tab == 2 and self.showing_compat:
+            return " [r]RefreshFeed [D]DisableBroken [K/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2 and self.showing_security_scan:
             return " [r]RescanSecurity [D]QuarantineCritical [s/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2:
-            return " [r]RunDoctor [s]Security [d]Dups [p]Poly [b]BrokenCC [c]CASMeshes [F]FixAll [?]Help"
+            return " [r]RunDoctor [K]Compat [s]Security [d]Dups [p]Poly [b]BrokenCC [c]CASMeshes [F]FixAll [?]Help"
         if self.tab == 3 and self.showing_priorities:
             return " [+]/[-]Priority±100 [0]Reset500 [S]SyncResourceCfg [P/Esc]BackToConflicts [?]Help [q]Quit"
         if self.tab == 3:
@@ -792,6 +796,37 @@ class LlamaPkgTUI:
                 details = [
                     f"Broken CC & Wrong-Game Scanner: {cur_detail}",
                     "Keys: [D] move broken error files to Trash  [r] rescan  [b/Esc] back to Doctor",
+                ]
+                return rows, details
+
+            if self.showing_compat:
+                if self.cached_compat is None:
+                    self.cached_compat = self.controller.check_compat(refresh=False)
+                cre = self.cached_compat
+                for cm in cre.matches:
+                    state = "ON " if cm.mod_enabled else "OFF"
+                    ver = f" ({cm.installed_version or '?'} -> {cm.fixed_version})" if cm.fixed_version else ""
+                    rows.append(
+                        (
+                            f"[{cm.badge_label:10.10s}] {state} {cm.mod_slug:18.18s} | {cm.mod_name}{ver}",
+                            curses.A_BOLD if cm.status == "broken" else 0,
+                        )
+                    )
+                if not rows:
+                    msg = (
+                        "No cached compatibility feed yet. Configure a feed URL in Settings or press [r] to refresh."
+                        if cre.total_feed_entries == 0
+                        else f"[OK] {cre.total_feed_entries} feed entries checked: 0 mod matches."
+                    )
+                    rows.append((msg, 0))
+                cur_det = (
+                    (cre.matches[self.selected].notes or cre.matches[self.selected].version_note or "")
+                    if cre.matches and 0 <= self.selected < len(cre.matches)
+                    else f"{cre.broken_count} broken, {cre.needs_update_count} needs update, {cre.compatible_count} compatible."
+                )
+                details = [
+                    f"Patch Compatibility Checker: {cur_det}",
+                    "Keys: [D] disable broken mods  [r] refresh feed  [K/Esc] back to Doctor",
                 ]
                 return rows, details
 
@@ -1824,6 +1859,46 @@ class LlamaPkgTUI:
                     self.status_message = "Opened Duplicate Finder."
                 else:
                     self.status_message = "Returned to Doctor."
+            elif ch == ord("K") or (self.showing_compat and ch == 27):
+                self.showing_compat = not self.showing_compat
+                if self.showing_compat:
+                    self.showing_duplicates = False
+                    self.showing_poly_scan = False
+                    self.showing_health_scan = False
+                    self.showing_cas_check = False
+                    self.showing_security_scan = False
+                self.selected = 0
+                self.scroll = 0
+                if self.showing_compat:
+                    has_feeds = bool(self.controller.config.compat.feed_urls)
+                    self.cached_compat = self.controller.check_compat(refresh=has_feeds)
+                    self.status_message = (
+                        f"Patch Compatibility: {self.cached_compat.broken_count} broken, "
+                        f"{self.cached_compat.needs_update_count} needs update, "
+                        f"{len(self.cached_compat.matches)} matched."
+                    )
+                else:
+                    self.status_message = "Returned to Doctor."
+            elif self.showing_compat and ch == ord("r"):
+                self.cached_compat = self.controller.check_compat(refresh=True)
+                self.selected = 0
+                self.scroll = 0
+                self.status_message = (
+                    f"Refreshed Compatibility: {self.cached_compat.broken_count} broken, "
+                    f"{self.cached_compat.needs_update_count} needs update."
+                )
+            elif self.showing_compat and ch == ord("D"):
+                cre = self.cached_compat or self.controller.check_compat(refresh=False)
+                if not cre.enabled_broken_slugs:
+                    self.status_message = "No enabled broken mods to disable."
+                    return
+                res = self.controller.disable_broken_compat_mods(slugs=list(cre.enabled_broken_slugs))
+                self.cached_compat = self.controller.check_compat(refresh=False)
+                self.status_message = (
+                    f"Disabled {len(res.succeeded)} broken mod(s)"
+                    + (f" (+ {len(res.cascaded)} dependent(s))" if res.cascaded else "")
+                    + "."
+                )
             elif ch == ord("s") or (self.showing_security_scan and ch == 27):
                 self.showing_security_scan = not self.showing_security_scan
                 if self.showing_security_scan:
@@ -1831,6 +1906,7 @@ class LlamaPkgTUI:
                     self.showing_poly_scan = False
                     self.showing_health_scan = False
                     self.showing_cas_check = False
+                    self.showing_compat = False
                 self.selected = 0
                 self.scroll = 0
                 if self.showing_security_scan:

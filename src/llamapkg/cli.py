@@ -275,6 +275,10 @@ def _cmd_config(args: argparse.Namespace, paths: AppPaths, config: AppConfig) ->
             print(f"  security.vt_timeout:   {config.security.virustotal_timeout_seconds:g}s")
             excl_str = ", ".join(config.security.excluded_slugs) or "(none)"
             print(f"  security.excluded:     {excl_str}")
+            feeds_str = ", ".join(config.compat.feed_urls) or "(none)"
+            print(f"  compat.feed_urls:      {feeds_str}")
+            print(f"  compat.timeout:        {config.compat.timeout_seconds:g}s")
+            print(f"  compat.auto_on_patch:  {config.compat.auto_check_on_patch}")
             print(f"  ui.toolkit:            {config.ui.toolkit}")
         return 0
 
@@ -2499,6 +2503,10 @@ def _cmd_api_check(args: argparse.Namespace, paths: AppPaths, config: AppConfig)
         from llamapkg.security import test_virustotal_api
 
         diag = test_virustotal_api(config.security)
+    elif args.provider == "compat":
+        from llamapkg.compat import test_compat_feeds
+
+        diag = test_compat_feeds(config.compat)
     else:
         registry = build_default_registry()
         provider = registry.create(args.provider, config)
@@ -4176,6 +4184,147 @@ def _cmd_security(args: argparse.Namespace, paths: AppPaths, config: AppConfig) 
     return 1 if (report.has_blocking_threats and not getattr(args, "trash", False)) else 0
 
 
+def _cmd_compat(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    from llamapkg.compat import check_mod_compatibility
+    from llamapkg.config import add_compat_feed, load_config, remove_compat_feed, save_config
+
+    action = getattr(args, "compat_action", "check")
+    if action == "feeds":
+        add_url = getattr(args, "add", None)
+        rm_url = getattr(args, "remove", None)
+        clear_all = bool(getattr(args, "clear", False))
+        if add_url:
+            feeds = add_compat_feed(add_url, paths)
+            msg = f"Added compatibility feed: {add_url}"
+        elif rm_url:
+            feeds = remove_compat_feed(rm_url, paths)
+            msg = f"Removed compatibility feed: {rm_url}"
+        elif clear_all:
+            cfg_file = load_config(paths, env={})
+            cfg_file.compat.feed_urls = []
+            save_config(cfg_file, paths)
+            feeds = []
+            msg = "Cleared all configured compatibility feeds."
+        else:
+            feeds = list(config.compat.feed_urls)
+            msg = None
+
+        if _use_json(args):
+            _print_json({"feed_urls": feeds})
+        else:
+            if msg:
+                print(msg)
+            if not feeds:
+                print("No Patch Compatibility feeds configured.")
+                print("Add one with: llamapkg compat feeds --add <https://...json-or-local-file>")
+            else:
+                print(f"Configured Patch Compatibility feeds ({len(feeds)}):")
+                for idx, u in enumerate(feeds, 1):
+                    print(f"  {idx}. {u}")
+        return 0
+
+    db = Database(paths.db_file)
+    explicit_feeds = getattr(args, "feed", None) or None
+
+    if action == "disable-broken":
+        refresh = not bool(getattr(args, "offline", False)) and bool(
+            explicit_feeds or config.compat.feed_urls
+        )
+        rep = check_mod_compatibility(
+            db,
+            paths,
+            config.compat,
+            feed_urls=explicit_feeds,
+            refresh=refresh,
+        )
+        broken_slugs = rep.enabled_broken_slugs
+        dry_run = bool(getattr(args, "dry_run", False))
+        cascaded_slugs: list[str] = []
+        disabled_slugs: list[str] = []
+
+        if broken_slugs:
+            dep_pairs = find_transitive_dependents(db, broken_slugs, enabled_only=True)
+            cascaded_slugs = [d.slug for d, _ in dep_pairs]
+            all_slugs = [*broken_slugs, *[s for s in cascaded_slugs if s not in broken_slugs]]
+            if not dry_run:
+                mgr, _ = _make_manager(args, paths, config)
+                for slug in all_slugs:
+                    mod = db.get_mod(slug)
+                    if mod is not None and mod.enabled:
+                        mgr.disable(slug)
+                        disabled_slugs.append(slug)
+
+        if _use_json(args):
+            _print_json(
+                {
+                    "dry_run": dry_run,
+                    "broken_slugs": broken_slugs,
+                    "cascaded_dependents": cascaded_slugs,
+                    "disabled_slugs": disabled_slugs,
+                    "report": rep.to_dict(),
+                }
+            )
+            return 0
+
+        if not broken_slugs:
+            print("No enabled mods are flagged BROKEN in the compatibility feed.")
+            return 0
+        verb = "Would disable" if dry_run else "Disabled"
+        print(f"{verb} {len(broken_slugs)} broken mod(s): {', '.join(broken_slugs)}")
+        if cascaded_slugs:
+            print(f"  + {len(cascaded_slugs)} dependent mod(s): {', '.join(cascaded_slugs)}")
+        return 0
+
+    # Default action: check
+    offline = bool(getattr(args, "offline", False))
+    rep = check_mod_compatibility(
+        db,
+        paths,
+        config.compat,
+        feed_urls=explicit_feeds,
+        refresh=not offline,
+    )
+    only_issues = bool(getattr(args, "only_issues", False))
+    shown = [
+        m for m in rep.matches if (not only_issues or m.status in {"broken", "needs_update"})
+    ]
+
+    if _use_json(args):
+        payload = rep.to_dict()
+        if only_issues:
+            payload["matches"] = [m.to_dict() for m in shown]
+        _print_json(payload)
+        return 1 if rep.broken_count > 0 else 0
+
+    mode_str = "cached" if rep.from_cache else "live"
+    gv_str = f" · target patch {rep.feed_game_version}" if rep.feed_game_version else ""
+    print(
+        f"LlamaPkg Patch Compatibility Check ({mode_str}{gv_str})\n"
+        f"  Installed mods: {rep.total_installed_mods} · Feed entries: {rep.total_feed_entries} · Matched: {len(rep.matches)}"
+    )
+    for err in rep.errors:
+        print(f"  [ERR] {err}")
+    if not shown:
+        if rep.total_feed_entries > 0:
+            print("  [OK] No compatibility issues matched your installed mods.")
+    else:
+        for m in shown:
+            state = "enabled" if m.mod_enabled else "disabled"
+            ver_info = f" (installed: {m.installed_version or '?'}, fix: {m.fixed_version})" if m.fixed_version else ""
+            print(f"  [{m.badge_label:10s}] {m.mod_name} [{m.mod_slug}] ({state}){ver_info}")
+            if m.version_note:
+                print(f"               {m.version_note}")
+            if m.notes:
+                print(f"               {m.notes}")
+            if m.url:
+                print(f"               link: {m.url}")
+    print(
+        f"\nSummary: {rep.broken_count} broken, {rep.needs_update_count} needs update, "
+        f"{rep.updated_count} updated, {rep.compatible_count} compatible."
+    )
+    return 1 if rep.broken_count > 0 else 0
+
+
 def _cmd_health(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
     from llamapkg.health import scan_mod_health, trash_health_issues
 
@@ -5515,6 +5664,55 @@ def build_parser() -> argparse.ArgumentParser:
         help="Re-enable Custom Content & Script Mods flags in Options.ini after a Sims 4 patch.",
     )
     p_pd.set_defaults(handler=_cmd_patch_day)
+
+    # compat (Patch Compatibility Status Checker — Community Broken-Mod Feeds)
+    p_cmp = sub.add_parser(
+        "compat",
+        parents=[common],
+        help="Check installed mods against community broken-mod / patch compatibility JSON feeds.",
+    )
+    cmp_sub = p_cmp.add_subparsers(dest="compat_action", required=True)
+    p_cmp_chk = cmp_sub.add_parser(
+        "check",
+        parents=[common],
+        help="Fetch configured (or explicit) compatibility feeds and report mod statuses.",
+    )
+    p_cmp_chk.add_argument(
+        "--feed",
+        action="append",
+        help="Optional http(s):// JSON feed URL or local .json file (repeatable; overrides saved feeds).",
+    )
+    p_cmp_chk.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use only the locally cached compatibility feed without making network requests.",
+    )
+    p_cmp_chk.add_argument(
+        "--only-issues",
+        action="store_true",
+        help="Display only mods flagged BROKEN or NEEDS UPDATE.",
+    )
+    p_cmp_chk.set_defaults(handler=_cmd_compat)
+
+    p_cmp_feeds = cmp_sub.add_parser(
+        "feeds",
+        parents=[common],
+        help="List, add, remove, or clear configured Patch Compatibility feed URLs/files.",
+    )
+    p_cmp_feeds.add_argument("--add", metavar="URL_OR_FILE", help="Add a compatibility JSON feed URL or file path.")
+    p_cmp_feeds.add_argument("--remove", metavar="URL_OR_FILE", help="Remove a configured feed URL or file path.")
+    p_cmp_feeds.add_argument("--clear", action="store_true", help="Remove all configured compatibility feeds.")
+    p_cmp_feeds.set_defaults(handler=_cmd_compat)
+
+    p_cmp_dis = cmp_sub.add_parser(
+        "disable-broken",
+        parents=[common],
+        help="Safely disable all enabled mods flagged BROKEN (plus transitive dependents).",
+    )
+    p_cmp_dis.add_argument("--feed", action="append", help="Optional http(s):// feed URL or local .json file.")
+    p_cmp_dis.add_argument("--offline", action="store_true", help="Use cached compatibility feed only.")
+    p_cmp_dis.add_argument("--dry-run", action="store_true", help="Preview which mods would be disabled without mutating.")
+    p_cmp_dis.set_defaults(handler=_cmd_compat)
 
     # security (3-Layer Mod Security Scanner)
     p_sec = sub.add_parser(

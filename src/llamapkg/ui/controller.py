@@ -1414,6 +1414,45 @@ class LlamaPkgController:
         self.config = load_config(self.paths)
         return updated
 
+    def check_compat(
+        self,
+        *,
+        feed_urls: list[str] | str | None = None,
+        refresh: bool = True,
+    ) -> Any:
+        """Check installed mods against configured (or cached) Patch Compatibility feeds."""
+        from llamapkg.compat import check_mod_compatibility
+        from llamapkg.config import normalize_compat_feed_urls
+
+        explicit = normalize_compat_feed_urls(feed_urls) if feed_urls is not None else None
+        return check_mod_compatibility(
+            self.db,
+            self.paths,
+            self.config.compat,
+            feed_urls=explicit,
+            refresh=refresh,
+        )
+
+    def get_cached_compat_map(self) -> dict[str, Any]:
+        """Return offline cached `{slug_lower: CompatMatch}` for instant Mod card/table badges."""
+        from llamapkg.compat import load_cached_compat_report
+
+        return load_cached_compat_report(self.db, self.paths).by_slug()
+
+    def disable_broken_compat_mods(
+        self,
+        *,
+        slugs: list[str] | None = None,
+    ) -> BatchActionResult:
+        """Safely disable enabled mods flagged BROKEN in compatibility feed (with dependency cascade)."""
+        if slugs is None:
+            from llamapkg.compat import load_cached_compat_report
+
+            slugs = load_cached_compat_report(self.db, self.paths).enabled_broken_slugs
+        if not slugs:
+            return BatchActionResult(action="disable")
+        return self.batch_set_enabled(slugs, False, cascade_dependents=True)
+
     def unexclude_security_mod(self, slug: str) -> list[str]:
         """Remove a mod slug/pattern from the security scanner allowlist."""
         from llamapkg.config import remove_security_exclusion
@@ -3235,6 +3274,9 @@ class LlamaPkgController:
         virustotal_base_url: str | None = None,
         virustotal_timeout: str | float | None = None,
         security_excluded_slugs: list[str] | str | None = None,
+        compat_feed_urls: list[str] | str | None = None,
+        compat_timeout: str | float | None = None,
+        compat_auto_check: bool | None = None,
     ) -> AppConfig:
         """Validate and persist GUI settings to config.toml and refresh workspace paths."""
         cfg = load_config(self.paths, env={})
@@ -3317,6 +3359,17 @@ class LlamaPkgController:
             from llamapkg.config import normalize_security_exclusions
 
             cfg.security.excluded_slugs = normalize_security_exclusions(security_excluded_slugs)
+        if compat_feed_urls is not None:
+            from llamapkg.config import normalize_compat_feed_urls
+
+            cfg.compat.feed_urls = normalize_compat_feed_urls(compat_feed_urls)
+        if compat_timeout is not None and str(compat_timeout).strip():
+            val = float(str(compat_timeout).strip())
+            if val <= 0:
+                raise ValueError("Compatibility feed timeout must be greater than 0.")
+            cfg.compat.timeout_seconds = val
+        if compat_auto_check is not None:
+            cfg.compat.auto_check_on_patch = bool(compat_auto_check)
 
         save_config(cfg, self.paths)
         # Apply saved settings to active session immediately (respecting explicit CLI mods_dir only if unchanged).
@@ -3339,15 +3392,20 @@ class LlamaPkgController:
         virustotal_api_key: str | None = None,
         virustotal_base_url: str | None = None,
         virustotal_timeout: str | float | None = None,
+        compat_feed_urls: list[str] | str | None = None,
+        compat_timeout: str | float | None = None,
     ) -> Any:
-        """Run transparent API check for 'curseforge', 'patreon', 'itch', or 'virustotal'."""
+        """Run transparent API check for 'curseforge', 'patreon', 'itch', 'virustotal', or 'compat'."""
+        from llamapkg.compat import test_compat_feeds
         from llamapkg.config import (
             DEFAULT_ITCH_API_BASE_URL,
             DEFAULT_VIRUSTOTAL_BASE_URL,
+            CompatConfig,
             CurseForgeConfig,
             ItchConfig,
             PatreonConfig,
             SecurityConfig,
+            normalize_compat_feed_urls,
         )
         from llamapkg.providers.itch import ItchProvider
         from llamapkg.security import test_virustotal_api
@@ -3422,6 +3480,21 @@ class LlamaPkgController:
                 excluded_slugs=list(self.config.security.excluded_slugs),
             )
             return test_virustotal_api(vt_cfg)
+        if key == "compat":
+            timeout_val = self.config.compat.timeout_seconds
+            if compat_timeout is not None and str(compat_timeout).strip():
+                timeout_val = float(str(compat_timeout).strip())
+            urls = (
+                normalize_compat_feed_urls(compat_feed_urls)
+                if compat_feed_urls is not None
+                else list(self.config.compat.feed_urls)
+            )
+            cmp_cfg = CompatConfig(
+                feed_urls=urls,
+                timeout_seconds=timeout_val,
+                auto_check_on_patch=self.config.compat.auto_check_on_patch,
+            )
+            return test_compat_feeds(cmp_cfg)
         raise ValueError(f"Unsupported provider {provider!r} for API check.")
 
     def probe_web_url(self, url: str) -> Any:

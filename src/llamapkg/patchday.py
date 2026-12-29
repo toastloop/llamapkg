@@ -123,22 +123,40 @@ def find_transitive_dependents(
     return ordered
 
 
-def plan_patch_day(db: Database) -> tuple[list[PatchDayItem], list[PatchDayItem], int]:
-    """Identify enabled script mods + all transitively dependent mods to disable on Patch Day."""
+def plan_patch_day(
+    db: Database,
+    *,
+    paths: AppPaths | None = None,
+) -> tuple[list[PatchDayItem], list[PatchDayItem], int]:
+    """Identify enabled script mods, feed-flagged broken mods, + transitive dependents to disable on Patch Day."""
     enabled_mods = db.list_mods(enabled=True)
+    compat_by_slug: dict[str, Any] = {}
+    if paths is not None:
+        from llamapkg.compat import load_cached_compat_report
+
+        compat_by_slug = load_cached_compat_report(db, paths).by_slug()
+
     script_items: list[PatchDayItem] = []
     seed_slugs: list[str] = []
 
     for mod in enabled_mods:
         scripts = [f.rel_mods_path for f in mod.files if f.file_type == "ts4script"]
-        if scripts:
+        cm = compat_by_slug.get(mod.slug.lower())
+        is_compat_broken = cm is not None and cm.status == "broken"
+        if scripts or is_compat_broken:
             pkg_cnt = sum(1 for f in mod.files if f.file_type == "package")
+            if scripts and is_compat_broken:
+                reason = "contains .ts4script + flagged broken in compatibility feed"
+            elif scripts:
+                reason = "contains .ts4script"
+            else:
+                reason = "flagged broken in compatibility feed"
             script_items.append(
                 PatchDayItem(
                     slug=mod.slug,
                     name=mod.name,
-                    reason="contains .ts4script",
-                    is_script_mod=True,
+                    reason=reason,
+                    is_script_mod=bool(scripts),
                     script_files=scripts,
                     package_count=pkg_cnt,
                     source_provider=mod.source_provider,
@@ -249,7 +267,7 @@ def run_patch_day_safe_mode(
     if game_data_dir is None and mods_root.name.lower() == "mods":
         game_data_dir = mods_root.parent
 
-    script_items, cascade_items, kept_cc = plan_patch_day(db)
+    script_items, cascade_items, kept_cc = plan_patch_day(db, paths=paths)
     report = PatchDayReport(
         dry_run=dry_run,
         script_mods=script_items,
