@@ -4,8 +4,29 @@ from __future__ import annotations
 
 try:
     import curses  # type: ignore[import-not-found]
+    _CURSES_AVAILABLE = True
 except ImportError:  # pragma: no cover - Windows without windows-curses
-    curses = None  # type: ignore[assignment]
+    _CURSES_AVAILABLE = False
+
+    class _FallbackCurses:
+        error = Exception
+        A_BOLD = 0
+        A_DIM = 0
+        A_REVERSE = 0
+        KEY_BACKSPACE = 263
+        KEY_BTAB = 353
+        KEY_DOWN = 258
+        KEY_END = 360
+        KEY_ENTER = 343
+        KEY_F1 = 265
+        KEY_HOME = 262
+        KEY_LEFT = 260
+        KEY_NPAGE = 338
+        KEY_PPAGE = 339
+        KEY_RIGHT = 261
+        KEY_UP = 259
+
+    curses = _FallbackCurses()  # type: ignore[assignment]
 import os
 from pathlib import Path
 from typing import Any
@@ -2174,7 +2195,7 @@ class LlamaPkgTUI:
 
 
 def run_tui(controller: LlamaPkgController) -> int:
-    if curses is None:
+    if not _CURSES_AVAILABLE:
         raise RuntimeError(
             "Python's `curses` module is not available on this platform. "
             "On Windows, install `windows-curses` (`pip install windows-curses`) "
