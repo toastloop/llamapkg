@@ -36,7 +36,7 @@ nix develop github:toastloop/llamapkg            # Full test & packaging dev she
 ### Homebrew / Linuxbrew (Bazzite / Universal Blue)
 
 ```bash
-brew install --HEAD --formula packaging/homebrew/llamapkg.rb
+brew install toastloop/tap/llamapkg
 ```
 
 ## Run From Source (Zero Core Dependencies)

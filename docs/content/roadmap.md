@@ -21,14 +21,14 @@ All remote integrations respect creator paywalls, login walls, distribution flag
 | **The Sims Resource (TSR)** | Available | `thesimsresource.com/downloads/<id>` bookmarking, metadata/thumbnail previews, and respectful browser handoff |
 | **LoversLab, Google Drive, Dropbox, Mega, MediaFire** | Available | Clean URL bookmarking, filename-pattern `~/Downloads` import, optional direct `?dl=1` for public Dropbox links, and browser handoff |
 
-## Upcoming Distribution & Store Channels
+## Distribution & Store Channels
 
-Every versioned release automatically builds SHA-256-verified manifests (`store-manifests` artifact) and signs free **Sigstore build provenance attestations** (`gh attestation verify`). External store registrations remaining:
+Every versioned release automatically builds SHA-256-verified manifests (`store-manifests` artifact) and signs free **Sigstore build provenance attestations** (`gh attestation verify`).
 
-- **Flathub:** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software** (Flathub AppStream metainfo & manifest generator ready).
-- **PyPI (`pipx install llamapkg`):** Automated Trusted Publishing workflow ready for Python wheels and sdists on every versioned tag.
-- **AUR (`llamapkg` & `llamapkg-bin`):** Automated `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
-- **Homebrew Tap:** Automated `toastloop/homebrew-tap` CI publisher ready for Bazzite / Universal Blue / Linuxbrew users.
+- **Homebrew Tap (Available):** Install on Bazzite / Universal Blue / Linuxbrew with `brew install toastloop/tap/llamapkg` (`toastloop/homebrew-tap`).
+- **Flathub (Ready for Submission):** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software** (Flathub AppStream metainfo & manifest generator ready).
+- **PyPI (`pipx install llamapkg` — Ready):** Automated Trusted Publishing workflow ready for Python wheels and sdists on every versioned tag.
+- **AUR (`llamapkg` & `llamapkg-bin` — Ready):** Automated `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
 
 ## Ongoing Polish
 

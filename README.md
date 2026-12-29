@@ -43,7 +43,7 @@
   - Verify downloads with `sha256sum -c SHA256SUMS.txt`
 - **Nightly Builds (testers):** Automated rolling pre-release from `main` at **[Nightly Pre-release](https://github.com/toastloop/llamapkg/releases/tag/nightly)**
 - **Nix / NixOS:** `nix run github:toastloop/llamapkg` (GTK4) · `#llamapkg-qt` (Qt6) · `#llamapkg-cli`
-- **Homebrew / Linuxbrew:** Formula in [packaging/homebrew/llamapkg.rb](packaging/homebrew/llamapkg.rb)
+- **Homebrew / Linuxbrew:** `brew install toastloop/tap/llamapkg` ([`toastloop/homebrew-tap`](https://github.com/toastloop/homebrew-tap))
 
 > **Windows & macOS note:** Releases are unsigned community builds. On Windows, click **More info → Run anyway** on SmartScreen; on macOS, right-click `LlamaPkg.app` → **Open** (or run `xattr -cr /Applications/LlamaPkg.app`) on first launch.
 

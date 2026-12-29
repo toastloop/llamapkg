@@ -48,7 +48,7 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 - [ ] **PyPI (`pipx install llamapkg`):** CI Trusted Publishing job ready — register `toastloop/llamapkg` on `pypi.org` and set GitHub Actions variable `ENABLE_PYPI_PUBLISH=true`.
 - [ ] **Flathub:** AppStream metainfo (`<branding>`, `<screenshots>`) & automated Flathub manifest generator ready — open the 1-time submission PR on `flathub/flathub`.
 - [ ] **AUR (`llamapkg` / `llamapkg-bin`):** Automated `PKGBUILD` + `.SRCINFO` generation ready — push initial commits to `aur.archlinux.org`.
-- [ ] **Homebrew Tap:** Automated `publish-homebrew-tap` CI job ready — create `toastloop/homebrew-tap`, add `HOMEBREW_TAP_TOKEN`, and set `ENABLE_HOMEBREW_TAP_PUBLISH=true`.
+- [x] **Homebrew Tap:** Live at [`toastloop/homebrew-tap`](https://github.com/toastloop/homebrew-tap) (`brew install toastloop/tap/llamapkg`); optionally add `HOMEBREW_TAP_TOKEN` + `ENABLE_HOMEBREW_TAP_PUBLISH=true` for zero-touch release updates.
 
 ---
 
