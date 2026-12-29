@@ -60,9 +60,9 @@ echo "Building LlamaPkg v${VERSION} for macOS (${TARGET_ARCH})..."
   --osx-bundle-identifier io.github.toastloop.LlamaPkg \
   --icon "${ICNS_PATH}" \
   "${PYI_ARCH_ARGS[@]}" \
-  --paths src \
-  --add-data "src/llamapkg/ui/assets:llamapkg/ui/assets" \
-  --add-data "assets/io.github.toastloop.LlamaPkg.svg:assets" \
+  --paths "${REPO_ROOT}/src" \
+  --add-data "${REPO_ROOT}/src/llamapkg/ui/assets:llamapkg/ui/assets" \
+  --add-data "${REPO_ROOT}/assets/io.github.toastloop.LlamaPkg.svg:assets" \
   --hidden-import llamapkg.ui.qt_app \
   --hidden-import PyQt6.QtSvg \
   --exclude-module gi \
@@ -70,7 +70,7 @@ echo "Building LlamaPkg v${VERSION} for macOS (${TARGET_ARCH})..."
   --distpath "${BUILD_DIR}/dist" \
   --workpath "${BUILD_DIR}/work" \
   --specpath "${BUILD_DIR}" \
-  packaging/pyinstaller/llamapkg_entry.py
+  "${REPO_ROOT}/packaging/pyinstaller/llamapkg_entry.py"
 
 APP_BUNDLE="${BUILD_DIR}/dist/LlamaPkg.app"
 if [[ ! -d "${APP_BUNDLE}" ]]; then

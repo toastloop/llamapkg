@@ -27,6 +27,11 @@ python packaging/pyinstaller/render_icons.py `
     --svg assets/io.github.toastloop.LlamaPkg.svg `
     --ico $IconPath
 
+$UiAssetsSrc = Join-Path $RepoRoot "src\llamapkg\ui\assets"
+$AppIconSvg = Join-Path $RepoRoot "assets\io.github.toastloop.LlamaPkg.svg"
+$SrcDir = Join-Path $RepoRoot "src"
+$EntryScript = Join-Path $RepoRoot "packaging\pyinstaller\llamapkg_entry.py"
+
 Write-Host "Building LlamaPkg v$Version for Windows x64..."
 python -m PyInstaller `
     --noconfirm `
@@ -35,9 +40,9 @@ python -m PyInstaller `
     --windowed `
     --name LlamaPkg `
     --icon $IconPath `
-    --paths src `
-    --add-data "src/llamapkg/ui/assets;llamapkg/ui/assets" `
-    --add-data "assets/io.github.toastloop.LlamaPkg.svg;assets" `
+    --paths $SrcDir `
+    --add-data "$UiAssetsSrc;llamapkg/ui/assets" `
+    --add-data "$AppIconSvg;assets" `
     --hidden-import llamapkg.ui.qt_app `
     --hidden-import PyQt6.QtSvg `
     --exclude-module gi `
@@ -45,7 +50,10 @@ python -m PyInstaller `
     --distpath (Join-Path $BuildDir "dist") `
     --workpath (Join-Path $BuildDir "work") `
     --specpath $BuildDir `
-    packaging/pyinstaller/llamapkg_entry.py
+    $EntryScript
+if ($LASTEXITCODE -ne 0) {
+    throw "PyInstaller failed with exit code $LASTEXITCODE"
+}
 
 $BundleDir = Join-Path $BuildDir "dist\LlamaPkg"
 Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination $BundleDir

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+### Fixed
+- Fixed PyInstaller `--add-data` / `--paths` resolution on Windows and macOS universal2 release builds (using absolute repository paths relative to `$REPO_ROOT` instead of `--specpath`), added explicit PyInstaller exit-code check in `build-windows.ps1`, and upgraded `actions/setup-python` to `v6`.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
@@ -44,6 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Patch Day Safe Mode (whole script mods + transitive dependency cascade + `Options.ini` repair), Automatic Patch Detection (`GameVersion.txt`), Mod Notes & Dependencies, Saves Backup & Rollback, 50/50 Bisect, Profiles & Portable Lockfiles, Pack Disabler (`-disablepacks:...`), and one-click Launch The Sims 4.
 - Multi-format Linux packaging (`.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz`, `.AppImage`, `.flatpak`, `.snap`) with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/toastloop/llamapkg/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/toastloop/llamapkg/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/toastloop/llamapkg/releases/tag/v0.1.0
