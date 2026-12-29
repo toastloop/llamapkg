@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+#
+# LlamaPkg gettext translation template (POT)
+# Copy this file to locales/<lang>/LC_MESSAGES/llamapkg.po to start a new translation.
+msgid ""
+msgstr ""
+"Project-Id-Version: LlamaPkg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Mods"
+msgstr ""
+
+msgid "Tray"
+msgstr ""
+
+msgid "Doctor & Conflicts"
+msgstr ""
+
+msgid "LastException Logs"
+msgstr ""
+
+msgid "Profiles & Bisect"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Play Sims 4"
+msgstr ""
+
+msgid "Save Profile..."
+msgstr ""
+
+msgid "Switch to Selected"
+msgstr ""
+
+msgid "Play Selected"
+msgstr ""
+
+msgid "Check for Updates..."
+msgstr ""
+
+msgid "Import from Downloads"
+msgstr ""
+
+msgid "Version Rollback History..."
+msgstr ""
+
+msgid "Library Insights..."
+msgstr ""
+
+msgid "Export Mod Collection (.llamapack)..."
+msgstr ""
+
+msgid "Import Mod Collection (.llamapack)..."
+msgstr ""
+
+msgid "Check for App Updates"
+msgstr ""
+
+msgid "Save Settings"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""

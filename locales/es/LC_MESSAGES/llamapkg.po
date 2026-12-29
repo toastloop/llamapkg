@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 toastloop
+# SPDX-License-Identifier: MIT
+#
+# Spanish (es) starter translation catalog for LlamaPkg.
+msgid ""
+msgstr ""
+"Project-Id-Version: LlamaPkg\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Mods"
+msgstr "Mods"
+
+msgid "Tray"
+msgstr "Bandeja (Tray)"
+
+msgid "Doctor & Conflicts"
+msgstr "Diagnóstico y Conflictos"
+
+msgid "LastException Logs"
+msgstr "Registros LastException"
+
+msgid "Profiles & Bisect"
+msgstr "Perfiles y Bisección"
+
+msgid "Settings"
+msgstr "Configuración"
+
+msgid "Play Sims 4"
+msgstr "Jugar a Los Sims 4"
+
+msgid "Save Profile..."
+msgstr "Guardar perfil..."
+
+msgid "Switch to Selected"
+msgstr "Cambiar al seleccionado"
+
+msgid "Play Selected"
+msgstr "Jugar con seleccionado"
+
+msgid "Check for Updates..."
+msgstr "Buscar actualizaciones..."
+
+msgid "Import from Downloads"
+msgstr "Importar desde Descargas"
+
+msgid "Version Rollback History..."
+msgstr "Historial de versiones anteriores..."
+
+msgid "Library Insights..."
+msgstr "Estadísticas de la biblioteca..."
+
+msgid "Export Mod Collection (.llamapack)..."
+msgstr "Exportar colección de mods (.llamapack)..."
+
+msgid "Import Mod Collection (.llamapack)..."
+msgstr "Importar colección de mods (.llamapack)..."
+
+msgid "Check for App Updates"
+msgstr "Buscar actualizaciones de la app"
+
+msgid "Save Settings"
+msgstr "Guardar configuración"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Cancel"
+msgstr "Cancelar"

@@ -12,7 +12,14 @@ from typing import Any
 
 from llamapkg import __app_id__, __app_name__, __version__
 from llamapkg.archives import parse_categories
-from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS, VALID_UI_THEMES
+from llamapkg.config import (
+    VALID_DEPLOY_MODES,
+    VALID_GUI_TOOLKITS,
+    VALID_UI_LANGUAGES,
+    VALID_UI_THEMES,
+    VALID_UPDATE_CHANNELS,
+)
+from llamapkg.i18n import set_locale
 from llamapkg.packs import parse_pack_codes
 from llamapkg.profiles import ProfileSpec
 from llamapkg.ui import probe_gui_toolkits
@@ -129,6 +136,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_deploy_dd: Any = None
             self.set_toolkit_dd: Any = None
             self.set_theme_dd: Any = None
+            self.set_lang_dd: Any = None
+            self.set_update_channel_dd: Any = None
+            self.set_check_updates_cb: Any = None
             self._css_provider: Any = None
             self.set_cf_key_entry: Any = None
             self.set_cf_url_entry: Any = None
@@ -567,6 +577,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self.window.present()
                 return
 
+            set_locale(self.controller.config.ui.language)
             self._css_provider = _apply_theme_css(
                 Gtk, Gdk, Adw, self.controller.config.ui.theme, self._css_provider
             )
@@ -7696,6 +7707,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         self._on_restore_lockfile,
                         "Preview and restore mods and enabled states from a portable JSON lockfile",
                     ),
+                    None,
+                    (
+                        "downloads",
+                        "Export Mod Collection (.llamapack)...",
+                        self._on_export_collection,
+                        "Export a shareable creator-friendly .llamapack collection (links & metadata only)",
+                    ),
+                    (
+                        "adopt",
+                        "Import Mod Collection (.llamapack)...",
+                        self._on_import_collection,
+                        "Preview a .llamapack collection, apply curated metadata, and open missing creator links",
+                    ),
                 ],
                 accessible_label="Manage Profiles and Lockfiles",
                 tooltip="Save Empty Vanilla profile or export/restore a portable lockfile",
@@ -8856,6 +8880,161 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             dialog.save(self.window, None, _done)
 
+        def _on_export_collection(self) -> None:
+            dialog = Gtk.FileDialog(title="Export Shareable Mod Collection (.llamapack)")
+            dialog.set_initial_name("sims4-collection.llamapack")
+
+            def _done(dlg: Any, res: Any) -> None:
+                try:
+                    gfile = dlg.save_finish(res)
+                    if gfile is not None and gfile.get_path():
+                        dest = Path(gfile.get_path())
+                        written, coll = self.controller.export_collection(
+                            dest,
+                            title=dest.stem.replace("-", " ").replace("_", " ").title(),
+                        )
+                        self._set_status(
+                            f"Exported Mod Collection {coll.title!r} ({len(coll.mods)} mod link(s)) -> {written}."
+                        )
+                except Exception as exc:
+                    self._set_status(f"Collection export cancelled/error: {exc}")
+
+            dialog.save(self.window, None, _done)
+
+        def _on_import_collection(self) -> None:
+            dialog = Gtk.FileDialog(title="Select Shareable Mod Collection (.llamapack)")
+
+            def _done(dlg: Any, res: Any) -> None:
+                try:
+                    gfile = dlg.open_finish(res)
+                    if gfile is not None and gfile.get_path():
+                        self._open_collection_import_window(Path(gfile.get_path()))
+                except Exception as exc:
+                    self._set_status(f"Collection import cancelled/error: {exc}")
+
+            dialog.open(self.window, None, _done)
+
+        def _open_collection_import_window(self, src_path: Path) -> None:
+            try:
+                plan = self.controller.preview_collection_import(src_path)
+            except Exception as exc:
+                self._set_status(f"Collection error: {exc}")
+                return
+            coll = plan.collection
+            dlg = Gtk.Window(
+                title=f"Mod Collection: {coll.title} — {__app_name__}",
+                transient_for=self.window,
+                modal=True,
+            )
+            dlg.set_default_size(800, 500)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.set_margin_start(14)
+            outer.set_margin_end(14)
+            outer.set_margin_top(12)
+            outer.set_margin_bottom(12)
+
+            title_lbl = Gtk.Label(label=f"{coll.title} ({len(plan.items)} mod(s))", xalign=0.0)
+            title_lbl.add_css_class("llamapkg-brand-title")
+            outer.append(title_lbl)
+
+            summary_lbl = Gtk.Label(
+                label=(
+                    f"{plan.installed_count} installed · {plan.auto_installable_count} CurseForge · "
+                    f"{plan.manual_link_count} creator link(s) · {plan.local_only_count} local-only"
+                ),
+                xalign=0.0,
+                wrap=True,
+            )
+            summary_lbl.add_css_class("llamapkg-subtitle")
+            outer.append(summary_lbl)
+
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_vexpand(True)
+            lb = Gtk.ListBox()
+            lb.add_css_class("llamapkg-list")
+            lb.set_selection_mode(Gtk.SelectionMode.NONE)
+            for entry in plan.items:
+                rbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                rbox.set_margin_start(10)
+                rbox.set_margin_end(10)
+                rbox.set_margin_top(5)
+                rbox.set_margin_bottom(5)
+                pill = Gtk.Label(label=entry.status.replace("_", " ").title())
+                pill.add_css_class("llamapkg-pill")
+                pill.add_css_class("status-emerald" if entry.status == "installed" else "source-pill")
+                rbox.append(pill)
+                lbl = Gtk.Label(
+                    label=f"{entry.item.name} ({entry.item.slug}) — {entry.detail}",
+                    xalign=0.0,
+                    wrap=True,
+                )
+                lbl.set_hexpand(True)
+                rbox.append(lbl)
+                lb.append(rbox)
+            scrolled.set_child(lb)
+            outer.append(scrolled)
+
+            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_meta = make_gtk_icon_button(
+                "check",
+                "Apply Curated Metadata",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-primary",
+                tooltip="Apply collection categories, priorities, notes, dependencies, and alternate links to installed mods",
+            )
+
+            def _apply_meta(_b: Any) -> None:
+                updated = self.controller.apply_collection_metadata(coll)
+                self._refresh_all()
+                msg = (
+                    f"Applied curated metadata to {len(updated)} installed mod(s)."
+                    if updated
+                    else "All matching installed mods already have this collection's metadata."
+                )
+                summary_lbl.set_label(msg)
+                self._set_status(msg)
+
+            btn_meta.connect("clicked", _apply_meta)
+            bar.append(btn_meta)
+
+            btn_links = make_gtk_icon_button(
+                "open",
+                "Open Missing Creator Links",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Open browser tabs for missing mods in this collection so you can download directly from creators",
+            )
+
+            def _open_missing(_b: Any) -> None:
+                opened = 0
+                for entry in plan.items:
+                    if entry.status in {"auto_installable", "manual_link"} and entry.open_url:
+                        ok, _ = self.controller.open_url(entry.open_url)
+                        if ok:
+                            opened += 1
+                msg = f"Opened {opened} creator download link(s) in your browser."
+                summary_lbl.set_label(msg)
+                self._set_status(msg)
+
+            btn_links.connect("clicked", _open_missing)
+            bar.append(btn_links)
+
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            bar.append(spacer)
+            btn_close = self._make_plain_btn(
+                "Close", description="Close the Mod Collection import dialog", shortcut="Esc"
+            )
+            btn_close.connect("clicked", lambda _: dlg.close())
+            bar.append(btn_close)
+            outer.append(bar)
+            self._attach_esc_close(dlg)
+            dlg.set_child(outer)
+            dlg.present()
+
         def _on_restore_lockfile(self) -> None:
             dialog = Gtk.FileDialog(title="Select LlamaPkg Lockfile to Restore")
 
@@ -9149,6 +9328,33 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             theme_hint.add_css_class("llamapkg-subtitle")
             paths_card.append(_row("Appearance Theme:", self.set_theme_dd, [theme_hint]))
+
+            self.set_lang_dd = Gtk.DropDown.new_from_strings(list(VALID_UI_LANGUAGES))
+            lang_hint = Gtk.Label(
+                label="gettext i18n catalog (locales/<lang>/LC_MESSAGES/llamapkg.po)",
+                xalign=0.0,
+            )
+            lang_hint.add_css_class("llamapkg-subtitle")
+            paths_card.append(_row("Language (i18n):", self.set_lang_dd, [lang_hint]))
+
+            self.set_update_channel_dd = Gtk.DropDown.new_from_strings(list(VALID_UPDATE_CHANNELS))
+            self.set_check_updates_cb = Gtk.CheckButton(label="Notify on newer releases (opt-in)")
+            btn_check_app = make_gtk_icon_button(
+                "update",
+                "Check for App Updates",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Check GitHub Releases right now for a newer version of LlamaPkg",
+            )
+            btn_check_app.connect("clicked", lambda _: self._on_check_app_update())
+            paths_card.append(
+                _row(
+                    "App Updates:",
+                    self.set_update_channel_dd,
+                    [self.set_check_updates_cb, btn_check_app],
+                )
+            )
             content.append(paths_card)
 
             # Card 1b: Active Folders & File Locations
@@ -9544,6 +9750,13 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self.set_toolkit_dd.set_selected(VALID_GUI_TOOLKITS.index(cfg.ui.toolkit))
             if cfg.ui.theme in VALID_UI_THEMES:
                 self.set_theme_dd.set_selected(VALID_UI_THEMES.index(cfg.ui.theme))
+            if cfg.ui.language in VALID_UI_LANGUAGES:
+                self.set_lang_dd.set_selected(VALID_UI_LANGUAGES.index(cfg.ui.language))
+            if cfg.ui.update_channel in VALID_UPDATE_CHANNELS:
+                self.set_update_channel_dd.set_selected(
+                    VALID_UPDATE_CHANNELS.index(cfg.ui.update_channel)
+                )
+            self.set_check_updates_cb.set_active(bool(cfg.ui.check_updates))
             self.set_cf_key_entry.set_text(cfg.curseforge.api_key or "")
             self.set_cf_url_entry.set_text(cfg.curseforge.base_url)
             self.set_cf_timeout_entry.set_text(f"{cfg.curseforge.timeout_seconds:g}")
@@ -9573,6 +9786,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 deploy_mode = VALID_DEPLOY_MODES[self.set_deploy_dd.get_selected()]
                 ui_toolkit = VALID_GUI_TOOLKITS[self.set_toolkit_dd.get_selected()]
                 ui_theme = VALID_UI_THEMES[self.set_theme_dd.get_selected()]
+                ui_language = VALID_UI_LANGUAGES[self.set_lang_dd.get_selected()]
+                ui_update_channel = VALID_UPDATE_CHANNELS[self.set_update_channel_dd.get_selected()]
+                ui_check_updates = bool(self.set_check_updates_cb.get_active())
                 saved = self.controller.save_settings(
                     mods_dir=self.set_mods_entry.get_text(),
                     tray_dir=self.set_tray_entry.get_text(),
@@ -9580,6 +9796,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     deploy_mode=deploy_mode,
                     ui_toolkit=ui_toolkit,
                     ui_theme=ui_theme,
+                    ui_language=ui_language,
+                    ui_check_updates=ui_check_updates,
+                    ui_update_channel=ui_update_channel,
                     curseforge_api_key=self.set_cf_key_entry.get_text(),
                     curseforge_base_url=self.set_cf_url_entry.get_text(),
                     curseforge_timeout=self.set_cf_timeout_entry.get_text(),
@@ -9601,16 +9820,44 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 self._css_provider = _apply_theme_css(
                     Gtk, Gdk, Adw, saved.ui.theme, self._css_provider
                 )
+                set_locale(saved.ui.language)
                 self._refresh_all()
                 msg = (
                     f"Saved settings (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit}, "
-                    f"theme: {saved.ui.theme}, excluded mods: {len(saved.security.excluded_slugs)})."
+                    f"theme: {saved.ui.theme}, lang: {saved.ui.language}, "
+                    f"excluded mods: {len(saved.security.excluded_slugs)})."
                 )
                 self.settings_feedback_label.set_label(msg)
                 self._set_status(msg)
             except Exception as exc:
                 self.settings_feedback_label.set_label(f"Error: {exc}")
                 self._set_status(f"Error: {exc}")
+
+        def _on_check_app_update(self) -> None:
+            channel = VALID_UPDATE_CHANNELS[self.set_update_channel_dd.get_selected()]
+            self.settings_feedback_label.set_label(
+                f"Checking GitHub Releases ({channel} channel) for LlamaPkg updates..."
+            )
+            self._set_status(f"Checking LlamaPkg updates ({channel})...")
+
+            def _worker() -> None:
+                info = self.controller.check_app_update(channel=channel, refresh=True)
+                if info.error:
+                    msg = f"App update check ({info.channel}): {info.error}"
+                elif info.update_available:
+                    msg = (
+                        f"Newer LlamaPkg available ({info.channel}): "
+                        f"{info.current_version} -> {info.latest_version or info.tag_name} "
+                        f"({info.release_url or 'GitHub Releases'})"
+                    )
+                else:
+                    msg = (
+                        f"LlamaPkg {info.current_version} is up to date on the {info.channel} channel "
+                        f"(latest: {info.latest_version or info.tag_name or info.current_version})."
+                    )
+                GLib.idle_add(lambda: (self.settings_feedback_label.set_label(msg), self._set_status(msg), False)[-1])
+
+            threading.Thread(target=_worker, daemon=True).start()
 
         def _on_test_api(self, provider: str) -> None:
             cf_key = self.set_cf_key_entry.get_text()

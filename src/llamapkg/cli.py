@@ -31,6 +31,13 @@ from llamapkg.bundler import (
     unmerge_cc_bundle,
 )
 from llamapkg.cas_cc import scan_cas_cc_dependencies
+from llamapkg.collections import (
+    apply_collection_metadata,
+    build_collection,
+    preview_collection_import,
+    read_collection,
+    write_collection,
+)
 from llamapkg.completion import SUPPORTED_SHELLS, generate_completion
 from llamapkg.config import (
     VALID_GUI_TOOLKITS,
@@ -132,6 +139,7 @@ from llamapkg.saves import (
     list_save_slots,
     restore_save_backup,
 )
+from llamapkg.selfupdate import VALID_UPDATE_CHANNELS, check_for_app_update
 from llamapkg.trash import (
     empty_trash,
     list_trash_items,
@@ -2212,6 +2220,130 @@ def _cmd_insights(args: argparse.Namespace, paths: AppPaths, config: AppConfig) 
         print("\nHealth Notes:")
         for note in report.health_notes:
             print(f"  - {note}")
+    return 0
+
+
+def _cmd_collection(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    action = args.collection_action
+    db = Database(paths.db_file)
+
+    if action == "export":
+        game_ver: str | None = None
+        try:
+            mods_dir, gdir, _ = resolve_mods_dir(
+                config, explicit_mods_dir=_explicit_mods_dir(args)
+            )
+            from llamapkg.gameversion import read_game_version
+
+            resolved_gdir = gdir or (mods_dir.parent if mods_dir.name.lower() == "mods" else None)
+            game_ver, _ = read_game_version(resolved_gdir)
+        except FileNotFoundError:
+            pass
+
+        coll = build_collection(
+            paths=paths,
+            db=db,
+            title=args.title or (f"Sims 4 Collection — {args.profile}" if args.profile else "Sims 4 Mod Collection"),
+            author=getattr(args, "author", None),
+            description=getattr(args, "description", None),
+            tags=getattr(args, "tags", None),
+            game_version=game_ver,
+            enabled_only=bool(getattr(args, "enabled_only", False)),
+            profile_name=getattr(args, "profile", None),
+            slugs=getattr(args, "slugs", None) or None,
+            category=getattr(args, "category", None),
+        )
+        written = write_collection(coll, Path(args.output))
+        if _use_json(args):
+            _print_json({"path": str(written), "collection": coll.to_dict()})
+            return 0
+        print(
+            f"Exported shareable Mod Collection {coll.title!r} "
+            f"({len(coll.mods)} mod link(s), zero mod files bundled) -> {written}"
+        )
+        return 0
+
+    if action in {"inspect", "import"}:
+        coll = read_collection(Path(args.file))
+        plan = preview_collection_import(coll, db)
+        updated_meta: list[str] = []
+        opened_links: list[str] = []
+
+        if action == "import":
+            if bool(getattr(args, "apply_metadata", False)):
+                updated_meta = apply_collection_metadata(coll, db)
+            if bool(getattr(args, "open_links", False)):
+                for entry in plan.items:
+                    if entry.status in {"auto_installable", "manual_link"} and entry.open_url:
+                        ok, _ = open_in_browser(entry.open_url)
+                        if ok:
+                            opened_links.append(entry.open_url)
+
+        if _use_json(args):
+            payload = plan.to_dict()
+            if action == "import":
+                payload["updated_metadata_slugs"] = updated_meta
+                payload["opened_links"] = opened_links
+            _print_json(payload)
+            return 0
+
+        print(f"Mod Collection: {coll.title}")
+        if coll.author:
+            print(f"  Author:      {coll.author}")
+        if coll.description:
+            print(f"  Description: {coll.description}")
+        if coll.tags:
+            print(f"  Tags:        {', '.join(coll.tags)}")
+        if coll.game_version:
+            print(f"  Sims 4 Patch:{coll.game_version}")
+        print(
+            f"  Summary:     {len(plan.items)} total — {plan.installed_count} installed, "
+            f"{plan.auto_installable_count} CurseForge, {plan.manual_link_count} creator link(s), "
+            f"{plan.local_only_count} local-only"
+        )
+        for entry in plan.items:
+            tag = entry.status.upper()
+            print(f"  [{tag:16s}] {entry.item.name} ({entry.item.slug}) — {entry.detail}")
+        if updated_meta:
+            print(f"Applied curated metadata to {len(updated_meta)} installed mod(s): {', '.join(updated_meta)}")
+        if opened_links:
+            print(f"Opened {len(opened_links)} creator download link(s) in your browser.")
+        return 0
+
+    return 2
+
+
+def _cmd_self_update(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    channel = getattr(args, "channel", None) or config.ui.update_channel
+    info = check_for_app_update(
+        paths,
+        channel=channel,
+        refresh=bool(getattr(args, "refresh", False)),
+    )
+    if _use_json(args):
+        _print_json(info.to_dict())
+        return 0 if info.error is None else 1
+
+    if info.error:
+        print(f"Self-update check ({info.channel}): {info.error}", file=sys.stderr)
+        return 1
+
+    cache_note = " (cached)" if info.from_cache else ""
+    if info.update_available:
+        print(
+            f"Newer LlamaPkg release available on {info.channel} channel{cache_note}: "
+            f"{info.current_version} -> {info.latest_version or info.tag_name}"
+        )
+        if info.release_url:
+            print(f"  Release: {info.release_url}")
+        print(
+            "  Upgrade: pipx upgrade llamapkg  |  brew upgrade llamapkg  |  or download from GitHub Releases"
+        )
+    else:
+        print(
+            f"LlamaPkg {info.current_version} is up to date on the {info.channel} channel"
+            f" (latest: {info.latest_version or info.tag_name or info.current_version}){cache_note}."
+        )
     return 0
 
 
@@ -5564,6 +5696,74 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip running Doctor checks when computing the health score.",
     )
     p_ins.set_defaults(handler=_cmd_insights)
+
+    # collection (Shareable .llamapack Mod Collections)
+    p_coll = sub.add_parser(
+        "collection",
+        parents=[common],
+        help="Export, inspect, and import shareable creator-friendly `.llamapack` mod collections.",
+    )
+    coll_sub = p_coll.add_subparsers(dest="collection_action", required=True)
+
+    p_c_exp = coll_sub.add_parser(
+        "export",
+        parents=[common],
+        help="Export a lightweight `.llamapack` mod collection (links & metadata only, never mod files).",
+    )
+    p_c_exp.add_argument("output", help="Destination path (`.llamapack` appended automatically if omitted).")
+    p_c_exp.add_argument("slugs", nargs="*", help="Optional subset of mod slugs to include.")
+    p_c_exp.add_argument("--title", help="Collection title.")
+    p_c_exp.add_argument("--author", help="Collection author / creator handle.")
+    p_c_exp.add_argument("--description", help="Short collection description.")
+    p_c_exp.add_argument("--tags", help="Comma-separated collection tags (e.g. realism,maxis-match).")
+    p_c_exp.add_argument("--profile", help="Export mods from a saved profile.")
+    p_c_exp.add_argument("--category", help="Filter mods by category.")
+    p_c_exp.add_argument("--enabled-only", action="store_true", help="Include only enabled mods.")
+    p_c_exp.set_defaults(handler=_cmd_collection)
+
+    p_c_insp = coll_sub.add_parser(
+        "inspect",
+        parents=[common],
+        help="Preview a `.llamapack` collection against your currently installed mods.",
+    )
+    p_c_insp.add_argument("file", help="Path to `.llamapack` file.")
+    p_c_insp.set_defaults(handler=_cmd_collection)
+
+    p_c_imp = coll_sub.add_parser(
+        "import",
+        parents=[common],
+        help="Import a `.llamapack` collection (apply curated metadata and/or open creator download links).",
+    )
+    p_c_imp.add_argument("file", help="Path to `.llamapack` file.")
+    p_c_imp.add_argument(
+        "--apply-metadata",
+        action="store_true",
+        help="Apply curated categories, priorities, notes, dependencies, and alt-links to matching installed mods.",
+    )
+    p_c_imp.add_argument(
+        "--open-links",
+        action="store_true",
+        help="Open creator download pages in your browser for missing mods.",
+    )
+    p_c_imp.set_defaults(handler=_cmd_collection)
+
+    # self-update (Opt-In GitHub Releases check)
+    p_su = sub.add_parser(
+        "self-update",
+        parents=[common],
+        help="Check GitHub Releases for a newer LlamaPkg version (respects stable/nightly channel).",
+    )
+    p_su.add_argument(
+        "--channel",
+        choices=VALID_UPDATE_CHANNELS,
+        help="Override configured update channel ('stable' or 'nightly').",
+    )
+    p_su.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Bypass the local 12-hour cache and query GitHub Releases live.",
+    )
+    p_su.set_defaults(handler=_cmd_self_update)
 
     # completion
     p_open = sub.add_parser(

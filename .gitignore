@@ -16,3 +16,4 @@ site/
 htmlcov/
 *.db
 *.sqlite3
+locales/**/*.mo

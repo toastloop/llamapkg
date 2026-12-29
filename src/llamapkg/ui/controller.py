@@ -33,12 +33,23 @@ from llamapkg.bundler import (
     unmerge_cc_bundle,
 )
 from llamapkg.cas_cc import CasCCScanReport, scan_cas_cc_dependencies
+from llamapkg.collections import (
+    CollectionImportPlan,
+    ModCollection,
+    apply_collection_metadata,
+    build_collection,
+    preview_collection_import,
+    read_collection,
+    write_collection,
+)
 from llamapkg.config import (
     DEFAULT_CURSEFORGE_BASE_URL,
     DEFAULT_PATREON_BASE_URL,
     VALID_DEPLOY_MODES,
     VALID_GUI_TOOLKITS,
+    VALID_UI_LANGUAGES,
     VALID_UI_THEMES,
+    VALID_UPDATE_CHANNELS,
     AppConfig,
     AppPaths,
     load_config,
@@ -174,6 +185,7 @@ from llamapkg.saves import (
     list_save_slots,
     restore_save_backup,
 )
+from llamapkg.selfupdate import AppUpdateInfo, check_for_app_update
 from llamapkg.trash import (
     TrashItemRecord,
     empty_trash,
@@ -1644,6 +1656,59 @@ class LlamaPkgController:
             return dl_dir, []
         found.sort(key=lambda item: (item[1], item[0].name.lower()), reverse=True)
         return dl_dir, found
+
+    # ── Shareable Mod Collections (.llamapack) & Opt-In Self-Update ──────────
+
+    def export_collection(
+        self,
+        dest_path: Path,
+        *,
+        title: str,
+        author: str | None = None,
+        description: str | None = None,
+        tags: list[str] | str | None = None,
+        enabled_only: bool = False,
+        profile_name: str | None = None,
+        slugs: list[str] | None = None,
+        category: str | None = None,
+    ) -> tuple[Path, ModCollection]:
+        from llamapkg.gameversion import read_game_version
+
+        game_ver, _ = read_game_version(self.game_data_dir)
+        coll = build_collection(
+            paths=self.paths,
+            db=self.db,
+            title=title,
+            author=author,
+            description=description,
+            tags=tags,
+            game_version=game_ver,
+            enabled_only=enabled_only,
+            profile_name=profile_name,
+            slugs=slugs,
+            category=category,
+        )
+        written = write_collection(coll, dest_path)
+        return written, coll
+
+    def preview_collection_import(self, src_path: Path) -> CollectionImportPlan:
+        coll = read_collection(src_path)
+        return preview_collection_import(coll, self.db)
+
+    def apply_collection_metadata(self, collection: ModCollection) -> list[str]:
+        return apply_collection_metadata(collection, self.db)
+
+    def check_app_update(
+        self,
+        *,
+        channel: str | None = None,
+        refresh: bool = False,
+    ) -> AppUpdateInfo:
+        return check_for_app_update(
+            self.paths,
+            channel=channel or self.config.ui.update_channel,
+            refresh=refresh,
+        )
 
     def scan_tray(self) -> TrayScanReport:
         if self.tray_dir is None:
@@ -3492,6 +3557,9 @@ class LlamaPkgController:
         deploy_mode: str = "symlink",
         ui_toolkit: str = "auto",
         ui_theme: str | None = None,
+        ui_language: str | None = None,
+        ui_check_updates: bool | None = None,
+        ui_update_channel: str | None = None,
         curseforge_api_key: str | None = None,
         curseforge_base_url: str | None = None,
         curseforge_timeout: str | float | None = None,
@@ -3533,6 +3601,22 @@ class LlamaPkgController:
                     f"Invalid UI theme {th!r}; expected one of {', '.join(VALID_UI_THEMES)}."
                 )
             cfg.ui.theme = th
+        if ui_language is not None:
+            lang = ui_language.strip()
+            if lang not in VALID_UI_LANGUAGES:
+                raise ValueError(
+                    f"Invalid UI language {lang!r}; expected one of {', '.join(VALID_UI_LANGUAGES)}."
+                )
+            cfg.ui.language = lang
+        if ui_check_updates is not None:
+            cfg.ui.check_updates = bool(ui_check_updates)
+        if ui_update_channel is not None:
+            ch = ui_update_channel.strip().lower()
+            if ch not in VALID_UPDATE_CHANNELS:
+                raise ValueError(
+                    f"Invalid update channel {ch!r}; expected one of {', '.join(VALID_UPDATE_CHANNELS)}."
+                )
+            cfg.ui.update_channel = ch
         cfg.mods_dir = Path(mods_dir.strip()).expanduser() if (mods_dir and mods_dir.strip()) else None
         cfg.tray_dir = Path(tray_dir.strip()).expanduser() if (tray_dir and tray_dir.strip()) else None
         cfg.browser_downloads_dir = (

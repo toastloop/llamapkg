@@ -20,9 +20,9 @@ LlamaPkg is actively developed. Here is what's planned next—contributions, tra
 
 ### Sharing & Ecosystem
 
-- **Shareable Mod Collections (`.llamapack`):** Export and import lightweight creator-friendly collections (mod links, categories, priorities, notes, and dependencies—never redistributing creators' files) for sharing curated modlists.
-- **Opt-In Self-Update Checker:** Check GitHub Releases (respecting Stable vs. Nightly channels) and display a subtle status-bar or Settings notification when a newer LlamaPkg version is out.
-- **Internationalization (`gettext` i18n):** Add standard Python `gettext` scaffolding so community translations (Spanish, Portuguese, French, German, Polish, Korean, Japanese, and more) are easy to contribute.
+- **Shareable Mod Collections (Available — `.llamapack`):** Export and import lightweight creator-friendly `.llamapack` collections (mod links, categories, priorities, notes, dependencies, and alternate links — never redistributing creators' files) via `llamapkg collection` and Qt6/GTK4 (`Profiles → Manage ▾`).
+- **Opt-In Self-Update Checker (Available):** Strictly opt-in GitHub Releases checker respecting Stable vs. Nightly channels via `llamapkg self-update` and Settings → **App Updates** in Qt6 & GTK4.
+- **Internationalization (Available — `gettext` i18n):** Standard Python `gettext` scaffolding with built-in `.po` → `.mo` compiler, `locales/llamapkg.pot` template, starter Spanish catalog, `locales/README.md`, and Settings Language selector ready for community translations (ES, PT-BR, FR, DE, PL, KO, JA, and more).
 
 ## Distribution & Store Channels
 

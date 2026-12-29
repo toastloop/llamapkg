@@ -12,7 +12,14 @@ from typing import Any
 
 from llamapkg import __app_id__, __app_name__, __version__
 from llamapkg.archives import parse_categories
-from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS, VALID_UI_THEMES
+from llamapkg.config import (
+    VALID_DEPLOY_MODES,
+    VALID_GUI_TOOLKITS,
+    VALID_UI_LANGUAGES,
+    VALID_UI_THEMES,
+    VALID_UPDATE_CHANNELS,
+)
+from llamapkg.i18n import set_locale
 from llamapkg.packs import parse_pack_codes
 from llamapkg.profiles import ProfileSpec
 from llamapkg.ui import probe_gui_toolkits
@@ -2691,6 +2698,157 @@ class LibraryInsightsDialog(QtWidgets.QDialog):
                 (cat.category, str(cat.mod_count), format_size_bytes(cat.size_bytes))
             ):
                 self.cats_table.setItem(r, c, QtWidgets.QTableWidgetItem(val))
+
+
+class CollectionImportDialog(QtWidgets.QDialog):
+    """Modal dialog to preview and import a shareable `.llamapack` mod collection."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        src_path: Path,
+        parent: QtWidgets.QWidget | None = None,
+        *,
+        on_changed: Callable[[], None] | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.src_path = src_path
+        self._on_changed = on_changed
+        self.plan = controller.preview_collection_import(src_path)
+        coll = self.plan.collection
+
+        self.setWindowTitle(f"Mod Collection: {coll.title} — {__app_name__}")
+        self.resize(840, 520)
+        set_qt_a11y(
+            self,
+            name="Import Shareable Mod Collection",
+            description="Preview a creator-friendly .llamapack mod collection, apply curated metadata, and open missing creator links",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        meta_bits = [f"{coll.title} ({len(self.plan.items)} mod(s))"]
+        if coll.author:
+            meta_bits.append(f"by {coll.author}")
+        if coll.game_version:
+            meta_bits.append(f"Patch {coll.game_version}")
+        if coll.tags:
+            meta_bits.append(f"Tags: {', '.join(coll.tags)}")
+        hdr_lbl = QtWidgets.QLabel("  ·  ".join(meta_bits))
+        hdr_lbl.setObjectName("BannerTitle")
+        hdr_lbl.setWordWrap(True)
+        root.addWidget(hdr_lbl)
+
+        self.summary_label = QtWidgets.QLabel(
+            f"{self.plan.installed_count} already installed  ·  "
+            f"{self.plan.auto_installable_count} CurseForge  ·  "
+            f"{self.plan.manual_link_count} creator download link(s)  ·  "
+            f"{self.plan.local_only_count} local-only"
+        )
+        self.summary_label.setObjectName("BannerSubtitle")
+        self.summary_label.setWordWrap(True)
+        root.addWidget(self.summary_label)
+
+        self.table = QtWidgets.QTableWidget(len(self.plan.items), 5)
+        self.table.setItemDelegate(_NoFocusDelegate(self.table))
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(32)
+        self.table.setHorizontalHeaderLabels(["Status", "Mod", "Categories", "Provider", "Detail"])
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        thdr = self.table.horizontalHeader()
+        thdr.setHighlightSections(False)
+        thdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        thdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        thdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        thdr.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        thdr.setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        set_qt_a11y(
+            self.table,
+            name="Mod collection items table",
+            description="Mods included in this .llamapack collection with installation status and creator links",
+        )
+        for r, entry in enumerate(self.plan.items):
+            status_lbl = {
+                "installed": "Installed",
+                "auto_installable": "CurseForge",
+                "manual_link": "Creator Link",
+                "local_only": "Local Only",
+            }.get(entry.status, entry.status)
+            vals = [
+                status_lbl,
+                f"{entry.item.name} ({entry.item.slug})",
+                ", ".join(entry.item.categories) or "-",
+                entry.item.source_provider,
+                entry.detail,
+            ]
+            for c, val in enumerate(vals):
+                cell = QtWidgets.QTableWidgetItem(val)
+                if c == 0:
+                    col = (
+                        PALETTE["emerald_light"]
+                        if entry.status == "installed"
+                        else (PALETTE["sky"] if entry.open_url else PALETTE["text_muted"])
+                    )
+                    cell.setForeground(QtGui.QColor(col))
+                self.table.setItem(r, c, cell)
+        root.addWidget(self.table, 1)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.setSpacing(8)
+        self.btn_apply_meta = _make_btn(
+            "Apply Curated Metadata",
+            "check",
+            variant="primary",
+            description="Apply collection categories, priorities, notes, dependencies, and alternate links to matching installed mods",
+        )
+        self.btn_apply_meta.clicked.connect(self._on_apply_metadata)
+        self.btn_apply_meta.setEnabled(self.plan.installed_count > 0)
+        bar.addWidget(self.btn_apply_meta)
+
+        self.btn_open_links = _make_btn(
+            "Open Missing Creator Links",
+            "open",
+            description="Open browser tabs for missing mods in this collection so you can download directly from creators",
+        )
+        self.btn_open_links.clicked.connect(self._on_open_links)
+        self.btn_open_links.setEnabled(
+            any(e.status in {"auto_installable", "manual_link"} and e.open_url for e in self.plan.items)
+        )
+        bar.addWidget(self.btn_open_links)
+
+        bar.addStretch(1)
+        btn_close = _make_plain_btn(
+            "Close",
+            description="Close the Mod Collection import dialog",
+            shortcut="Esc",
+        )
+        btn_close.clicked.connect(self.accept)
+        bar.addWidget(btn_close)
+        root.addLayout(bar)
+
+    def _on_apply_metadata(self) -> None:
+        updated = self.controller.apply_collection_metadata(self.plan.collection)
+        if self._on_changed is not None:
+            self._on_changed()
+        self.summary_label.setText(
+            f"Applied curated metadata to {len(updated)} installed mod(s)."
+            if updated
+            else "All matching installed mods already have this collection's metadata."
+        )
+
+    def _on_open_links(self) -> None:
+        opened = 0
+        for entry in self.plan.items:
+            if entry.status in {"auto_installable", "manual_link"} and entry.open_url:
+                ok, _ = self.controller.open_url(entry.open_url)
+                if ok:
+                    opened += 1
+        self.summary_label.setText(f"Opened {opened} creator download link(s) in your browser.")
 
 
 class AdoptModsDialog(QtWidgets.QDialog):
@@ -7146,6 +7304,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.setWindowTitle(f"{__app_name__} {__version__} (Qt6)")
         self.resize(1100, 720)
         self.setWindowIcon(make_qt_icon("app", QtGui))
+        set_locale(self.controller.config.ui.language)
         self.apply_theme(self.controller.config.ui.theme)
         self.setAcceptDrops(True)
 
@@ -9850,6 +10009,21 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self._on_restore_lockfile,
             tooltip="Preview and restore mods and enabled states from a portable JSON lockfile",
         )
+        prof_menu.addSeparator()
+        _add_menu_action(
+            prof_menu,
+            "Export Mod Collection (.llamapack)...",
+            "downloads",
+            self._on_export_collection,
+            tooltip="Export a shareable creator-friendly .llamapack collection (links & metadata only, never mod files)",
+        )
+        _add_menu_action(
+            prof_menu,
+            "Import Mod Collection (.llamapack)...",
+            "adopt",
+            self._on_import_collection,
+            tooltip="Preview a .llamapack collection, apply curated metadata, and open missing creator links",
+        )
         pbar.addWidget(btn_prof_manage)
         pbar.addStretch(1)
         prof_layout.addLayout(pbar)
@@ -10095,6 +10269,54 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         dialog.exec()
 
+    def _on_export_collection(self) -> None:
+        title, ok = QtWidgets.QInputDialog.getText(
+            self,
+            "Export Shareable Mod Collection (.llamapack)",
+            "Collection Title:",
+            text="My Sims 4 Mod Collection",
+        )
+        if not ok or not title.strip():
+            return
+        dest, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self,
+            "Export Shareable Mod Collection (.llamapack)",
+            str(Path.home() / "sims4-collection.llamapack"),
+            "LlamaPkg Collections (*.llamapack);;JSON Files (*.json)",
+        )
+        if not dest:
+            return
+        try:
+            written, coll = self.controller.export_collection(
+                Path(dest),
+                title=title.strip(),
+            )
+            self.statusBar().showMessage(
+                f"Exported Mod Collection {coll.title!r} ({len(coll.mods)} mod link(s)) -> {written}."
+            )
+        except Exception as exc:
+            self._show_error(str(exc))
+
+    def _on_import_collection(self) -> None:
+        src, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Select Shareable Mod Collection (.llamapack)",
+            str(Path.home()),
+            "LlamaPkg Collections (*.llamapack *.json);;All Files (*)",
+        )
+        if not src:
+            return
+        try:
+            dialog = CollectionImportDialog(
+                self.controller,
+                Path(src),
+                self,
+                on_changed=self.refresh_all,
+            )
+            dialog.exec()
+        except Exception as exc:
+            self._show_error(str(exc))
+
     def _on_pack_disabler(self) -> None:
         dialog = PackDisablerDialog(self.controller, self)
         dialog.exec()
@@ -10310,6 +10532,48 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         theme_hint.setObjectName("BannerSubtitle")
         theme_row.addWidget(theme_hint, 1)
         paths_form.addRow("Appearance Theme:", theme_row)
+
+        lang_row = QtWidgets.QHBoxLayout()
+        lang_row.setSpacing(10)
+        self.set_lang_combo = QtWidgets.QComboBox()
+        self.set_lang_combo.addItems(list(VALID_UI_LANGUAGES))
+        set_qt_a11y(
+            self.set_lang_combo,
+            name="Language",
+            description="Choose interface language (gettext i18n locale, or auto to follow system locale)",
+        )
+        lang_row.addWidget(self.set_lang_combo)
+        lang_hint = QtWidgets.QLabel("gettext i18n catalog (locales/<lang>/LC_MESSAGES/llamapkg.po)")
+        lang_hint.setObjectName("BannerSubtitle")
+        lang_row.addWidget(lang_hint, 1)
+        paths_form.addRow("Language (i18n):", lang_row)
+
+        upd_row = QtWidgets.QHBoxLayout()
+        upd_row.setSpacing(10)
+        self.set_update_channel_combo = QtWidgets.QComboBox()
+        self.set_update_channel_combo.addItems(list(VALID_UPDATE_CHANNELS))
+        set_qt_a11y(
+            self.set_update_channel_combo,
+            name="App update channel",
+            description="Choose stable or nightly channel for optional LlamaPkg self-update notifications",
+        )
+        upd_row.addWidget(self.set_update_channel_combo)
+        self.set_check_updates_cb = QtWidgets.QCheckBox("Notify on newer releases (opt-in)")
+        set_qt_a11y(
+            self.set_check_updates_cb,
+            name="Opt-in app update notification",
+            description="When enabled, checks GitHub Releases on your chosen channel for newer LlamaPkg versions",
+        )
+        upd_row.addWidget(self.set_check_updates_cb)
+        btn_check_app = _make_btn(
+            "Check for App Updates",
+            "update",
+            description="Check GitHub Releases right now for a newer version of LlamaPkg",
+        )
+        btn_check_app.clicked.connect(self._on_check_app_update)
+        upd_row.addWidget(btn_check_app)
+        upd_row.addStretch(1)
+        paths_form.addRow("App Updates:", upd_row)
         layout.addWidget(paths_box)
 
         # Group 1b: Active Folders & Locations
@@ -10799,6 +11063,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.set_deploy_mode_combo.setCurrentText(cfg.deploy_mode)
         self.set_toolkit_combo.setCurrentText(cfg.ui.toolkit)
         self.set_theme_combo.setCurrentText(cfg.ui.theme)
+        self.set_lang_combo.setCurrentText(cfg.ui.language)
+        self.set_update_channel_combo.setCurrentText(cfg.ui.update_channel)
+        self.set_check_updates_cb.setChecked(bool(cfg.ui.check_updates))
         self.set_cf_key_input.setText(cfg.curseforge.api_key or "")
         self.set_cf_url_input.setText(cfg.curseforge.base_url)
         self.set_cf_timeout_input.setText(f"{cfg.curseforge.timeout_seconds:g}")
@@ -10843,6 +11110,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 deploy_mode=self.set_deploy_mode_combo.currentText(),
                 ui_toolkit=self.set_toolkit_combo.currentText(),
                 ui_theme=self.set_theme_combo.currentText(),
+                ui_language=self.set_lang_combo.currentText(),
+                ui_check_updates=self.set_check_updates_cb.isChecked(),
+                ui_update_channel=self.set_update_channel_combo.currentText(),
                 curseforge_api_key=self.set_cf_key_input.text(),
                 curseforge_base_url=self.set_cf_url_input.text(),
                 curseforge_timeout=self.set_cf_timeout_input.text(),
@@ -10862,15 +11132,55 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 compat_auto_check=self.set_compat_auto_cb.isChecked(),
             )
             self.apply_theme(saved.ui.theme)
+            set_locale(saved.ui.language)
             self.refresh_all()
             msg = (
                 f"Saved settings (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit}, "
-                f"theme: {saved.ui.theme}, excluded mods: {len(saved.security.excluded_slugs)})."
+                f"theme: {saved.ui.theme}, lang: {saved.ui.language}, "
+                f"excluded mods: {len(saved.security.excluded_slugs)})."
             )
             self.settings_feedback_label.setText(msg)
             self.statusBar().showMessage(msg)
         except Exception as exc:
             self._show_error(str(exc))
+
+    def _on_check_app_update(self) -> None:
+        channel = self.set_update_channel_combo.currentText()
+        self.settings_feedback_label.setText(
+            f"Checking GitHub Releases ({channel} channel) for LlamaPkg updates..."
+        )
+        self.statusBar().showMessage(f"Checking LlamaPkg updates ({channel})...")
+        worker = _WorkerThread(
+            lambda: self.controller.check_app_update(channel=channel, refresh=True),
+            self,
+        )
+
+        def _done(info: Any) -> None:
+            if info.error:
+                msg = f"App update check ({info.channel}): {info.error}"
+            elif info.update_available:
+                msg = (
+                    f"Newer LlamaPkg available ({info.channel}): "
+                    f"{info.current_version} -> {info.latest_version or info.tag_name} "
+                    f"({info.release_url or 'GitHub Releases'})"
+                )
+            else:
+                msg = (
+                    f"LlamaPkg {info.current_version} is up to date on the {info.channel} channel "
+                    f"(latest: {info.latest_version or info.tag_name or info.current_version})."
+                )
+            self.settings_feedback_label.setText(msg)
+            self.statusBar().showMessage(msg)
+
+        worker.finished_ok.connect(_done)
+        worker.failed.connect(
+            lambda err: (
+                self.settings_feedback_label.setText(f"Update check failed: {err}"),
+                self.statusBar().showMessage(f"Update check failed: {err}"),
+            )
+        )
+        self._workers.append(worker)
+        worker.start()
 
     def _on_test_api(self, provider: str) -> None:
         cf_key = self.set_cf_key_input.text()

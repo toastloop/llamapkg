@@ -1247,6 +1247,7 @@ class TestAccessibilityCompliance(unittest.TestCase):
             CasBatchFixerDialog,
             CasCCCheckDialog,
             CCBundlerDialog,
+            CollectionImportDialog,
             CompatCheckDialog,
             CurseForgeMatchDialog,
             DuplicatesDialog,
@@ -1299,6 +1300,7 @@ class TestAccessibilityCompliance(unittest.TestCase):
             tray_slug = ctrl.list_tray_items()[0].slug
             lock_path = root / "lock.json"
             ctrl.export_lockfile(lock_path)
+            coll_path, _ = ctrl.export_collection(root / "demo.llamapack", title="Demo Pack")
 
             win = LlamaPkgQtWindow(ctrl)
             try:
@@ -1325,6 +1327,7 @@ class TestAccessibilityCompliance(unittest.TestCase):
                     ("RemoteInstallDialog", RemoteInstallDialog(ctrl, win)),
                     ("UpdatesDialog", UpdatesDialog(ctrl, win, auto_check=False)),
                     ("RestoreLockfileDialog", RestoreLockfileDialog(ctrl, lock_path, win, auto_preview=False)),
+                    ("CollectionImportDialog", CollectionImportDialog(ctrl, coll_path, win)),
                     ("RollbackDialog", RollbackDialog(ctrl, win)),
                     ("LibraryInsightsDialog", LibraryInsightsDialog(ctrl, win)),
                     ("ModInfoDialog", ModInfoDialog(ctrl, "demo", win)),

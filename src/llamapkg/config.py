@@ -17,6 +17,8 @@ from llamapkg import __cli_name__, __version__
 VALID_DEPLOY_MODES = ("symlink", "hardlink", "copy")
 VALID_GUI_TOOLKITS = ("auto", "qt", "gtk")
 VALID_UI_THEMES = ("dark", "light", "system", "high-contrast")
+VALID_UPDATE_CHANNELS = ("stable", "nightly")
+VALID_UI_LANGUAGES = ("auto", "en", "es", "pt_BR", "fr", "de", "pl", "ko", "ja")
 DEFAULT_CURSEFORGE_BASE_URL = "https://api.curseforge.com"
 DEFAULT_CURSEFORGE_GAME_ID = 78062  # The Sims 4
 DEFAULT_PATREON_BASE_URL = "https://www.patreon.com"
@@ -245,9 +247,18 @@ class UiConfig:
 
     toolkit: str = "auto"  # "auto" | "qt" | "gtk"
     theme: str = "dark"  # "dark" | "light" | "system" | "high-contrast"
+    language: str = "auto"  # "auto" | "en" | "es" | "pt_BR" | "fr" | "de" | "pl" | "ko" | "ja"
+    check_updates: bool = False  # Strictly opt-in GitHub Releases self-update check
+    update_channel: str = "stable"  # "stable" | "nightly"
 
     def to_safe_dict(self) -> dict[str, Any]:
-        return {"toolkit": self.toolkit, "theme": self.theme}
+        return {
+            "toolkit": self.toolkit,
+            "theme": self.theme,
+            "language": self.language,
+            "check_updates": self.check_updates,
+            "update_channel": self.update_channel,
+        }
 
 
 def normalize_security_exclusions(values: list[str] | str | None) -> list[str]:
@@ -440,7 +451,23 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
             f"Invalid ui.theme {ui_theme!r} in {paths.config_file}; "
             f"expected one of {', '.join(VALID_UI_THEMES)}"
         )
-    ui = UiConfig(toolkit=ui_toolkit, theme=ui_theme)
+    ui_lang = str(ui_raw.get("language") or "auto").strip()
+    if ui_lang not in VALID_UI_LANGUAGES:
+        ui_lang = "auto"
+    ui_check_updates = bool(ui_raw.get("check_updates", False))
+    ui_channel = str(ui_raw.get("update_channel") or "stable").strip().lower()
+    if ui_channel not in VALID_UPDATE_CHANNELS:
+        raise ValueError(
+            f"Invalid ui.update_channel {ui_channel!r} in {paths.config_file}; "
+            f"expected one of {', '.join(VALID_UPDATE_CHANNELS)}"
+        )
+    ui = UiConfig(
+        toolkit=ui_toolkit,
+        theme=ui_theme,
+        language=ui_lang,
+        check_updates=ui_check_updates,
+        update_channel=ui_channel,
+    )
 
     sec_raw = raw.get("security") if isinstance(raw.get("security"), dict) else {}
     raw_excl = sec_raw.get("excluded_slugs")
@@ -517,6 +544,14 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
                 f"expected one of {', '.join(VALID_UI_THEMES)}"
             )
         ui.theme = env_theme
+    if environ.get("LLAMAPKG_LANG"):
+        env_lang = environ["LLAMAPKG_LANG"].strip()
+        if env_lang in VALID_UI_LANGUAGES:
+            ui.language = env_lang
+    if environ.get("LLAMAPKG_UPDATE_CHANNEL"):
+        env_ch = environ["LLAMAPKG_UPDATE_CHANNEL"].strip().lower()
+        if env_ch in VALID_UPDATE_CHANNELS:
+            ui.update_channel = env_ch
 
     env_vt_key = environ.get("LLAMAPKG_VIRUSTOTAL_API_KEY") or environ.get("VIRUSTOTAL_API_KEY")
     if env_vt_key:
@@ -584,6 +619,9 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
     lines.append("[ui]")
     lines.append(f"toolkit = {_toml_escape(config.ui.toolkit)}")
     lines.append(f"theme = {_toml_escape(config.ui.theme)}")
+    lines.append(f"language = {_toml_escape(config.ui.language)}")
+    lines.append(f"check_updates = {'true' if config.ui.check_updates else 'false'}")
+    lines.append(f"update_channel = {_toml_escape(config.ui.update_channel)}")
     lines.append("")
     lines.append("[security]")
     lines.append(f"scan_on_install = {'true' if config.security.scan_on_install else 'false'}")
@@ -679,6 +717,22 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
                 f"Invalid ui.theme {theme!r}; expected one of {', '.join(VALID_UI_THEMES)}"
             )
         config.ui.theme = theme
+    elif normalized in {"ui.language", "language"}:
+        lang = value.strip()
+        if lang not in VALID_UI_LANGUAGES:
+            raise ValueError(
+                f"Invalid ui.language {lang!r}; expected one of {', '.join(VALID_UI_LANGUAGES)}"
+            )
+        config.ui.language = lang
+    elif normalized == "ui.check_updates":
+        config.ui.check_updates = value.strip().lower() in {"1", "true", "yes", "on"}
+    elif normalized == "ui.update_channel":
+        ch = value.strip().lower()
+        if ch not in VALID_UPDATE_CHANNELS:
+            raise ValueError(
+                f"Invalid ui.update_channel {ch!r}; expected one of {', '.join(VALID_UPDATE_CHANNELS)}"
+            )
+        config.ui.update_channel = ch
     elif normalized == "security.scan_on_install":
         config.security.scan_on_install = value.strip().lower() in {"1", "true", "yes", "on"}
     elif normalized == "security.virustotal_api_key":

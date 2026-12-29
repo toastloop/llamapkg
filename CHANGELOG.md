@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Sharing & Ecosystem (3 Features):**
+  - **Shareable Mod Collections (`.llamapack` — `llamapkg.collections`):** Export, inspect, and import lightweight creator-friendly `.llamapack` collections containing links, categories, load priorities, notes, dependencies, and alternate links (never redistributing creators' mod files) via `llamapkg collection export|inspect|import`, Qt6 `CollectionImportDialog`, and GTK4 dialog under `Profiles → Manage ▾`.
+  - **Opt-In Self-Update Checker (`llamapkg.selfupdate`):** Strictly opt-in GitHub Releases checker respecting Stable vs. Nightly channels with 12-hour disk caching (`[ui] check_updates = false` by default, `update_channel = "stable"`), `llamapkg self-update`, and **Check for App Updates** in Qt6 & GTK4 Settings.
+  - **Internationalization (`gettext` i18n — `llamapkg.i18n` & `locales/`):** Zero-dependency Python `gettext` scaffolding with a built-in pure-Python `.po` → `.mo` compiler, `locales/llamapkg.pot` template, starter Spanish catalog (`locales/es/LC_MESSAGES/llamapkg.po`), translator guide (`locales/README.md`), and persistent `[ui] language` selector in Settings & `LLAMAPKG_LANG`.
 - **Everyday UX & Quality-of-Life Polish (4 Features):**
   - **Right-Click Context Menus (Qt6 & GTK4):** Right-click any Mod or Tray card/row for instant Toggle, Edit/Link, Inspect, Quick Preview, Open Remote Page, Open Staging/Tray Folder, Roll Back (when snapshots exist), Exclude/Include in Security Scan, and Move to Trash.
   - **Light / Dark / System / High-Contrast Theme Switcher:** Added persistent `[ui] theme` (`dark`, `light`, `system`, `high-contrast`, plus `LLAMAPKG_UI_THEME`) with cross-platform OS dark/light detection, WCAG 2.1 AA+ verified palettes across all themes, and instant live theme switching in Qt6 & GTK4 Settings.

@@ -44,6 +44,7 @@ path = [
     ".github/workflows/**",
     "assets/**",
     "docs/**",
+    "locales/**",
     "packaging/**",
     "src/llamapkg/ui/assets/**",
 ]
