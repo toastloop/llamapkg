@@ -42,6 +42,9 @@ class TestPackagingAndMetadata(unittest.TestCase):
         self.assertEqual(root.findtext("project_license"), "MIT")
         self.assertEqual(root.findtext("launchable"), f"{__app_id__}.desktop")
         self.assertIsNotNone(root.find("content_rating"))
+        self.assertIsNotNone(root.find("branding"))
+        self.assertIsNotNone(root.find("screenshots/screenshot/image"))
+        self.assertTrue(any(u.attrib.get("type") == "help" for u in root.findall("url")))
 
         releases = root.findall("releases/release")
         self.assertTrue(any(r.attrib.get("version") == __version__ for r in releases))
@@ -156,7 +159,10 @@ class TestPackagingAndMetadata(unittest.TestCase):
             ".github/ISSUE_TEMPLATE/bug_report.yml",
             ".github/ISSUE_TEMPLATE/feature_request.yml",
             "packaging/bump-version.sh",
+            "packaging/generate_store_manifests.py",
+            "packaging/DISTRIBUTION.md",
             "docs/build_site.py",
+            "docs/sync_wiki.py",
             ".github/workflows/pages.yml",
         ):
             self.assertTrue((REPO_ROOT / rel).is_file(), f"Missing expected repo file: {rel}")
@@ -223,8 +229,15 @@ class TestPackagingAndMetadata(unittest.TestCase):
         self.assertIn("tags:", release_yml)
         self.assertIn("build-release-packages.yml", release_yml)
         self.assertIn("SHA256SUMS.txt", release_yml)
+        self.assertIn("actions/attest-build-provenance", release_yml)
+        self.assertIn("generate_store_manifests.py", release_yml)
+        self.assertIn("publish-homebrew-tap:", release_yml)
         self.assertIn("softprops/action-gh-release", release_yml)
         self.assertIn("make_latest:", release_yml)
+
+        pages_yml = (wf_dir / "pages.yml").read_text(encoding="utf-8")
+        self.assertIn("sync-wiki:", pages_yml)
+        self.assertIn("docs/sync_wiki.py", pages_yml)
 
         nightly_yml = (wf_dir / "nightly.yml").read_text(encoding="utf-8")
         self.assertIn("schedule:", nightly_yml)
@@ -232,6 +245,75 @@ class TestPackagingAndMetadata(unittest.TestCase):
         self.assertIn("prerelease: true", nightly_yml)
         self.assertIn("make_latest: false", nightly_yml)
         self.assertIn("tag_name: nightly", nightly_yml)
+
+    def test_wiki_sync_and_store_manifest_generators(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="llamapkg-dist-ut-") as tmp:
+            root = Path(tmp)
+
+            # 1. Docs -> GitHub Wiki sync generator
+            wiki_dir = root / "wiki"
+            w_proc = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "docs" / "sync_wiki.py"), "--out", str(wiki_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(w_proc.returncode, 0, msg=w_proc.stdout + w_proc.stderr)
+            self.assertTrue((wiki_dir / "Home.md").is_file())
+            self.assertTrue((wiki_dir / "_Sidebar.md").is_file())
+            self.assertTrue((wiki_dir / "CurseForge-Patreon-and-Web-Tracking.md").is_file())
+            self.assertIn("itch.io", (wiki_dir / "CurseForge-Patreon-and-Web-Tracking.md").read_text(encoding="utf-8"))
+
+            # 2. Release Store-Manifest generator (Homebrew, AUR bin+source, Flathub)
+            tar_sha = "a" * 64
+            src_sha = "b" * 64
+            sums_file = root / "SHA256SUMS.txt"
+            sums_file.write_text(
+                f"{tar_sha}  llamapkg-0.2.0-linux-any.tar.gz\n",
+                encoding="utf-8",
+            )
+            manifests_dir = root / "store-manifests"
+            m_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "packaging" / "generate_store_manifests.py"),
+                    "--version",
+                    "0.2.0",
+                    "--sha256sums",
+                    str(sums_file),
+                    "--source-sha256",
+                    src_sha,
+                    "--out-dir",
+                    str(manifests_dir),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(m_proc.returncode, 0, msg=m_proc.stdout + m_proc.stderr)
+
+            brew_rb = (manifests_dir / "homebrew" / "Formula" / "llamapkg.rb").read_text(encoding="utf-8")
+            self.assertIn('version "0.2.0"', brew_rb)
+            self.assertIn(f'sha256 "{tar_sha}"', brew_rb)
+            self.assertIn("v0.2.0/llamapkg-0.2.0-linux-any.tar.gz", brew_rb)
+
+            aur_bin_pb = (manifests_dir / "aur" / "llamapkg-bin" / "PKGBUILD").read_text(encoding="utf-8")
+            aur_bin_si = (manifests_dir / "aur" / "llamapkg-bin" / ".SRCINFO").read_text(encoding="utf-8")
+            self.assertIn("pkgver=0.2.0", aur_bin_pb)
+            self.assertIn(f"sha256sums=('{tar_sha}')", aur_bin_pb)
+            self.assertNotIn("SKIP", aur_bin_pb)
+            self.assertIn(f"\tsha256sums = {tar_sha}", aur_bin_si)
+
+            aur_src_pb = (manifests_dir / "aur" / "llamapkg" / "PKGBUILD").read_text(encoding="utf-8")
+            aur_src_si = (manifests_dir / "aur" / "llamapkg" / ".SRCINFO").read_text(encoding="utf-8")
+            self.assertIn(f"sha256sums=('{src_sha}')", aur_src_pb)
+            self.assertIn(f"\tsha256sums = {src_sha}", aur_src_si)
+
+            fh_yml = (manifests_dir / "flathub" / f"{__app_id__}.yml").read_text(encoding="utf-8")
+            self.assertIn("type: archive", fh_yml)
+            self.assertIn("archive/refs/tags/v0.2.0.tar.gz", fh_yml)
+            self.assertIn(f"sha256: {src_sha}", fh_yml)
+            self.assertNotIn("type: dir", fh_yml)
 
     def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
         if not sys.platform.startswith("linux"):

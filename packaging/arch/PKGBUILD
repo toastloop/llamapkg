@@ -1,10 +1,10 @@
-# Maintainer: toastloop <https://github.com/toastloop/LlamaPkg>
+# Maintainer: toastloop <https://github.com/toastloop/llamapkg>
 pkgname=llamapkg
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="A Linux-native package manager for The Sims 4 mods, Tray items, and saves"
 arch=('any')
-url="https://github.com/toastloop/LlamaPkg"
+url="https://github.com/toastloop/llamapkg"
 license=('MIT')
 depends=('python>=3.11')
 optdepends=(

@@ -23,14 +23,17 @@ All remote integrations respect creator paywalls, login walls, distribution flag
 
 ## Upcoming Distribution & Store Channels
 
-- **Flathub:** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software**.
-- **PyPI (`pipx install llamapkg`):** Automated Trusted Publishing for Python wheels and sdists on every versioned tag.
-- **AUR (`llamapkg` & `llamapkg-bin`):** One-command installs for Arch, CachyOS, EndeavourOS, and Manjaro users.
-- **Homebrew Tap:** Dedicated `toastloop/homebrew-tap` formula for Bazzite / Universal Blue / Linuxbrew users.
+Every versioned release automatically builds SHA-256-verified manifests (`store-manifests` artifact) and signs free **Sigstore build provenance attestations** (`gh attestation verify`). External store registrations remaining:
+
+- **Flathub:** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software** (Flathub AppStream metainfo & manifest generator ready).
+- **PyPI (`pipx install llamapkg`):** Automated Trusted Publishing workflow ready for Python wheels and sdists on every versioned tag.
+- **AUR (`llamapkg` & `llamapkg-bin`):** Automated `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
+- **Homebrew Tap:** Automated `toastloop/homebrew-tap` CI publisher ready for Bazzite / Universal Blue / Linuxbrew users.
 
 ## Ongoing Polish
 
-- Automated synchronization between this documentation site and the GitHub Wiki.
-- Code-signed Windows (`.exe`) and notarized macOS (`.dmg`) releases as adoption grows.
+- **Automated Docs ↔ GitHub Wiki Sync (Available):** `.github/workflows/pages.yml` automatically synchronizes this documentation site and the GitHub Wiki on every push to `main`.
+- **Sigstore Build Provenance Attestations (Available):** Every release artifact includes verifiable build provenance via GitHub Attestations.
+- Code-signed Windows (`.exe`) and notarized macOS (`.dmg`) releases if user adoption grows.
 
 > **Have an idea?** Check [TODO.md](https://github.com/toastloop/llamapkg/blob/main/TODO.md) or open a [Feature Request](https://github.com/toastloop/llamapkg/issues/new/choose) on GitHub!

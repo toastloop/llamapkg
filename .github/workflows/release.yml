@@ -63,14 +63,14 @@ jobs:
           echo "Resolved release version: ${VERSION} (tag: ${TAG_NAME}, prerelease: ${IS_PRE})"
 
   build:
-    name: Build all 7 Linux packages
+    name: Build Linux, Windows & macOS packages
     needs: resolve
     uses: ./.github/workflows/build-release-packages.yml
     with:
       version: ${{ needs.resolve.outputs.version }}
 
   release:
-    name: Publish GitHub Release
+    name: Publish GitHub Release & Store Manifests
     needs: [resolve, build]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
@@ -78,7 +78,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Download all built package artifacts
         uses: actions/download-artifact@v8
         with:
@@ -92,6 +97,11 @@ jobs:
           LC_ALL=C sha256sum $(ls -1 | sort) > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Attest build provenance for release artifacts
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/*
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -102,6 +112,27 @@ jobs:
           make_latest: ${{ needs.resolve.outputs.is_prerelease == 'true' && 'false' || 'true' }}
           generate_release_notes: true
           files: release-assets/*
+
+      - name: Generate SHA-256-verified Homebrew, AUR & Flathub store manifests
+        run: |
+          TAG="${{ needs.resolve.outputs.tag }}"
+          VER="${{ needs.resolve.outputs.version }}"
+          SRC_SHA=""
+          if curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz" -o "/tmp/${TAG}.tar.gz"; then
+            SRC_SHA="$(sha256sum "/tmp/${TAG}.tar.gz" | awk '{print $1}')"
+          fi
+          python3 packaging/generate_store_manifests.py \
+            --version "${VER}" \
+            --sha256sums release-assets/SHA256SUMS.txt \
+            --source-sha256 "${SRC_SHA}" \
+            --out-dir store-manifests
+
+      - name: Upload store-manifests artifact (Homebrew, AUR, Flathub)
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-manifests
+          path: store-manifests/
+          if-no-files-found: error
 
   publish-pypi:
     name: Publish to PyPI (Trusted Publishing)
@@ -128,3 +159,41 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist-pypi/
+
+  publish-homebrew-tap:
+    name: Update Homebrew Tap (toastloop/homebrew-tap)
+    needs: [resolve, release]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.resolve.outputs.is_prerelease != 'true' &&
+      vars.ENABLE_HOMEBREW_TAP_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download generated store manifests
+        uses: actions/download-artifact@v8
+        with:
+          name: store-manifests
+          path: store-manifests
+
+      - name: Push updated Formula/llamapkg.rb to toastloop/homebrew-tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          if [[ -z "${HOMEBREW_TAP_TOKEN}" ]]; then
+            echo "::error::ENABLE_HOMEBREW_TAP_PUBLISH is true but HOMEBREW_TAP_TOKEN secret is not set."
+            exit 1
+          fi
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/toastloop/homebrew-tap.git" tap-repo
+          mkdir -p tap-repo/Formula
+          cp store-manifests/homebrew/Formula/llamapkg.rb tap-repo/Formula/llamapkg.rb
+          cd tap-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/llamapkg.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew tap formula is already up to date."
+            exit 0
+          fi
+          git commit -m "llamapkg ${VERSION}"
+          git push origin HEAD

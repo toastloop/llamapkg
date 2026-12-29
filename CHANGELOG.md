@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Distribution & Release Automation:**
+  - **Automated Docs → GitHub Wiki CI Sync:** Added `docs/sync_wiki.py` and a `sync-wiki` job in `.github/workflows/pages.yml` to keep `Home.md`, `_Sidebar.md`, and all 8 guide pages automatically synchronized with `docs/content/`.
+  - **Release Store-Manifest Generator:** Added `packaging/generate_store_manifests.py` and wired `.github/workflows/release.yml` to generate SHA-256-verified Homebrew (`Formula/llamapkg.rb`), AUR (`llamapkg-bin` & `llamapkg` `PKGBUILD` + `.SRCINFO`), and standalone Flathub manifests on every tag, plus an optional `publish-homebrew-tap` CI job and `packaging/DISTRIBUTION.md` setup playbook.
+  - **Cryptographic Build Provenance & Flathub AppStream Polish:** Added free Sigstore build provenance attestations (`actions/attest-build-provenance`) to releases and added `<branding>`, `<screenshots>`, and `<url type="help">` to `assets/io.github.toastloop.LlamaPkg.metainfo.xml`.
 - Native Windows (x64 `.exe` installer + portable `.zip`) and macOS (`universal2` Apple Silicon + Intel `.dmg`) OS abstractions, CI test suites, and automated release builds.
 - Rolling `nightly` GitHub Pre-release workflow (`04:00 UTC` daily when `main` changes) sharing a reusable build pipeline with versioned Stable Releases.
 - NixOS / Nix flake (`flake.nix`), Homebrew formula (`packaging/homebrew/llamapkg.rb`), AUR binary `PKGBUILD-bin`, opt-in PyPI Trusted Publishing, and Dependabot config.

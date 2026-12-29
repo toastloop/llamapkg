@@ -43,14 +43,17 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 
 ## Distribution & Store Channels
 
-- [ ] **PyPI (`pipx install llamapkg`):** Register `toastloop/llamapkg` under Trusted Publishing on `pypi.org` and set GitHub Actions variable `ENABLE_PYPI_PUBLISH=true`.
-- [ ] **Flathub:** Submit `packaging/flatpak/io.github.toastloop.LlamaPkg.yml` (pointing to a release tarball + SHA-256) so LlamaPkg appears in Steam Deck Discover and GNOME Software.
-- [ ] **AUR (`llamapkg` / `llamapkg-bin`):** Publish `packaging/arch/PKGBUILD` and/or `packaging/arch/PKGBUILD-bin` with updated `sha256sums` and `.SRCINFO`.
-- [ ] **Homebrew Tap:** Publish `packaging/homebrew/llamapkg.rb` into a `toastloop/homebrew-tap` repo for Bazzite / Universal Blue / Linuxbrew users.
+> See [`packaging/DISTRIBUTION.md`](packaging/DISTRIBUTION.md) for the 1-time external setup checklist. Every versioned tag now automatically generates SHA-256-verified Homebrew, AUR (`PKGBUILD` + `.SRCINFO`), and Flathub manifests plus Sigstore build provenance attestations.
+
+- [ ] **PyPI (`pipx install llamapkg`):** CI Trusted Publishing job ready — register `toastloop/llamapkg` on `pypi.org` and set GitHub Actions variable `ENABLE_PYPI_PUBLISH=true`.
+- [ ] **Flathub:** AppStream metainfo (`<branding>`, `<screenshots>`) & automated Flathub manifest generator ready — open the 1-time submission PR on `flathub/flathub`.
+- [ ] **AUR (`llamapkg` / `llamapkg-bin`):** Automated `PKGBUILD` + `.SRCINFO` generation ready — push initial commits to `aur.archlinux.org`.
+- [ ] **Homebrew Tap:** Automated `publish-homebrew-tap` CI job ready — create `toastloop/homebrew-tap`, add `HOMEBREW_TAP_TOKEN`, and set `ENABLE_HOMEBREW_TAP_PUBLISH=true`.
 
 ---
 
 ## Ideas & Polish
 
+- [x] **Automated Docs → GitHub Wiki Sync via CI:** `docs/sync_wiki.py` + `sync-wiki` job in `.github/workflows/pages.yml` automatically keep the GitHub Wiki in sync with `docs/content/`.
+- [x] **Cryptographic Release Provenance (Free):** Sigstore build provenance attestations (`actions/attest-build-provenance`) signed automatically on every GitHub Release.
 - [ ] Optional paid code-signing certificates for Windows (`.exe`) and macOS (`.dmg` notarization) if user adoption grows.
-- [ ] Keep `docs/content/` and the GitHub Wiki in sync automatically via CI.

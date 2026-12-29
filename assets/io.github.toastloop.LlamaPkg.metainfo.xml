@@ -22,9 +22,10 @@
     </p>
     <p>Key features include:</p>
     <ul>
-      <li>Multi-provider update tracking for CurseForge (with MurmurHash2 fingerprint auto-matching), Patreon, and custom creator websites or GitHub Releases.</li>
-      <li>Visual Cover Card Grid View, Quick Preview Lightbox, and full Tray manager with embedded lot/household thumbnail extraction.</li>
-      <li>Deep DBPF 2.1 .package conflict scanner, interactive Duplicate Finder, High-Poly CC mesh polygon scanner, LastException log inspector, and Doctor auto-fixer.</li>
+      <li>Multi-provider update tracking for CurseForge (with MurmurHash2 fingerprint auto-matching), Patreon, itch.io, GitHub Releases, WordPress/Tumblr RSS, SimFileShare, Mod The Sims, The Sims Resource, Dropbox, and multi-source alternate links.</li>
+      <li>3-Layer Mod Security Scanner blocking executables and disguised binaries, statically inspecting .ts4script payloads, with optional local ClamAV and privacy-first VirusTotal hash lookups.</li>
+      <li>Visual Cover Card Grid View, Quick Preview Lightbox, and full Tray manager with Sims 4 Tray Importer-style CC inspection and ZIP export.</li>
+      <li>Deep DBPF 2.1 .package conflict scanner, Load-Order Priority Rules, Reversible .package Merger, Broken/Wrong-Game CC scanner, CAS Missing-Mesh/Pack checker, Duplicate Finder, High-Poly scanner, LastException log inspector, and Doctor auto-fixer.</li>
       <li>Patch Day Safe Mode (disabling whole script mods plus transitive dependents), Mod Notes &amp; Dependency Guardrails, Recoverable Trash, Saves Backup &amp; Rollback, Pack Disabler (-disablepacks), 50/50 Bisect, and one-click Launch The Sims 4.</li>
       <li>Native Qt6, GTK4/libadwaita, and zero-dependency curses TUI frontends with full keyboard shortcuts and AT-SPI2 / Orca screen-reader accessibility.</li>
     </ul>
@@ -33,9 +34,20 @@
       or sponsored by Electronic Arts Inc. or Maxis.
     </p>
   </description>
-  <url type="homepage">https://github.com/toastloop/LlamaPkg</url>
-  <url type="bugtracker">https://github.com/toastloop/LlamaPkg/issues</url>
-  <url type="vcs-browser">https://github.com/toastloop/LlamaPkg</url>
+  <url type="homepage">https://toastloop.github.io/llamapkg/</url>
+  <url type="bugtracker">https://github.com/toastloop/llamapkg/issues</url>
+  <url type="help">https://toastloop.github.io/llamapkg/</url>
+  <url type="vcs-browser">https://github.com/toastloop/llamapkg</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#10b981</color>
+    <color type="primary" scheme_preference="dark">#065f46</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>LlamaPkg — cross-platform package manager for The Sims 4 mods, Tray items, and saves</caption>
+      <image>https://raw.githubusercontent.com/toastloop/llamapkg/main/assets/social-preview.png</image>
+    </screenshot>
+  </screenshots>
   <categories>
     <category>Game</category>
     <category>Utility</category>

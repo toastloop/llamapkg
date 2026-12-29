@@ -1,4 +1,4 @@
-name: Deploy Documentation (gh-pages)
+name: Deploy Documentation (gh-pages & Wiki)
 
 on:
   push:
@@ -42,3 +42,32 @@ jobs:
           git add -A
           git commit -m "Deploy LlamaPkg docs (${COMMIT_SHA})"
           git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages:gh-pages
+
+  sync-wiki:
+    name: Sync docs/content to GitHub Wiki
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Generate Wiki pages and push to repository Wiki
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          COMMIT_SHA="$(git rev-parse --short HEAD)"
+          WIKI_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+          if ! git clone "${WIKI_URL}" wiki-repo 2>/dev/null; then
+            echo "::notice::GitHub Wiki repository is not initialized yet; create the first Wiki page in GitHub UI once to enable automatic Wiki sync."
+            exit 0
+          fi
+          python3 docs/sync_wiki.py --out wiki-repo
+          cd wiki-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "GitHub Wiki is already up to date."
+            exit 0
+          fi
+          git commit -m "Sync LlamaPkg Wiki from docs/content (${COMMIT_SHA})"
+          git push origin HEAD
