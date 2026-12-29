@@ -28,7 +28,14 @@ from llamapkg.providers.patreon import (
     parse_patreon_url,
 )
 from llamapkg.providers.registry import ProviderRegistry, build_default_registry
-from llamapkg.providers.web import WebProvider, WebTarget, parse_web_url
+from llamapkg.providers.web import (
+    WebProvider,
+    WebTarget,
+    candidate_wordpress_feed_urls,
+    derive_github_releases_manifest,
+    extract_html_feed_links,
+    parse_web_url,
+)
 
 __all__ = [
     "ApiDiagnostic",
@@ -51,9 +58,12 @@ __all__ = [
     "WebProvider",
     "WebTarget",
     "build_default_registry",
+    "candidate_wordpress_feed_urls",
     "compute_curseforge_fingerprint_bytes",
     "compute_curseforge_fingerprint_file",
     "derive_file_pattern",
+    "derive_github_releases_manifest",
+    "extract_html_feed_links",
     "infer_version_from_filename",
     "parse_feed_xml",
     "parse_itch_url",

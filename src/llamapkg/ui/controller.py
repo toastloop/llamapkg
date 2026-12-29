@@ -935,12 +935,20 @@ class LlamaPkgController:
             }
             if download_url and download_url.strip():
                 meta["download_url"] = parse_web_url(download_url.strip()).url
-            elif target.is_direct_download and not (manifest_url and manifest_url.strip()):
+            elif target.is_direct_download and not (
+                (manifest_url and manifest_url.strip()) or target.auto_manifest_url
+            ):
                 meta["download_url"] = target.url
             if manifest_url and manifest_url.strip():
                 meta["manifest_url"] = parse_web_url(manifest_url.strip()).url
+            elif target.auto_manifest_url:
+                meta["manifest_url"] = target.auto_manifest_url
             if feed_url and feed_url.strip():
                 meta["feed_url"] = feed_url.strip()
+            elif not meta.get("download_url") and not meta.get("manifest_url"):
+                discovered_feed = WebProvider(self.config.web).discover_feed_url(target.url)
+                if discovered_feed:
+                    meta["feed_url"] = discovered_feed
             if post_filter and post_filter.strip():
                 meta["post_filter"] = post_filter.strip()
             updated = self.db.update_source_link(

@@ -19,7 +19,13 @@ from llamapkg.cli import main as cli_main
 from llamapkg.config import WebConfig
 from llamapkg.doctor import STANDARD_RESOURCE_CFG
 from llamapkg.providers.base import ProviderError
-from llamapkg.providers.web import WebProvider, parse_web_url
+from llamapkg.providers.web import (
+    WebProvider,
+    candidate_wordpress_feed_urls,
+    derive_github_releases_manifest,
+    extract_html_feed_links,
+    parse_web_url,
+)
 
 
 class _FakeHTTPResponse:
@@ -309,6 +315,149 @@ class TestWebCLIEndToEnd(unittest.TestCase):
                 _sha256(site_v2),
                 res["results"][0]["match"]["sha256"],
             )
+
+    def test_smart_github_repo_auto_convert_and_wordpress_feed_discovery(self) -> None:
+        # 1. GitHub repo URL auto-conversion rules (strict host & path checks)
+        self.assertEqual(
+            derive_github_releases_manifest("https://github.com/simmer/awesome-mod"),
+            "https://api.github.com/repos/simmer/awesome-mod/releases/latest",
+        )
+        self.assertEqual(
+            derive_github_releases_manifest("https://github.com/simmer/awesome-mod.git"),
+            "https://api.github.com/repos/simmer/awesome-mod/releases/latest",
+        )
+        self.assertEqual(
+            derive_github_releases_manifest("https://github.com/simmer/awesome-mod/releases"),
+            "https://api.github.com/repos/simmer/awesome-mod/releases/latest",
+        )
+        self.assertIsNone(
+            derive_github_releases_manifest("https://github.com/simmer/awesome-mod/releases/download/v1.0/mod.zip")
+        )
+        self.assertIsNone(
+            derive_github_releases_manifest("https://evil-github.com/simmer/awesome-mod")
+        )
+        self.assertIsNone(derive_github_releases_manifest("https://github.com/explore/sims4"))
+
+        parsed_gh = parse_web_url("https://github.com/simmer/awesome-mod")
+        self.assertEqual(
+            parsed_gh.auto_manifest_url,
+            "https://api.github.com/repos/simmer/awesome-mod/releases/latest",
+        )
+
+        # 2. HTML <link rel="alternate"> extraction & WordPress /feed/ candidates
+        html = (
+            '<html><head>'
+            '<link rel="alternate" type="application/rss+xml" href="/comments/feed/" />'
+            '<link rel="alternate" type="application/rss+xml" href="/news/feed/" />'
+            '</head><body>Hello</body></html>'
+        )
+        self.assertEqual(
+            extract_html_feed_links(html, "https://creator.example/mods"),
+            ["https://creator.example/news/feed/"],
+        )
+        self.assertEqual(
+            candidate_wordpress_feed_urls("https://creator.example/mods"),
+            ["https://creator.example/mods/feed/", "https://creator.example/feed/"],
+        )
+
+        # 3. End-to-end bare GitHub URL (NO --manifest-url!) & WordPress /feed/ auto-discovery
+        gh_v1 = _zip_bytes({"gh.package": b"v1"})
+        gh_v2 = _zip_bytes({"gh.package": b"v2"})
+        gh_release_json = json.dumps(
+            {
+                "tag_name": "v3.0.0",
+                "html_url": "https://github.com/simmer/auto-mod/releases/tag/v3.0.0",
+                "body": "### Changelog\n- Auto-detected GitHub release!",
+                "assets": [
+                    {
+                        "name": "AutoMod_v3.0.0.zip",
+                        "browser_download_url": "https://github.com/simmer/auto-mod/releases/download/v3.0.0/AutoMod_v3.0.0.zip",
+                    }
+                ],
+            }
+        ).encode("utf-8")
+
+        wp_rss = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Creator Sims 4 Mods</title>
+<item><title>Patch 1.114 Update</title>
+<link>https://wpcreator.example/patch-1114</link>
+<guid>wp-post-99</guid>
+<description>Updated all mods for Patch 1.114</description>
+</item></channel></rss>"""
+
+        def fake_urlopen(req, timeout=20):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url == "https://api.github.com/repos/simmer/auto-mod/releases/latest":
+                return _FakeHTTPResponse(gh_release_json, headers={"Content-Type": "application/json"})
+            if url.endswith("AutoMod_v3.0.0.zip"):
+                return _FakeHTTPResponse(gh_v2, headers={"Content-Type": "application/zip"})
+            if url == "https://wpcreator.example/downloads":
+                return _FakeHTTPResponse(b"<html><body>Creator Downloads</body></html>", headers={"Content-Type": "text/html"})
+            if url == "https://wpcreator.example/feed/":
+                return _FakeHTTPResponse(wp_rss, headers={"Content-Type": "application/rss+xml"})
+            raise urllib_error.HTTPError(url, 404, "Not Found", Message(), io.BytesIO(b""))
+
+        provider = WebProvider(WebConfig())
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            diag_gh = provider.probe_url("https://github.com/simmer/auto-mod")
+            self.assertTrue(diag_gh.ok)
+            self.assertIn("Auto-detected GitHub Releases API", diag_gh.diagnosis)
+
+            diag_wp = provider.probe_url("https://wpcreator.example/downloads")
+            self.assertTrue(diag_wp.ok)
+            self.assertIn("https://wpcreator.example/feed/", diag_wp.hint or "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            env = {
+                "LLAMAPKG_CONFIG_DIR": str(root / "cfg"),
+                "LLAMAPKG_DATA_DIR": str(root / "data"),
+                "LLAMAPKG_CACHE_DIR": str(root / "cache"),
+                "LLAMAPKG_MODS_DIR": str(mods_dir),
+            }
+
+            # Bare GitHub repo URL auto-populates manifest_url without passing --manifest-url
+            z_gh = root / "AutoMod_v1.0.zip"
+            z_gh.write_bytes(gh_v1)
+            code, out, err = self._run_cli(
+                ["add", str(z_gh), "--name", "auto-mod", "--url", "https://github.com/simmer/auto-mod", "--json"],
+                env,
+            )
+            self.assertEqual(code, 0, msg=err)
+            added_gh = json.loads(out)
+            self.assertEqual(
+                added_gh["mod"]["source_meta"]["manifest_url"],
+                "https://api.github.com/repos/simmer/auto-mod/releases/latest",
+            )
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "auto-mod"], env)
+            self.assertEqual(code, 0, msg=err)
+            self.assertIn("v3.0.0", out)
+            self.assertEqual((mods_dir / "auto-mod" / "gh.package").read_bytes(), b"v2")
+
+            # WordPress creator site auto-discovers /feed/ without passing --feed-url
+            z_wp = root / "WpMod_v1.0.zip"
+            z_wp.write_bytes(gh_v1)
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(
+                    ["add", str(z_wp), "--name", "wp-mod", "--url", "https://wpcreator.example/downloads", "--json"],
+                    env,
+                )
+            self.assertEqual(code, 0, msg=err)
+            added_wp = json.loads(out)
+            self.assertEqual(
+                added_wp["mod"]["source_meta"]["feed_url"],
+                "https://wpcreator.example/feed/",
+            )
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "wp-mod", "--check-only", "--json"], env)
+            self.assertEqual(code, 0, msg=err)
+            upd_wp = json.loads(out)["updates"][0]
+            self.assertTrue(upd_wp["update_available"])
+            self.assertIn("Patch 1.114", upd_wp["note"])
 
 
 if __name__ == "__main__":

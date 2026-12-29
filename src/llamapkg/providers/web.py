@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import shutil
@@ -37,6 +38,133 @@ from llamapkg.providers.patreon import (
 BODY_SNIPPET_LIMIT = 600
 DIRECT_MOD_EXTENSIONS = ARCHIVE_EXTENSIONS | {".package", ".ts4script"}
 
+_GITHUB_RESERVED_OWNERS: frozenset[str] = frozenset(
+    {
+        "about",
+        "account",
+        "apps",
+        "collections",
+        "contact",
+        "customer-stories",
+        "enterprise",
+        "events",
+        "explore",
+        "features",
+        "issues",
+        "login",
+        "marketplace",
+        "new",
+        "notifications",
+        "orgs",
+        "pricing",
+        "pulls",
+        "search",
+        "security",
+        "settings",
+        "signup",
+        "sponsors",
+        "team",
+        "topics",
+        "trending",
+    }
+)
+
+
+class _FeedLinkHTMLParser(HTMLParser):
+    """Lightweight stdlib HTML parser to extract <link rel='alternate' type='application/rss+xml'>."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.feed_hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "link":
+            return
+        attr_map = {k.lower(): (v or "").strip() for k, v in attrs}
+        rel_tokens = {tok.lower() for tok in attr_map.get("rel", "").split()}
+        ltype = attr_map.get("type", "").lower()
+        href = attr_map.get("href", "").strip()
+        if (
+            "alternate" in rel_tokens
+            and href
+            and any(t in ltype for t in ("application/rss+xml", "application/atom+xml", "application/xml"))
+        ):
+            # Ignore WordPress comment feeds when main post feeds exist
+            if "/comments/feed" not in href.lower():
+                self.feed_hrefs.append(href)
+
+
+def derive_github_releases_manifest(url: str) -> str | None:
+    """Convert a bare GitHub repo or releases URL into the GitHub Releases Latest API URL.
+
+    Examples:
+      https://github.com/owner/repo -> https://api.github.com/repos/owner/repo/releases/latest
+      https://github.com/owner/repo/releases -> https://api.github.com/repos/owner/repo/releases/latest
+    Direct asset downloads (/releases/download/...) and /blob/ or /raw/ URLs return None.
+    """
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in {"github.com", "www.github.com"}:
+        return None
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) < 2:
+        return None
+    owner, repo = parts[0], parts[1]
+    if owner.lower() in _GITHUB_RESERVED_OWNERS:
+        return None
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    if not owner or not repo:
+        return None
+    # Allow bare repo URLs or /releases, /releases/latest, /releases/tag/<tag>
+    if len(parts) == 2:
+        return f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+    if parts[2].lower() == "releases":
+        if len(parts) == 3 or (len(parts) == 4 and parts[3].lower() == "latest"):
+            return f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+        if len(parts) >= 4 and parts[3].lower() == "tag":
+            return f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+    return None
+
+
+def extract_html_feed_links(html_text: str, base_url: str) -> list[str]:
+    """Extract normalized http(s) RSS/Atom feed URLs from HTML <link rel='alternate'> tags."""
+    parser = _FeedLinkHTMLParser()
+    try:
+        parser.feed(html_text[:200_000])
+    except Exception:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw_href in parser.feed_hrefs:
+        resolved = urllib_parse.urljoin(base_url, raw_href)
+        parsed = urllib_parse.urlsplit(resolved)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            continue
+        norm = urllib_parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, ""))
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def candidate_wordpress_feed_urls(page_url: str) -> list[str]:
+    """Build standard WordPress `/feed/` candidate URLs for a creator webpage."""
+    parsed = urllib_parse.urlsplit(page_url)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        return []
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    path = parsed.path.rstrip("/")
+    candidates: list[str] = []
+    # Don't append /feed/ onto obvious static files or already-feed URLs
+    if path and not path.lower().endswith((".html", ".htm", ".php", ".xml", ".rss", ".atom", ".json")):
+        if not path.lower().endswith("/feed"):
+            candidates.append(f"{origin}{path}/feed/")
+    root_feed = f"{origin}/feed/"
+    if root_feed not in candidates:
+        candidates.append(root_feed)
+    return candidates
+
 
 @dataclass(slots=True)
 class WebTarget:
@@ -47,6 +175,7 @@ class WebTarget:
     source_id: str
     is_direct_download: bool = False
     suggested_filename: str | None = None
+    auto_manifest_url: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -74,12 +203,14 @@ def parse_web_url(raw_url: str) -> WebTarget:
         (parsed.scheme, parsed.netloc, parsed.path, parsed.query, "")
     )
     source_id = normalized
+    auto_manifest = None if is_direct else derive_github_releases_manifest(normalized)
     return WebTarget(
         url=normalized,
         host=host,
         source_id=source_id,
         is_direct_download=is_direct,
         suggested_filename=path_name or None,
+        auto_manifest_url=auto_manifest,
     )
 
 
@@ -274,11 +405,94 @@ class WebProvider(ModProvider):
             )
             raise ProviderError(diag.diagnosis, diagnostic=diag) from exc
 
+    def discover_feed_url(
+        self,
+        page_url: str,
+        *,
+        html_body: str | None = None,
+        timeout_seconds: float = 5.0,
+    ) -> str | None:
+        """Best-effort auto-discovery of an RSS/Atom or WordPress `/feed/` URL on a creator site.
+
+        Never raises on network errors; returns the first validated RSS/Atom feed URL or None.
+        """
+        target = parse_web_url(page_url)
+        if target.is_direct_download or target.auto_manifest_url:
+            return None
+
+        candidates: list[str] = []
+        if html_body:
+            candidates.extend(extract_html_feed_links(html_body, target.url))
+        else:
+            # Fetch the page lightly to inspect <link rel="alternate" type="application/rss+xml">
+            try:
+                req = urllib_request.Request(
+                    target.url,
+                    headers=self._headers(accept="text/html, application/xhtml+xml;q=0.9, */*;q=0.1"),
+                    method="GET",
+                )
+                with urllib_request.urlopen(req, timeout=min(self.config.timeout_seconds, timeout_seconds)) as resp:
+                    ctype = (resp.headers.get("Content-Type") or "").lower()
+                    body = resp.read(200_000).decode("utf-8", errors="replace")
+                    if "xml" in ctype or "rss" in ctype or "atom" in ctype:
+                        try:
+                            if parse_feed_xml(body):
+                                return target.url
+                        except Exception:
+                            pass
+                    if "html" in ctype or "<link" in body.lower():
+                        candidates.extend(extract_html_feed_links(body, target.url))
+            except Exception:
+                pass
+
+        for wp_url in candidate_wordpress_feed_urls(target.url):
+            if wp_url not in candidates:
+                candidates.append(wp_url)
+
+        for cand in candidates[:3]:
+            try:
+                req = urllib_request.Request(
+                    cand,
+                    headers=self._headers(
+                        accept="application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9"
+                    ),
+                    method="GET",
+                )
+                with urllib_request.urlopen(req, timeout=min(self.config.timeout_seconds, timeout_seconds)) as resp:
+                    raw = resp.read(250_000).decode("utf-8", errors="replace")
+                    posts = parse_feed_xml(raw)
+                    if posts:
+                        return cand
+            except Exception:
+                continue
+        return None
+
     def probe_url(self, url: str) -> ApiDiagnostic:
         """Probe a custom website, feed, manifest, or direct download URL transparently."""
         target = parse_web_url(url)
+        if target.auto_manifest_url:
+            try:
+                payload = self._fetch_manifest_json(target.auto_manifest_url)
+                version, _, m_dl, _ = _parse_manifest_payload(payload, target.auto_manifest_url)
+                return ApiDiagnostic(
+                    provider=self.name,
+                    ok=True,
+                    method="GET",
+                    endpoint=target.auto_manifest_url,
+                    status_code=200,
+                    reason="OK",
+                    diagnosis=(
+                        f"Auto-detected GitHub Releases API: latest release {version}"
+                        + (" (direct asset found)" if m_dl else " (release page)")
+                    ),
+                    hint=f"Linking {target.url} automatically tracks {target.auto_manifest_url}.",
+                )
+            except ProviderError as exc:
+                if exc.diagnostic is not None:
+                    return exc.diagnostic
+                raise
         try:
-            _, resp_headers, diag = self._http_request(
+            raw, resp_headers, diag = self._http_request(
                 target.url,
                 method="HEAD" if target.is_direct_download else "GET",
                 read_body=not target.is_direct_download,
@@ -293,6 +507,11 @@ class WebProvider(ModProvider):
                 extras.append(f"content-type={lower_h['content-type'].split(';')[0]}")
             if extras:
                 diag.diagnosis = f"HTTP {diag.status_code} {diag.reason} ({', '.join(extras)})"
+            if not target.is_direct_download:
+                html_text = raw.decode("utf-8", errors="replace") if raw else ""
+                discovered = self.discover_feed_url(target.url, html_body=html_text)
+                if discovered:
+                    diag.hint = f"Auto-detected WordPress/RSS feed: {discovered}"
             return diag
         except ProviderError as exc:
             if exc.diagnostic is not None:
@@ -402,6 +621,12 @@ class WebProvider(ModProvider):
         post_filter = meta.get("post_filter")
         file_pattern = meta.get("file_pattern") or f"*{installed.slug}*"
         page_url = installed.source_url or installed.source_id
+
+        # Auto-convert bare https://github.com/<owner>/<repo> URLs into GitHub Releases API!
+        if not (isinstance(manifest_url, str) and manifest_url.strip()) and page_url:
+            auto_gh = derive_github_releases_manifest(page_url)
+            if auto_gh:
+                manifest_url = auto_gh
 
         # 1. JSON / GitHub Releases manifest check (strongest structured metadata).
         if isinstance(manifest_url, str) and manifest_url.strip():

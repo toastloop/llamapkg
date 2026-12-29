@@ -27,8 +27,8 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 - [x] Full frontend support: CLI (`--itch-url`, `api check itch`), Qt6 & GTK4 (Edit/Link dialog, Settings tab, Updates changelog preview), TUI, docs/Wiki, and unit tests (`tests/test_itch.py`).
 
 ### 2. Smart `web` Provider Auto-Detection (GitHub Repos & Creator WordPress Feeds)
-- [ ] Auto-convert bare `https://github.com/<owner>/<repo>` URLs into the GitHub Releases API automatically (no manual `api.github.com/...` URL needed), pulling release changelogs and direct `.zip`/`.ts4script` assets.
-- [ ] Auto-probe standard WordPress `/feed/` RSS endpoints on standalone creator sites (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.) when adding a `--url` without an explicit `--feed-url`.
+- [x] Auto-convert bare `https://github.com/<owner>/<repo>` URLs into the GitHub Releases API automatically (no manual `api.github.com/...` URL needed), pulling release changelogs and direct `.zip`/`.ts4script` assets.
+- [x] Auto-probe standard WordPress `/feed/` RSS endpoints on standalone creator sites (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.) when adding a `--url` without an explicit `--feed-url`.
 
 ### 3. Tumblr & SimFileShare Support (Indie CC Creators)
 - [ ] **Tumblr (`*.tumblr.com`):** Auto-derive built-in public RSS feeds (`<blog>.tumblr.com/rss` and `/tagged/<tag>/rss`) for creator update alerts & previews + `--open` browser handoff.

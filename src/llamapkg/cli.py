@@ -421,8 +421,11 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         version = args.mod_version or inferred_ver or "web"
         source_provider = "web"
         source_id = target.source_id
-        source_file_id = args.post_id or (version if args.manifest_url else None)
         source_url = target.url
+        auto_manifest = target.auto_manifest_url if not args.manifest_url else None
+        source_file_id = args.post_id or (
+            version if (args.manifest_url or auto_manifest) else None
+        )
         source_meta = {
             "host": target.host,
             "file_pattern": file_pattern,
@@ -430,12 +433,18 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         }
         if args.download_url:
             source_meta["download_url"] = parse_web_url(args.download_url).url
-        elif target.is_direct_download and not args.manifest_url:
+        elif target.is_direct_download and not (args.manifest_url or auto_manifest):
             source_meta["download_url"] = target.url
         if args.feed_url:
             source_meta["feed_url"] = args.feed_url.strip()
         if args.manifest_url:
             source_meta["manifest_url"] = parse_web_url(args.manifest_url).url
+        elif auto_manifest:
+            source_meta["manifest_url"] = auto_manifest
+        elif not source_meta.get("download_url") and not source_meta.get("feed_url"):
+            discovered_feed = WebProvider(config.web).discover_feed_url(target.url)
+            if discovered_feed:
+                source_meta["feed_url"] = discovered_feed
         if args.post_filter:
             source_meta["post_filter"] = args.post_filter.strip()
         web_meta_summary = dict(source_meta)
@@ -626,12 +635,18 @@ def _cmd_link(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         }
         if args.download_url:
             new_meta["download_url"] = parse_web_url(args.download_url).url
-        elif target.is_direct_download and not args.manifest_url:
+        elif target.is_direct_download and not (args.manifest_url or target.auto_manifest_url):
             new_meta["download_url"] = target.url
         if args.feed_url:
             new_meta["feed_url"] = args.feed_url.strip()
         if args.manifest_url:
             new_meta["manifest_url"] = parse_web_url(args.manifest_url).url
+        elif target.auto_manifest_url and not new_meta.get("manifest_url"):
+            new_meta["manifest_url"] = target.auto_manifest_url
+        elif not new_meta.get("download_url") and not new_meta.get("feed_url") and not new_meta.get("manifest_url"):
+            discovered_feed = WebProvider(config.web).discover_feed_url(target.url)
+            if discovered_feed:
+                new_meta["feed_url"] = discovered_feed
         if args.post_filter:
             new_meta["post_filter"] = args.post_filter.strip()
 

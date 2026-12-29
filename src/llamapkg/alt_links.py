@@ -319,6 +319,8 @@ def check_alt_links_for_updates(
                 meta: dict[str, Any] = {"host": target.host}
                 if target.is_direct_download:
                     meta["download_url"] = target.url
+                elif target.auto_manifest_url:
+                    meta["manifest_url"] = target.auto_manifest_url
                 elif "api.github.com" in target.url.lower() or target.url.lower().endswith(".json"):
                     meta["manifest_url"] = target.url
                 elif target.url.lower().endswith((".xml", ".rss", ".atom", "/feed", "/feed/")):
