@@ -1,39 +1,54 @@
 # Roadmap & Planned Features
 
-LlamaPkg is actively developed. Here is what's planned next—contributions and feedback via [GitHub Issues](https://github.com/toastloop/llamapkg/issues) or [Discussions](https://github.com/toastloop/llamapkg/discussions) are always welcome!
+LlamaPkg is actively developed. Here is what's planned next—contributions, translations, and ideas via [GitHub Issues](https://github.com/toastloop/llamapkg/issues) or [Discussions](https://github.com/toastloop/llamapkg/discussions) are always welcome!
 
-## Mod & CC Hosting Integrations
+## Planned Features
 
-- **Multi-Source / Alternate Links (Available):** Attach secondary URLs (such as a creator's own website, Patreon, or documentation page) alongside a mod's primary CurseForge/provider link for 1-click access and optional early-hotfix update checks.
-- **3-Layer Mod Security Scanner (Available):** Automatically blocks executables, disguised PE/ELF/Mach-O binaries, and malicious `.ts4script` Python AST/bytecode payloads on install, with optional local ClamAV and privacy-first VirusTotal SHA-256 hash lookups.
+### Sims 4 Power-User Tools
 
-All remote integrations respect creator paywalls, login walls, distribution flags, and anti-bot protections—using transparent browser handoff (`--open` + hash/pattern `~/Downloads` import) whenever direct downloads aren't permitted.
+- **Patch Compatibility Status Checker:** Cross-reference installed mods against a user-configurable community status JSON feed (Scarlet's Realm-style `Broken`, `Updated`, or `Compatible` badges) directly on Mod cards and inside Patch Day Safe Mode.
+- **CAS CC Batch Fixer (Sims 4 Studio-lite):** Safe, automatically backed-up pure-Python DBPF 2.1 / CASP batch fixes—including **Disallow for Random (Townies)**, swatch color & tag inspection, and fixing missing occult/gender flags.
+- **Save-Linked Profiles & Launch Presets:** Tie a Mod Profile and Pack Disabler preset to a specific Sims 4 Save slot (e.g., *Legacy Save*, *Medieval Save*, *Build Mode*) so one click switches mods, sets `-disablepacks`, clears stale cache, and launches the game.
+- **Pre-Update Version Rollback:** Automatically keep the prior version of a mod in staging during updates so you can roll back in one click if a new release breaks a save.
 
-| Platform | Status | Capabilities |
-| :--- | :--- | :--- |
-| **CurseForge** | Available | Official Core API v1 search/install/updates, MurmurHash2 fingerprint auto-matching, changelogs, browser handoff |
-| **Patreon** | Available | Creator/post URLs, RSS/Atom & optional OAuth2 v2 token, post filters, changelogs, browser handoff |
-| **itch.io** | Available | Zero-auth `/data.json` (metadata + cover) & `/devlog.rss` (updates + changelogs), optional `ITCH_API_KEY` official uploads API, pay-what-you-want browser handoff |
-| **GitHub Releases & Creator Blogs** | Available | Auto-converts bare `github.com/<owner>/<repo>` URLs into the GitHub Releases API and auto-probes HTML/WordPress `/feed/` RSS endpoints on standalone creator websites |
-| **Tumblr (`*.tumblr.com`)** | Available | Auto-derives public blog & tag RSS feeds (`/rss`, `/tagged/<tag>/rss`) for indie CC creator alerts + browser handoff |
-| **SimFileShare** | Available | Recognizes `/download/<id>` & `/folder/<id>`, ETag / `Content-Disposition` update detection, direct fetch where allowed + browser handoff fallback |
-| **Mod The Sims (MTS)** | Available | `modthesims.info/d/<id>` URL parsing, public last-updated/changelog metadata tracking, and browser handoff + `~/Downloads` auto-import |
-| **The Sims Resource (TSR)** | Available | `thesimsresource.com/downloads/<id>` bookmarking, metadata/thumbnail previews, and respectful browser handoff |
-| **LoversLab, Google Drive, Dropbox, Mega, MediaFire** | Available | Clean URL bookmarking, filename-pattern `~/Downloads` import, optional direct `?dl=1` for public Dropbox links, and browser handoff |
+### Everyday UX & Polish
+
+- **Right-Click Context Menus (GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Open Page`, `Open Staging Folder`, `Exclude from Security Scan`, or `Move to Trash`.
+- **Theme Switcher (Light / Dark / System / High-Contrast):** Respect GNOME, KDE, macOS, and Windows system appearance preferences alongside a dedicated high-contrast accessibility theme.
+- **Live `~/Downloads` Watcher Banner:** Gently prompt (*"N new Sims 4 archives detected in ~/Downloads — Review & Import"*) when manual browser downloads finish while LlamaPkg is open.
+- **Library Insights & Storage Breakdown:** At-a-glance summary of total Mods & Tray disk usage, largest `.package` files, script vs. CC counts, reclaimable duplicate/trash space, and overall health score.
+
+### Sharing & Ecosystem
+
+- **Shareable Mod Collections (`.llamapack`):** Export and import lightweight creator-friendly collections (mod links, categories, priorities, notes, and dependencies—never redistributing creators' files) for sharing curated modlists.
+- **Opt-In Self-Update Checker:** Check GitHub Releases (respecting Stable vs. Nightly channels) and display a subtle status-bar or Settings notification when a newer LlamaPkg version is out.
+- **Internationalization (`gettext` i18n):** Add standard Python `gettext` scaffolding so community translations (Spanish, Portuguese, French, German, Polish, Korean, Japanese, and more) are easy to contribute.
 
 ## Distribution & Store Channels
 
 Every versioned release automatically builds SHA-256-verified manifests (`store-manifests` artifact) and signs free **Sigstore build provenance attestations** (`gh attestation verify`).
 
-- **PyPI (Available):** Install anywhere with `pipx install llamapkg` (or `pip install "llamapkg[qt]"` / `"llamapkg[gtk]"`) via [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/) with automated Trusted Publishing & PEP 740 digital attestations.
-- **Homebrew Tap (Available):** Install on Bazzite / Universal Blue / Linuxbrew with `brew install toastloop/tap/llamapkg` (`toastloop/homebrew-tap`).
-- **Flathub (Ready for Submission):** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software** (Flathub AppStream metainfo & manifest generator ready).
-- **AUR (`llamapkg` — Ready):** AUR-compliant source `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
+| Channel | Status | Notes |
+| :--- | :--- | :--- |
+| **PyPI** | Available | `pipx install llamapkg` / `pip install "llamapkg[qt]"` (Trusted Publishing + PEP 740 attestations) |
+| **Homebrew Tap** | Available | `brew install toastloop/tap/llamapkg` (`toastloop/homebrew-tap`) for macOS, Bazzite & Linuxbrew |
+| **GitHub Releases** | Available | `.deb`, `.rpm`, Arch `.pkg.tar.zst`, AppImage, Flatpak, Snap, tarball, Windows `.exe`/`.zip`, macOS Universal `.dmg`, plus rolling Nightly builds |
+| **Flathub** | Ready for Submission | GNOME 51 manifest, real GTK4 screenshots, AppStream metainfo, and `Flathub Lint` CI ready for SteamOS / Discover / GNOME Software |
+| **AUR (`llamapkg`)** | Ready for Submission | AUR-compliant source `PKGBUILD` (with `check()`) & `.SRCINFO` generator ready |
+| **Signed Windows / macOS** | Future / Optional | Code-signed Windows `.exe` and notarized macOS `.dmg` releases if adoption grows |
 
-## Ongoing Polish
+## Supported Mod & CC Sources (Available Now)
 
-- **Automated Docs ↔ GitHub Wiki Sync (Available):** `.github/workflows/pages.yml` automatically synchronizes this documentation site and the GitHub Wiki on every push to `main`.
-- **Sigstore Build Provenance Attestations (Available):** Every release artifact includes verifiable build provenance via GitHub Attestations.
-- Code-signed Windows (`.exe`) and notarized macOS (`.dmg`) releases if user adoption grows.
+All remote integrations respect creator paywalls, login walls, distribution flags, and anti-bot protections—using transparent browser handoff (`--open` + hash/pattern `~/Downloads` import) whenever direct downloads aren't permitted.
 
-> **Have an idea?** Check [TODO.md](https://github.com/toastloop/llamapkg/blob/main/TODO.md) or open a [Feature Request](https://github.com/toastloop/llamapkg/issues/new/choose) on GitHub!
+| Platform | Capabilities |
+| :--- | :--- |
+| **CurseForge** | Official Core API v1 search/install/updates, MurmurHash2 fingerprint auto-matching, changelogs, browser handoff |
+| **Patreon** | Creator/post URLs, RSS/Atom & optional OAuth2 v2 token, post filters, changelogs, browser handoff |
+| **itch.io** | Zero-auth `/data.json` & `/devlog.rss` updates/changelogs, optional `ITCH_API_KEY` uploads API, browser handoff |
+| **GitHub & Creator Sites** | Auto-converts `github.com/<owner>/<repo>` to Releases API; auto-discovers HTML & WordPress `/feed/` RSS endpoints |
+| **Tumblr & SimFileShare** | Auto-derived Tumblr blog/tag RSS feeds; SimFileShare `/download/<id>` ETag / `Content-Disposition` tracking + handoff |
+| **MTS, TSR & File Hosts** | Mod The Sims & TSR metadata/previews, Dropbox `?dl=1`, LoversLab/Drive/MEGA/MediaFire bookmarks + `~/Downloads` import |
+| **Multi-Source Alt Links** | Attach secondary creator website, Patreon, or documentation links alongside any primary tracked source |
+
+> **Have another idea?** Check [TODO.md](https://github.com/toastloop/llamapkg/blob/main/TODO.md) or open a [Feature Request](https://github.com/toastloop/llamapkg/issues/new/choose) on GitHub!

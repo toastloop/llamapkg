@@ -1,60 +1,48 @@
-# LlamaPkg Roadmap & Ideas
+# LlamaPkg Roadmap & TODO
 
-Tracking known bugs, planned features, Sims 4 mod hosting integrations, and distribution milestones.
-
----
-
-## Known Bugs to Fix
-
-- [x] **Editing a mod removes its uploaded cover photo** ([Issue #6](https://github.com/toastloop/llamapkg/issues/6)) — Fixed: cover photos & `load_priority` migrate across slug renames, Qt6 `EditModDialog` no longer triggers `Clear` on `Enter`, `set_mod_cover` pre-reads bytes safely, and `enable()` persists updated `deploy_mode`.
+Active roadmap and planned features for upcoming LlamaPkg releases. Completed work is archived in [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
-## Up Next: New Mod & CC Providers
+## Up Next: Sims 4 Power-User Features
 
-### 0. Multi-Source / Alternate Mod Links (e.g., CurseForge + Creator Website / Patreon)
-- [x] Store optional secondary links (`alt_links`: list of `{label, provider, url}`) in `source_meta` (no SQLite migration required) alongside the primary tracked source.
-- [x] CLI support: `llamapkg meta <slug> --add-link "Creator Site=https://..."` / `--remove-link` and `llamapkg open-page <slug> --alt`.
-- [x] GUI & TUI support: add/edit/open alternate links in Edit Mod & Mod Info dialogs (e.g., track updates via CurseForge while keeping a 1-click button to the creator's own website or Patreon for hotfixes/docs).
-- [x] Optional multi-source update check fallback (e.g., check CurseForge primary + creator site/Patreon secondary to spot early hotfixes).
+- [ ] **Patch Compatibility Status Checker (Community Broken-Mod Feeds):** Cross-reference installed mods against a user-configurable community status JSON feed (Scarlet's Realm-style `Broken` / `Updated` / `Compatible` badges) right on Mod cards and inside Patch Day Safe Mode.
+- [ ] **CAS CC Batch Fixer (Sims 4 Studio-lite):** Safe, backed-up pure-Python DBPF 2.1 / CASP batch fixes including **Disallow for Random (Townies)**, swatch color & tag inspection, and fixing missing occult/gender flags.
+- [ ] **Save-Linked Profiles & Launch Presets:** Tie a Mod Profile + Pack Disabler preset to a specific Sims 4 Save slot (e.g., *Legacy Save*, *Medieval Save*, *Build Mode*) so one click switches mods, applies `-disablepacks`, clears stale cache, and launches the game.
+- [ ] **Pre-Update Version Rollback:** Automatically keep the previous version of a mod in staging when applying an update so users can roll back in one click if an update breaks a save.
 
-### 1. Dedicated `itch.io` (`itch`) Provider
-- [x] Add `ItchConfig` (`itch.api_key` / `ITCH_API_KEY`, `chmod 600`) to `config.py` and `ItchProvider` to `src/llamapkg/providers/itch.py` + `registry.py`.
-- [x] Parse `https://<creator>.itch.io/<project>` URLs with strict hostname validation (`itch.io` / `*.itch.io`).
-- [x] Zero-auth public tracking via `/data.json` (title, author, cover image, game ID) + `/devlog.rss` (new releases & update changelogs).
-- [x] Optional authenticated uploads & direct downloads via itch.io API (`/api/1/<key>/game/<id>/uploads`) with transparent `llamapkg api check itch` diagnostics.
-- [x] Browser handoff (`--open` + `~/Downloads` pattern import) for pay-what-you-want / browser-only Sims 4 downloads.
-- [x] Full frontend support: CLI (`--itch-url`, `api check itch`), Qt6 & GTK4 (Edit/Link dialog, Settings tab, Updates changelog preview), TUI, docs/Wiki, and unit tests (`tests/test_itch.py`).
+---
 
-### 2. Smart `web` Provider Auto-Detection (GitHub Repos & Creator WordPress Feeds)
-- [x] Auto-convert bare `https://github.com/<owner>/<repo>` URLs into the GitHub Releases API automatically (no manual `api.github.com/...` URL needed), pulling release changelogs and direct `.zip`/`.ts4script` assets.
-- [x] Auto-probe standard WordPress `/feed/` RSS endpoints on standalone creator sites (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.) when adding a `--url` without an explicit `--feed-url`.
+## UX & Quality-of-Life Polish
 
-### 3. Tumblr & SimFileShare Support (Indie CC Creators)
-- [x] **Tumblr (`*.tumblr.com`):** Auto-derive built-in public RSS feeds (`<blog>.tumblr.com/rss` and `/tagged/<tag>/rss`) for creator update alerts & previews + `--open` browser handoff.
-- [x] **SimFileShare (`simfileshare.net`):** Recognize `/download/<id>` and `/folder/<id>` URLs, inspect `Content-Disposition` & ETag headers for updates and direct downloads where allowed, with automatic `--open` browser handoff fallback.
+- [ ] **Right-Click Context Menus (GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Open Page`, `Open Staging Folder`, `Exclude from Security Scan`, or `Move to Trash`.
+- [ ] **Light / Dark / System / High-Contrast Theme Switcher:** Add a theme preference in Settings respecting GNOME/KDE/macOS/Windows system light/dark mode plus a dedicated high-contrast accessibility mode.
+- [ ] **Live `~/Downloads` Watcher Banner:** Show a subtle non-intrusive banner (*"N new Sims 4 archives detected in ~/Downloads — Review & Import"*) when manual browser downloads finish while LlamaPkg is open.
+- [ ] **Library Insights / Storage Breakdown:** Overview of total Mods & Tray disk usage, largest `.package` files, script vs. CC counts, reclaimable duplicate/trash space, and overall health score.
 
-### 4. Mod The Sims (MTS), The Sims Resource (TSR) & File Hosts
-- [x] **Mod The Sims (`modthesims.info/d/<id>`):** URL parser, public last-updated/changelog metadata tracking, and `--open` browser handoff + `~/Downloads` auto-import (respects Cloudflare & session downloads).
-- [x] **The Sims Resource (`thesimsresource.com/downloads/<id>`):** URL bookmarking, item metadata/thumbnail preview, and `--open` browser handoff + `~/Downloads` auto-import (respects wait timers & VIP gates).
-- [x] **LoversLab, Google Drive, Dropbox, Mega & MediaFire:** Clean URL bookmarking, filename-pattern `~/Downloads` auto-import, optional direct `?dl=1` for public Dropbox links, and `--open` browser handoff.
+---
+
+## Sharing & Ecosystem
+
+- [ ] **Shareable Mod Collections (`.llamapack`):** Export/import lightweight creator-friendly collections (mod links, categories, priorities, notes, and dependencies — without bundling creators' files) for sharing curated modlists.
+- [ ] **Opt-In Self-Update Notification:** Check GitHub Releases (respecting Stable vs. Nightly channels) and show a subtle status-bar / Settings notice when a newer LlamaPkg release is available.
+- [ ] **Internationalization (`gettext` i18n):** Standard Python `gettext` scaffolding so community translations (ES, PT-BR, FR, DE, PL, KO, JA, etc.) can be contributed cleanly.
 
 ---
 
 ## Distribution & Store Channels
 
-> See [`packaging/DISTRIBUTION.md`](packaging/DISTRIBUTION.md) for the 1-time external setup checklist. Every versioned tag now automatically generates SHA-256-verified Homebrew, AUR (`PKGBUILD` + `.SRCINFO`), and Flathub manifests plus Sigstore build provenance attestations.
+> See [`packaging/DISTRIBUTION.md`](packaging/DISTRIBUTION.md) for the one-time external submission checklist. Every versioned tag automatically generates SHA-256-verified Homebrew, AUR (`PKGBUILD` + `.SRCINFO`), and Flathub manifests plus Sigstore provenance attestations.
 
-- [x] **PyPI (`pipx install llamapkg`):** Live on [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/) with automated Trusted Publishing (`ENABLE_PYPI_PUBLISH=true`) + PEP 740 attestations.
-- [ ] **Flathub:** AppStream metainfo (`<branding>`, `<screenshots>`) & automated Flathub manifest generator ready — open the 1-time submission PR on `flathub/flathub`.
-- [ ] **AUR (`llamapkg`):** AUR-compliant source `PKGBUILD` (with `check()`, `7zip`, `hicolor-icon-theme`) + `.SRCINFO` generator ready — push initial commit to `aur.archlinux.org/llamapkg.git`.
-- [x] **Homebrew Tap:** Live at [`toastloop/homebrew-tap`](https://github.com/toastloop/homebrew-tap) (`brew install toastloop/tap/llamapkg`); optionally add `HOMEBREW_TAP_TOKEN` + `ENABLE_HOMEBREW_TAP_PUBLISH=true` for zero-touch release updates.
+- [ ] **Flathub Submission:** Open the one-time submission PR on `flathub/flathub` (GNOME 51 manifest, real GTK4 screenshots, AppStream metainfo, and `Flathub Lint` CI are ready).
+- [ ] **AUR (`llamapkg`) Submission:** Push the initial AUR-compliant source `PKGBUILD` + `.SRCINFO` to `aur.archlinux.org/llamapkg.git`.
+- [ ] **Signed Windows / macOS Releases (Optional):** Add code-signed Windows (`.exe`) and notarized macOS (`.dmg`) certificates if adoption grows.
 
 ---
 
-## Ideas & Polish
+## Recently Shipped (v0.2.x)
 
-- [x] **Automated Docs → GitHub Wiki Sync via CI:** `docs/sync_wiki.py` + `sync-wiki` job in `.github/workflows/pages.yml` automatically keep the GitHub Wiki in sync with `docs/content/`.
-- [x] **Cryptographic Release Provenance (Free):** Sigstore build provenance attestations (`actions/attest-build-provenance`) signed automatically on every GitHub Release.
-- [x] **REUSE Software Compliance (`reuse.software`):** Added `REUSE.toml` (v1), `LICENSES/MIT.txt` + `LICENSES/CC0-1.0.txt`, SPDX copyright/license headers across all Python & shell files, and `fsfe/reuse-action@v6` in CI.
-- [ ] Optional paid code-signing certificates for Windows (`.exe`) and macOS (`.dmg` notarization) if user adoption grows.
+- Multi-source / alternate mod links, dedicated `itch.io` provider, smart GitHub/WordPress auto-detection, Tumblr, SimFileShare, MTS, TSR, and file-host support.
+- 3-Layer Mod Security Scanner (executables/magic bytes, `.ts4script` static AST/bytecode, optional ClamAV & VirusTotal API test/hash checks) with trusted-mod exclusions.
+- Decluttered GTK4 & Qt6 UI with grouped dropdown menus, Active Folders & Locations card, contextual 50/50 Bisect controls, and auto-loading LastException logs.
+- PyPI (`pipx install llamapkg`), Homebrew Tap (`toastloop/homebrew-tap`), Sigstore build provenance attestations, REUSE 3.3 licensing compliance, automated Docs ↔ GitHub Wiki sync, and PEP 8 / OSSF Ruff security lint enforcement.
