@@ -223,14 +223,12 @@ class TestReleasePolishFeatures(unittest.TestCase):
 
         readme = (repo_root / "README.md").read_text(encoding="utf-8")
         for token in (
-            "llamapkg health",
-            "llamapkg cas-check",
-            "llamapkg priority",
-            "llamapkg bundle",
-            "llamapkg tray cc",
-            "llamapkg notify",
-            "--fix-options",
+            "llamapkg detect",
+            "llamapkg doctor --fix",
             "--changelog",
+            "https://github.com/toastloop/llamapkg/wiki",
+            "https://github.com/toastloop/llamapkg/releases/latest",
+            "https://github.com/toastloop/llamapkg/releases/tag/nightly",
         ):
             self.assertIn(token, readme, msg=f"README.md missing {token!r}")
 
