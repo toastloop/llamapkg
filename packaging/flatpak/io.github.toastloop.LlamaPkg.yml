@@ -1,0 +1,63 @@
+app-id: io.github.toastloop.LlamaPkg
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: llamapkg-flatpak
+
+finish-args:
+  # Display & graphics
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+
+  # Network access for CurseForge, Patreon, and custom creator website update checks
+  - --share=network
+
+  # Accessibility (Orca / AT-SPI2 screen reader integration)
+  - --talk-name=org.a11y.Bus
+
+  # Desktop portals (native file chooser & opening Mods/Tray/Saves/URLs)
+  - --talk-name=org.freedesktop.portal.Desktop
+
+  # Watched browser Downloads folder for manual CurseForge / Patreon / Web handoff
+  - --filesystem=xdg-download
+
+  # Common Linux Sims 4 (AppID 1222670) Proton & Bottles prefixes
+  # Users with custom Steam library drives can grant access via:
+  #   flatpak override --user --filesystem=/path/to/SteamLibrary io.github.toastloop.LlamaPkg
+  - --filesystem=~/.local/share/Steam/steamapps/compatdata/1222670:rw
+  - --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/compatdata/1222670:rw
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
+  - --filesystem=~/.var/app/com.usebottles.bottles/data/bottles:rw
+  - --filesystem=~/Games/Heroic/Prefixes:rw
+  - --filesystem=~/.config/heroic/GamesConfig:ro
+  - --filesystem=~/.config/lutris:ro
+  - --filesystem=~/.local/share/lutris:ro
+
+modules:
+  # LlamaPkg has zero third-party Python runtime dependencies; org.gnome.Platform 47
+  # already includes Python 3.12, GTK 4, libadwaita 1, and PyGObject.
+  - name: llamapkg
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} --no-build-isolation --no-deps .
+      - |
+        cat <<'EOF' > ${FLATPAK_DEST}/bin/llamapkg-flatpak
+        #!/bin/sh
+        export LLAMAPKG_GUI_TOOLKIT="${LLAMAPKG_GUI_TOOLKIT:-gtk}"
+        if [ "$#" -eq 0 ]; then
+          exec /app/bin/llamapkg gui
+        fi
+        exec /app/bin/llamapkg "$@"
+        EOF
+        chmod 755 ${FLATPAK_DEST}/bin/llamapkg-flatpak
+      - install -Dm644 assets/io.github.toastloop.LlamaPkg.desktop ${FLATPAK_DEST}/share/applications/io.github.toastloop.LlamaPkg.desktop
+      - sed -i 's|^Exec=llamapkg gui$|Exec=llamapkg-flatpak|' ${FLATPAK_DEST}/share/applications/io.github.toastloop.LlamaPkg.desktop
+      - sed -i 's|^Exec=llamapkg |Exec=llamapkg-flatpak |' ${FLATPAK_DEST}/share/applications/io.github.toastloop.LlamaPkg.desktop
+      - install -Dm644 assets/io.github.toastloop.LlamaPkg.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.toastloop.LlamaPkg.svg
+      - install -Dm644 assets/io.github.toastloop.LlamaPkg.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.toastloop.LlamaPkg.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..

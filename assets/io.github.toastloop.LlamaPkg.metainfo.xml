@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.toastloop.LlamaPkg</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>LlamaPkg</name>
+  <summary>Linux-native package manager for The Sims 4 mods, Tray items, and saves</summary>
+  <developer id="io.github.toastloop">
+    <name>toastloop</name>
+  </developer>
+  <launchable type="desktop-id">io.github.toastloop.LlamaPkg.desktop</launchable>
+  <provides>
+    <binary>llamapkg</binary>
+    <binary>llamapkg-gui</binary>
+  </provides>
+  <description>
+    <p>
+      LlamaPkg is an unofficial, fan-made, Linux-native package manager for The Sims 4 on
+      Steam Proton, Flatpak Steam, and Bottles. Stage mod archives once, automatically enforce
+      The Sims 4 .ts4script depth limits, toggle mods cleanly with symlinks (or hardlink/copy
+      fallbacks), and keep your mods, Tray lots/households, and saves healthy without touching Wine.
+    </p>
+    <p>Key features include:</p>
+    <ul>
+      <li>Multi-provider update tracking for CurseForge (with MurmurHash2 fingerprint auto-matching), Patreon, and custom creator websites or GitHub Releases.</li>
+      <li>Visual Cover Card Grid View, Quick Preview Lightbox, and full Tray manager with embedded lot/household thumbnail extraction.</li>
+      <li>Deep DBPF 2.1 .package conflict scanner, interactive Duplicate Finder, High-Poly CC mesh polygon scanner, LastException log inspector, and Doctor auto-fixer.</li>
+      <li>Patch Day Safe Mode (disabling whole script mods plus transitive dependents), Mod Notes &amp; Dependency Guardrails, Recoverable Trash, Saves Backup &amp; Rollback, Pack Disabler (-disablepacks), 50/50 Bisect, and one-click Launch The Sims 4.</li>
+      <li>Native Qt6, GTK4/libadwaita, and zero-dependency curses TUI frontends with full keyboard shortcuts and AT-SPI2 / Orca screen-reader accessibility.</li>
+    </ul>
+    <p>
+      Disclaimer: LlamaPkg is an unofficial, fan-made tool and is not affiliated with, endorsed by,
+      or sponsored by Electronic Arts Inc. or Maxis.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/toastloop/LlamaPkg</url>
+  <url type="bugtracker">https://github.com/toastloop/LlamaPkg/issues</url>
+  <url type="vcs-browser">https://github.com/toastloop/LlamaPkg</url>
+  <categories>
+    <category>Game</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>Sims 4</keyword>
+    <keyword>Mods</keyword>
+    <keyword>Custom Content</keyword>
+    <keyword>CurseForge</keyword>
+    <keyword>Patreon</keyword>
+    <keyword>Proton</keyword>
+    <keyword>Steam</keyword>
+  </keywords>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <display_length compare="ge">768</display_length>
+  </recommends>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-28">
+      <description>
+        <p>
+          Initial public release of LlamaPkg with CLI, curses TUI, native Qt6 and GTK4/libadwaita
+          GUIs, CurseForge/Patreon/Web tracking, Tray manager, DBPF conflict and high-poly scanners,
+          Duplicate Finder, Saves Backup &amp; Rollback, Patch Day Safe Mode, Pack Disabler, Recoverable
+          Trash, and full AT-SPI2 screen-reader accessibility.
+        </p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -1,0 +1,64 @@
+name: llamapkg
+base: core24
+version: '0.1.0'
+summary: Linux-native package manager for The Sims 4 mods, Tray items, and saves
+description: |
+  LlamaPkg is an unofficial, fan-made, Linux-native package manager for
+  The Sims 4 (Steam/Proton, Flatpak Steam, Heroic, Lutris, and Bottles).
+  Includes CLI, zero-dependency curses TUI, and native GTK4/libadwaita GUI.
+license: MIT
+grade: stable
+confinement: strict
+
+apps:
+  llamapkg:
+    command: bin/llamapkg
+    extensions: [gnome]
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - network
+      - home
+      - removable-media
+  gui:
+    command: bin/llamapkg-snap-gui
+    desktop: usr/share/applications/io.github.toastloop.LlamaPkg.desktop
+    extensions: [gnome]
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - network
+      - home
+      - removable-media
+
+parts:
+  llamapkg:
+    plugin: python
+    source: ../..
+    stage-packages:
+      - python3-gi
+      - gir1.2-gtk-4.0
+      - gir1.2-adw-1
+      - p7zip-full
+      - libnotify-bin
+    override-build: |
+      craftctl default
+      mkdir -p "${CRAFT_PART_INSTALL}/bin"
+      cat <<'EOF' > "${CRAFT_PART_INSTALL}/bin/llamapkg-snap-gui"
+      #!/bin/sh
+      export LLAMAPKG_GUI_TOOLKIT="${LLAMAPKG_GUI_TOOLKIT:-gtk}"
+      exec "$SNAP/bin/llamapkg" gui "$@"
+      EOF
+      chmod 0755 "${CRAFT_PART_INSTALL}/bin/llamapkg-snap-gui"
+      install -Dm644 assets/io.github.toastloop.LlamaPkg.desktop \
+        "${CRAFT_PART_INSTALL}/usr/share/applications/io.github.toastloop.LlamaPkg.desktop"
+      sed -i 's|^Exec=llamapkg gui$|Exec=llamapkg.gui|' \
+        "${CRAFT_PART_INSTALL}/usr/share/applications/io.github.toastloop.LlamaPkg.desktop"
+      install -Dm644 assets/io.github.toastloop.LlamaPkg.svg \
+        "${CRAFT_PART_INSTALL}/usr/share/icons/hicolor/scalable/apps/io.github.toastloop.LlamaPkg.svg"
+      install -Dm644 assets/io.github.toastloop.LlamaPkg.metainfo.xml \
+        "${CRAFT_PART_INSTALL}/usr/share/metainfo/io.github.toastloop.LlamaPkg.metainfo.xml"

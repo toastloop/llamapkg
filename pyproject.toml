@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llamapkg"
+version = "0.1.0"
+description = "A Linux-native package manager for The Sims 4 mods, Tray items, and saves."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    { name = "toastloop" },
+]
+keywords = [
+    "sims4",
+    "the-sims-4",
+    "mods",
+    "custom-content",
+    "tray",
+    "package-manager",
+    "linux",
+    "proton",
+    "steam",
+    "steam-deck",
+    "curseforge",
+    "patreon",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Console :: Curses",
+    "Environment :: X11 Applications :: GTK",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment",
+    "Topic :: System :: Archiving :: Packaging",
+    "Topic :: Utilities",
+]
+dependencies = []
+
+[project.optional-dependencies]
+qt = ["PyQt6>=6.4"]
+pyside = ["PySide6>=6.5"]
+gtk = ["PyGObject>=3.46"]
+all = ["PyQt6>=6.4", "PyGObject>=3.46"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+llamapkg = "llamapkg.cli:main"
+
+[project.gui-scripts]
+llamapkg-gui = "llamapkg.ui:main_gui"
+
+[project.urls]
+Homepage = "https://github.com/toastloop/LlamaPkg"
+Repository = "https://github.com/toastloop/LlamaPkg"
+Issues = "https://github.com/toastloop/LlamaPkg/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"llamapkg.ui" = ["assets/*.svg"]

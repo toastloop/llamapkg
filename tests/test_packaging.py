@@ -1,0 +1,189 @@
+"""Tests validating pyproject.toml, AppStream metainfo, desktop entry, Flatpak manifest, and README."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+import subprocess
+import tomllib
+import unittest
+import xml.etree.ElementTree as ET
+
+from llamapkg import __app_id__, __cli_name__, __version__
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestPackagingAndMetadata(unittest.TestCase):
+    def test_pyproject_toml_metadata_and_zero_core_dependencies(self) -> None:
+        pyproject_path = REPO_ROOT / "pyproject.toml"
+        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+
+        project = data["project"]
+        self.assertEqual(project["name"], __cli_name__)
+        self.assertEqual(project["version"], __version__)
+        self.assertEqual(project["dependencies"], [])
+        self.assertIn("qt", project["optional-dependencies"])
+        self.assertIn("gtk", project["optional-dependencies"])
+        self.assertEqual(project["scripts"]["llamapkg"], "llamapkg.cli:main")
+        self.assertEqual(project["gui-scripts"]["llamapkg-gui"], "llamapkg.ui:main_gui")
+
+    def test_appstream_metainfo_xml_is_valid_and_consistent(self) -> None:
+        metainfo_path = REPO_ROOT / "assets" / f"{__app_id__}.metainfo.xml"
+        self.assertTrue(metainfo_path.is_file())
+
+        root = ET.fromstring(metainfo_path.read_text(encoding="utf-8"))
+        self.assertEqual(root.tag, "component")
+        self.assertEqual(root.attrib.get("type"), "desktop-application")
+        self.assertEqual(root.findtext("id"), __app_id__)
+        self.assertEqual(root.findtext("project_license"), "MIT")
+        self.assertEqual(root.findtext("launchable"), f"{__app_id__}.desktop")
+        self.assertIsNotNone(root.find("content_rating"))
+
+        releases = root.findall("releases/release")
+        self.assertTrue(any(r.attrib.get("version") == __version__ for r in releases))
+
+    def test_desktop_file_passes_desktop_file_validate_when_available(self) -> None:
+        desktop_path = REPO_ROOT / "assets" / f"{__app_id__}.desktop"
+        self.assertTrue(desktop_path.is_file())
+        validator = shutil.which("desktop-file-validate")
+        if validator:
+            proc = subprocess.run(
+                [validator, str(desktop_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                msg=f"desktop-file-validate failed:\n{proc.stdout}\n{proc.stderr}",
+            )
+
+    def test_flatpak_manifest_and_readme_assets_are_consistent(self) -> None:
+        manifest_path = REPO_ROOT / "packaging" / "flatpak" / f"{__app_id__}.yml"
+        self.assertTrue(manifest_path.is_file())
+        text = manifest_path.read_text(encoding="utf-8")
+        self.assertIn(f"app-id: {__app_id__}", text)
+        self.assertIn("runtime: org.gnome.Platform", text)
+        self.assertIn("--talk-name=org.a11y.Bus", text)
+        self.assertIn("compatdata/1222670", text)
+        self.assertIn(f"assets/{__app_id__}.desktop", text)
+        self.assertIn(f"assets/{__app_id__}.svg", text)
+        self.assertIn(f"assets/{__app_id__}.metainfo.xml", text)
+
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("assets/llamapkg-readme-logo.svg", readme)
+        self.assertIn("unofficial, fan-made", readme.lower())
+        self.assertTrue((REPO_ROOT / "assets" / "llamapkg-readme-logo.svg").is_file())
+        self.assertTrue((REPO_ROOT / "assets" / f"{__app_id__}.svg").is_file())
+
+        # Both SVG assets must parse cleanly as valid XML.
+        for svg_name in ("llamapkg-readme-logo.svg", f"{__app_id__}.svg"):
+            ET.fromstring((REPO_ROOT / "assets" / svg_name).read_text(encoding="utf-8"))
+
+    def test_multi_format_packaging_metadata_and_script(self) -> None:
+        script = REPO_ROOT / "packaging" / "build-packages.sh"
+        self.assertTrue(script.is_file())
+        self.assertTrue(bool(script.stat().st_mode & 0o111), "build-packages.sh must be executable")
+
+        syntax = subprocess.run(
+            ["bash", "-n", str(script)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(syntax.returncode, 0, msg=syntax.stderr)
+
+        # Verify packaging metadata files exist and track the current version.
+        pkgbuild = (REPO_ROOT / "packaging" / "arch" / "PKGBUILD").read_text(encoding="utf-8")
+        self.assertIn(f"pkgver={__version__}", pkgbuild)
+        self.assertIn(__app_id__, pkgbuild)
+
+        spec = (REPO_ROOT / "packaging" / "rpm" / "llamapkg.spec").read_text(encoding="utf-8")
+        self.assertIn(__version__, spec)
+        self.assertIn("BuildArch:      noarch", spec)
+        self.assertIn(__app_id__, spec)
+
+        snap = (REPO_ROOT / "packaging" / "snap" / "snapcraft.yaml").read_text(encoding="utf-8")
+        self.assertIn(f"version: '{__version__}'", snap)
+        self.assertIn("base: core24", snap)
+
+        tools_check = subprocess.run(
+            [str(script), "--check-tools"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(tools_check.returncode, 0, msg=tools_check.stderr)
+        for fmt in ("tar.gz", "deb", "rpm", "pkg.tar.zst", "appimage", "flatpak", "snap"):
+            self.assertIn(fmt, tools_check.stdout)
+
+        # Verify GitHub Actions CI and Release workflows exist and cover all formats.
+        ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("unittest discover", ci_yml)
+
+        release_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("tags:", release_yml)
+        self.assertIn("tar.gz,deb,rpm,pkg.tar.zst,appimage", release_yml)
+        self.assertIn("--formats flatpak", release_yml)
+        self.assertIn("snapcore/action-build", release_yml)
+        self.assertIn("SHA256SUMS.txt", release_yml)
+        self.assertIn("softprops/action-gh-release", release_yml)
+
+    def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
+        import tempfile
+
+        script = REPO_ROOT / "packaging" / "build-packages.sh"
+        requested: list[str] = ["tar.gz"]
+        if shutil.which("dpkg-deb"):
+            requested.append("deb")
+        if shutil.which("makepkg") or (shutil.which("bsdtar") and shutil.which("zstd")):
+            requested.append("pkg.tar.zst")
+
+        with tempfile.TemporaryDirectory(prefix="llamapkg-pkg-ut-") as tmpdir:
+            out_dir = Path(tmpdir) / "out"
+            proc = subprocess.run(
+                [
+                    str(script),
+                    "--formats",
+                    ",".join(requested),
+                    "--out-dir",
+                    str(out_dir),
+                    "--strict",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                msg=f"build-packages.sh failed:\n{proc.stdout}\n{proc.stderr}",
+            )
+
+            sums = out_dir / "SHA256SUMS.txt"
+            self.assertTrue(sums.is_file())
+            tarball = out_dir / f"{__cli_name__}-{__version__}-linux-any.tar.gz"
+            self.assertTrue(tarball.is_file())
+
+            if "deb" in requested:
+                deb = out_dir / f"{__cli_name__}_{__version__}-1_all.deb"
+                self.assertTrue(deb.is_file())
+            if "pkg.tar.zst" in requested:
+                arch_pkg = out_dir / f"{__cli_name__}-{__version__}-1-any.pkg.tar.zst"
+                self.assertTrue(arch_pkg.is_file())
+
+            if shutil.which("sha256sum"):
+                chk = subprocess.run(
+                    ["sha256sum", "-c", "SHA256SUMS.txt"],
+                    cwd=str(out_dir),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(chk.returncode, 0, msg=chk.stdout + chk.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,698 @@
+"""Custom website (`web`) provider: direct URLs, RSS/Atom feeds, JSON/GitHub manifests, and bookmarks."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+import shutil
+import time
+from typing import Any
+from urllib import error as urllib_error
+from urllib import parse as urllib_parse
+from urllib import request as urllib_request
+
+from llamapkg.archives import ARCHIVE_EXTENSIONS, normalize_slug, sha256_file
+from llamapkg.config import WebConfig
+from llamapkg.models import ModRecord
+from llamapkg.providers.base import (
+    ApiDiagnostic,
+    DownloadResult,
+    ManualDownloadRequiredError,
+    ModProvider,
+    ProviderError,
+    RemoteFile,
+    RemoteMod,
+    UpdateCheckResult,
+    clean_changelog_text,
+)
+from llamapkg.providers.patreon import (
+    PatreonPost,
+    _is_cloudflare_block,
+    _matches_post_filter,
+    infer_version_from_filename,
+    parse_feed_xml,
+)
+
+BODY_SNIPPET_LIMIT = 600
+DIRECT_MOD_EXTENSIONS = ARCHIVE_EXTENSIONS | {".package", ".ts4script"}
+
+
+@dataclass(slots=True)
+class WebTarget:
+    """Normalized custom website target."""
+
+    url: str
+    host: str
+    source_id: str
+    is_direct_download: bool = False
+    suggested_filename: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def parse_web_url(raw_url: str) -> WebTarget:
+    """Validate and normalize any http(s) custom website or direct download URL."""
+    cleaned = raw_url.strip()
+    if not cleaned:
+        raise ValueError("Website URL cannot be empty.")
+    if "://" not in cleaned:
+        cleaned = f"https://{cleaned}"
+
+    parsed = urllib_parse.urlsplit(cleaned)
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError(f"Invalid URL scheme in {raw_url!r}; expected http or https.")
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError(f"Invalid URL (missing hostname): {raw_url!r}")
+
+    path_name = Path(urllib_parse.unquote(parsed.path)).name
+    is_direct = Path(path_name).suffix.lower() in DIRECT_MOD_EXTENSIONS if path_name else False
+
+    normalized = urllib_parse.urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, parsed.query, "")
+    )
+    source_id = normalized
+    return WebTarget(
+        url=normalized,
+        host=host,
+        source_id=source_id,
+        is_direct_download=is_direct,
+        suggested_filename=path_name or None,
+    )
+
+
+def _extract_filename_from_cd(header_val: str | None) -> str | None:
+    if not header_val:
+        return None
+    for part in header_val.split(";"):
+        piece = part.strip()
+        lower = piece.lower()
+        if lower.startswith("filename*="):
+            val = piece.split("=", 1)[1].strip().strip('"')
+            if "''" in val:
+                val = val.split("''", 1)[1]
+            name = Path(urllib_parse.unquote(val)).name
+            if name:
+                return name
+        elif lower.startswith("filename="):
+            val = piece.split("=", 1)[1].strip().strip('"')
+            name = Path(val).name
+            if name:
+                return name
+    return None
+
+
+def _extract_manifest_changelog(payload: Any) -> str | None:
+    """Extract optional release notes / changelog text from a GitHub Release or JSON manifest."""
+    if not isinstance(payload, dict):
+        return None
+    for key in ("changelog", "release_notes", "releaseNotes", "body", "notes", "description"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return clean_changelog_text(val)
+    return None
+
+
+def _parse_manifest_payload(payload: Any, fallback_url: str) -> tuple[str, str | None, str | None, str | None]:
+    """Parse a creator JSON manifest or GitHub Releases API JSON payload.
+
+    Returns `(version_id, page_url, download_url, expected_sha256)`.
+    """
+    if not isinstance(payload, dict):
+        raise ProviderError("Custom JSON manifest must be a JSON object.")
+
+    # GitHub Releases API shape: {"tag_name": "...", "html_url": "...", "assets": [...]}
+    if "tag_name" in payload and ("assets" in payload or "html_url" in payload):
+        version = str(payload.get("tag_name") or payload.get("name") or "").strip()
+        page_url = str(payload.get("html_url") or fallback_url)
+        download_url: str | None = None
+        assets = payload.get("assets") or []
+        if isinstance(assets, list):
+            for asset in assets:
+                if not isinstance(asset, dict):
+                    continue
+                name = str(asset.get("name") or "")
+                dl = asset.get("browser_download_url")
+                if dl and Path(name).suffix.lower() in DIRECT_MOD_EXTENSIONS:
+                    download_url = str(dl)
+                    break
+        if not version:
+            raise ProviderError("GitHub release JSON did not include a tag_name or name.")
+        return version, page_url, download_url, None
+
+    # Generic creator manifest shape:
+    # {"version": "2.4.0", "url": "https://...", "download_url": "https://...", "sha256": "..."}
+    version = str(
+        payload.get("version")
+        or payload.get("latest_version")
+        or payload.get("tag")
+        or payload.get("id")
+        or ""
+    ).strip()
+    if not version:
+        raise ProviderError(
+            "Custom JSON manifest is missing a 'version' (or 'latest_version'/'tag_name') field."
+        )
+    page_url = (
+        payload.get("page_url")
+        or payload.get("url")
+        or payload.get("website_url")
+        or fallback_url
+    )
+    download_url = payload.get("download_url") or payload.get("downloadUrl") or None
+    expected_sha256 = payload.get("sha256") or None
+    return (
+        version,
+        str(page_url) if page_url else None,
+        str(download_url) if download_url else None,
+        str(expected_sha256).lower() if expected_sha256 else None,
+    )
+
+
+class WebProvider(ModProvider):
+    """Custom website provider supporting direct downloads, RSS/Atom, JSON manifests, and bookmarks."""
+
+    name = "web"
+    supports_search = False
+    supports_direct_download = True
+
+    def __init__(self, config: WebConfig) -> None:
+        self.config = config
+
+    def _headers(self, accept: str = "*/*") -> dict[str, str]:
+        return {
+            "Accept": accept,
+            "User-Agent": self.config.user_agent,
+        }
+
+    def _http_request(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        accept: str = "*/*",
+        read_body: bool = True,
+    ) -> tuple[bytes, dict[str, str], ApiDiagnostic]:
+        req_headers = self._headers(accept=accept)
+        req = urllib_request.Request(url, headers=req_headers, method=method)
+        started = time.monotonic()
+        try:
+            with urllib_request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
+                elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+                raw = resp.read() if read_body else b""
+                resp_headers = dict(resp.headers.items())
+                status = int(getattr(resp, "status", resp.getcode()))
+                reason = getattr(resp, "reason", "OK")
+                snippet = raw[:BODY_SNIPPET_LIMIT].decode("utf-8", errors="replace") if read_body else None
+                diag = ApiDiagnostic(
+                    provider=self.name,
+                    ok=True,
+                    method=method,
+                    endpoint=url,
+                    status_code=status,
+                    reason=reason,
+                    latency_ms=elapsed_ms,
+                    request_headers=req_headers,
+                    response_headers=resp_headers,
+                    body_snippet=snippet,
+                    diagnosis=f"HTTP {status} {reason}",
+                )
+                return raw, resp_headers, diag
+        except urllib_error.HTTPError as exc:
+            elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                err_body = ""
+            resp_headers = dict(exc.headers.items()) if exc.headers else {}
+            snippet = err_body[:BODY_SNIPPET_LIMIT]
+
+            if _is_cloudflare_block(exc.code, resp_headers, snippet):
+                diagnosis = f"HTTP {exc.code} blocked by Cloudflare/anti-bot protection on {url}."
+                hint = (
+                    "LlamaPkg does not bypass anti-bot challenges; use `llamapkg update --open` "
+                    "to download directly in your browser and import from ~/Downloads."
+                )
+            else:
+                diagnosis = f"HTTP {exc.code} {exc.reason} from {url}."
+                hint = "Check the website URL or use `--open` for browser handoff."
+
+            diag = ApiDiagnostic(
+                provider=self.name,
+                ok=False,
+                method=method,
+                endpoint=url,
+                status_code=int(exc.code),
+                reason=str(exc.reason),
+                latency_ms=elapsed_ms,
+                request_headers=req_headers,
+                response_headers=resp_headers,
+                body_snippet=snippet or None,
+                diagnosis=diagnosis,
+                hint=hint,
+            )
+            raise ProviderError(diagnosis, diagnostic=diag) from exc
+        except urllib_error.URLError as exc:
+            elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+            diag = ApiDiagnostic(
+                provider=self.name,
+                ok=False,
+                method=method,
+                endpoint=url,
+                latency_ms=elapsed_ms,
+                request_headers=req_headers,
+                diagnosis=f"Network error contacting {url}: {exc.reason}",
+                hint="Check internet connectivity, DNS, TLS certificates, or the target URL.",
+                error=str(exc.reason),
+            )
+            raise ProviderError(diag.diagnosis, diagnostic=diag) from exc
+
+    def probe_url(self, url: str) -> ApiDiagnostic:
+        """Probe a custom website, feed, manifest, or direct download URL transparently."""
+        target = parse_web_url(url)
+        try:
+            _, resp_headers, diag = self._http_request(
+                target.url,
+                method="HEAD" if target.is_direct_download else "GET",
+                read_body=not target.is_direct_download,
+            )
+            lower_h = {k.lower(): v for k, v in resp_headers.items()}
+            extras = []
+            if lower_h.get("etag"):
+                extras.append(f"etag={lower_h['etag']}")
+            if lower_h.get("last-modified"):
+                extras.append(f"last-modified={lower_h['last-modified']}")
+            if lower_h.get("content-type"):
+                extras.append(f"content-type={lower_h['content-type'].split(';')[0]}")
+            if extras:
+                diag.diagnosis = f"HTTP {diag.status_code} {diag.reason} ({', '.join(extras)})"
+            return diag
+        except ProviderError as exc:
+            if exc.diagnostic is not None:
+                return exc.diagnostic
+            raise
+
+    def check_api(self) -> ApiDiagnostic:
+        return ApiDiagnostic(
+            provider=self.name,
+            ok=True,
+            method="GET",
+            endpoint="(per-mod URL)",
+            diagnosis=(
+                "Custom website provider ready (supports webpage bookmarks, direct download URLs, "
+                "RSS/Atom feeds, and JSON/GitHub manifests)."
+            ),
+            hint=(
+                "Test a specific site with `llamapkg api check web --url https://...`, "
+                "or track a mod with `llamapkg add <zip> --url https://...`."
+            ),
+        )
+
+    def search(self, query: str, *, limit: int = 10) -> list[RemoteMod]:
+        raise ProviderError(
+            "Custom websites do not have a unified search API. "
+            "Use `llamapkg add <archive> --url <URL>` or `llamapkg install <direct_zip_url> --provider web`."
+        )
+
+    def get_mod(self, mod_id: str) -> RemoteMod:
+        target = parse_web_url(mod_id)
+        raw_name = target.suggested_filename or target.host
+        return RemoteMod(
+            provider=self.name,
+            mod_id=target.url,
+            slug=normalize_slug(raw_name),
+            name=Path(raw_name).stem if target.suggested_filename else target.host,
+            website_url=target.url,
+            allow_distribution=target.is_direct_download,
+        )
+
+    def list_files(self, mod_id: str, *, limit: int = 10) -> list[RemoteFile]:
+        return []
+
+    def _head_direct_url(self, download_url: str) -> dict[str, str]:
+        try:
+            _, headers, _ = self._http_request(download_url, method="HEAD", read_body=False)
+            return headers
+        except ProviderError as exc:
+            if exc.diagnostic and exc.diagnostic.status_code in {405, 501}:
+                # Server disallows HEAD; do a lightweight GET headers probe without reading full file.
+                req = urllib_request.Request(
+                    download_url,
+                    headers={**self._headers(), "Range": "bytes=0-0"},
+                    method="GET",
+                )
+                try:
+                    with urllib_request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
+                        return dict(resp.headers.items())
+                except Exception:
+                    return {}
+            raise
+
+    def fetch_feed_posts(self, feed_url: str) -> list[PatreonPost]:
+        raw, _, _ = self._http_request(
+            feed_url,
+            method="GET",
+            accept="application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1",
+            read_body=True,
+        )
+        return parse_feed_xml(raw.decode("utf-8", errors="replace"))
+
+    def _fetch_manifest_json(self, manifest_url: str) -> Any:
+        raw, _, diag = self._http_request(
+            manifest_url,
+            method="GET",
+            accept="application/json, application/vnd.github+json;q=0.9, */*;q=0.1",
+            read_body=True,
+        )
+        try:
+            return json.loads(raw.decode("utf-8", errors="replace"))
+        except json.JSONDecodeError as exc:
+            raise ProviderError(
+                f"Invalid JSON from manifest URL {manifest_url}: {exc}",
+                diagnostic=diag,
+            ) from exc
+
+    def fetch_manifest(self, manifest_url: str) -> tuple[str, str | None, str | None, str | None]:
+        payload = self._fetch_manifest_json(manifest_url)
+        return _parse_manifest_payload(payload, manifest_url)
+
+    def fetch_changelog(
+        self,
+        installed: ModRecord,
+        *,
+        file_id: str | None = None,
+    ) -> str | None:
+        try:
+            return self.check_update(installed).changelog
+        except ProviderError:
+            return None
+
+    def check_update(self, installed: ModRecord) -> UpdateCheckResult:
+        meta = installed.source_meta or {}
+        manifest_url = meta.get("manifest_url")
+        feed_url = meta.get("feed_url")
+        download_url = meta.get("download_url")
+        post_filter = meta.get("post_filter")
+        file_pattern = meta.get("file_pattern") or f"*{installed.slug}*"
+        page_url = installed.source_url or installed.source_id
+
+        # 1. JSON / GitHub Releases manifest check (strongest structured metadata).
+        if isinstance(manifest_url, str) and manifest_url.strip():
+            payload = self._fetch_manifest_json(manifest_url.strip())
+            version, m_page, m_dl, expected_sha256 = _parse_manifest_payload(
+                payload, manifest_url.strip()
+            )
+            changelog = _extract_manifest_changelog(payload)
+            current_marker = installed.source_file_id or installed.version
+            update_available = str(current_marker) != str(version)
+            remote_file = RemoteFile(
+                file_id=version,
+                display_name=version,
+                file_name=Path(urllib_parse.urlsplit(m_dl).path).name if m_dl else str(file_pattern),
+                download_url=m_dl,
+                is_available=True,
+            )
+            note = (
+                f"Manifest reports {version}"
+                + (f" (expected sha256={expected_sha256[:12]}...)" if expected_sha256 else "")
+                if update_available
+                else f"Up to date with manifest ({version})."
+            )
+            return UpdateCheckResult(
+                slug=installed.slug,
+                provider=self.name,
+                source_id=installed.source_id or "",
+                installed_version=installed.version,
+                installed_file_id=installed.source_file_id,
+                update_available=update_available,
+                latest_file=remote_file,
+                manual_download_url=m_page or page_url,
+                requires_manual_download=not bool(m_dl),
+                note=note,
+                changelog=changelog,
+            )
+
+        # 2. RSS / Atom feed check (works for blogs, Tumblr, itch.io, GitHub releases.atom).
+        if isinstance(feed_url, str) and feed_url.strip():
+            posts = self.fetch_feed_posts(feed_url.strip())
+            matching = [p for p in posts if _matches_post_filter(p, post_filter)]
+            if not matching:
+                filter_note = f" matching filter {post_filter!r}" if post_filter else ""
+                return UpdateCheckResult(
+                    slug=installed.slug,
+                    provider=self.name,
+                    source_id=installed.source_id or "",
+                    installed_version=installed.version,
+                    installed_file_id=installed.source_file_id,
+                    update_available=False,
+                    manual_download_url=page_url,
+                    requires_manual_download=True,
+                    note=f"No feed entries found{filter_note}.",
+                )
+            latest = matching[0]
+            update_available = str(installed.source_file_id or "") != str(latest.post_id)
+            remote_file = RemoteFile(
+                file_id=latest.post_id,
+                display_name=latest.title,
+                file_name=str(file_pattern),
+                file_date=latest.published_at,
+                download_url=download_url if isinstance(download_url, str) else None,
+            )
+            return UpdateCheckResult(
+                slug=installed.slug,
+                provider=self.name,
+                source_id=installed.source_id or "",
+                installed_version=installed.version,
+                installed_file_id=installed.source_file_id,
+                update_available=update_available,
+                latest_file=remote_file,
+                manual_download_url=latest.url or page_url,
+                requires_manual_download=not bool(download_url),
+                note=(
+                    f"Newer feed post: {latest.title!r}."
+                    if update_available
+                    else "Up to date with RSS/Atom feed."
+                ),
+                changelog=clean_changelog_text(latest.summary),
+            )
+
+        # 3. Direct archive URL check via HTTP ETag / Last-Modified.
+        if isinstance(download_url, str) and download_url.strip():
+            headers = self._head_direct_url(download_url.strip())
+            lower_h = {k.lower(): v for k, v in headers.items()}
+            etag = lower_h.get("etag", "").strip()
+            last_mod = lower_h.get("last-modified", "").strip()
+            content_len = lower_h.get("content-length", "").strip()
+            validator = etag or last_mod or (f"len:{content_len}" if content_len else "")
+            prev_validator = str(
+                meta.get("etag")
+                or meta.get("last_modified")
+                or installed.source_file_id
+                or ""
+            )
+
+            update_available = bool(validator) and validator != prev_validator
+            fname = (
+                _extract_filename_from_cd(lower_h.get("content-disposition"))
+                or Path(urllib_parse.urlsplit(download_url).path).name
+                or f"{installed.slug}.zip"
+            )
+            remote_file = RemoteFile(
+                file_id=validator or "direct",
+                display_name=infer_version_from_filename(fname) or (last_mod or "latest"),
+                file_name=fname,
+                file_date=last_mod or None,
+                file_length=int(content_len) if content_len.isdigit() else None,
+                download_url=download_url.strip(),
+            )
+            note = (
+                f"Remote file validator changed ({validator})."
+                if update_available
+                else (
+                    "Direct URL ETag/Last-Modified unchanged."
+                    if validator
+                    else "Server did not return ETag or Last-Modified; cannot verify changes via HEAD."
+                )
+            )
+            return UpdateCheckResult(
+                slug=installed.slug,
+                provider=self.name,
+                source_id=installed.source_id or "",
+                installed_version=installed.version,
+                installed_file_id=installed.source_file_id,
+                update_available=update_available,
+                latest_file=remote_file,
+                manual_download_url=page_url or download_url.strip(),
+                requires_manual_download=False,
+                note=note,
+            )
+
+        # 4. Webpage bookmark-only tracking.
+        return UpdateCheckResult(
+            slug=installed.slug,
+            provider=self.name,
+            source_id=installed.source_id or "",
+            installed_version=installed.version,
+            installed_file_id=installed.source_file_id,
+            update_available=False,
+            latest_file=RemoteFile(
+                file_id=installed.source_file_id or "",
+                display_name=installed.name,
+                file_name=str(file_pattern),
+                download_url=None,
+            ),
+            manual_download_url=page_url,
+            requires_manual_download=True,
+            note=(
+                "Tracked by website URL (no --download-url, --feed-url, or --manifest-url). "
+                f"Run `llamapkg update {installed.slug} --open` to open the site and watch ~/Downloads."
+            ),
+        )
+
+    def download_direct_url(
+        self,
+        download_url: str,
+        *,
+        dest_dir: Path,
+        page_url: str | None = None,
+        expected_sha256: str | None = None,
+        fallback_slug: str | None = None,
+    ) -> tuple[DownloadResult, dict[str, str]]:
+        """Download an archive directly from a custom website URL and return HTTP validators."""
+        target = parse_web_url(download_url)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        req = urllib_request.Request(
+            target.url,
+            headers=self._headers(),
+            method="GET",
+        )
+        started = time.monotonic()
+        try:
+            with urllib_request.urlopen(req, timeout=max(self.config.timeout_seconds, 60.0)) as resp:
+                resp_headers = dict(resp.headers.items())
+                lower_h = {k.lower(): v for k, v in resp_headers.items()}
+                content_type = lower_h.get("content-type", "").lower()
+                if "text/html" in content_type:
+                    mod = self.get_mod(page_url or target.url)
+                    rf = RemoteFile(
+                        file_id="",
+                        display_name=mod.name,
+                        file_name=f"*{mod.slug}*",
+                    )
+                    raise ManualDownloadRequiredError(
+                        f"URL {target.url} returned an HTML webpage instead of a direct archive.",
+                        mod=mod,
+                        file=rf,
+                        file_page_url=page_url or target.url,
+                    )
+
+                fname = (
+                    _extract_filename_from_cd(lower_h.get("content-disposition"))
+                    or target.suggested_filename
+                    or f"{fallback_slug or normalize_slug(target.host)}.zip"
+                )
+                safe_name = Path(fname).name
+                dest_path = dest_dir / safe_name
+                with dest_path.open("wb") as out:
+                    shutil.copyfileobj(resp, out)
+        except urllib_error.HTTPError as exc:
+            elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+            resp_headers = dict(exc.headers.items()) if exc.headers else {}
+            try:
+                snippet = exc.read().decode("utf-8", errors="replace")[:BODY_SNIPPET_LIMIT]
+            except Exception:
+                snippet = ""
+            if _is_cloudflare_block(exc.code, resp_headers, snippet):
+                mod = self.get_mod(page_url or target.url)
+                rf = RemoteFile(
+                    file_id="",
+                    display_name=mod.name,
+                    file_name=target.suggested_filename or f"*{mod.slug}*",
+                )
+                raise ManualDownloadRequiredError(
+                    f"Download blocked by Cloudflare/anti-bot protection on {target.url}. "
+                    "Use `--open` to download in your browser and import from ~/Downloads.",
+                    mod=mod,
+                    file=rf,
+                    file_page_url=page_url or target.url,
+                ) from exc
+            diag = ApiDiagnostic(
+                provider=self.name,
+                ok=False,
+                method="GET",
+                endpoint=target.url,
+                status_code=int(exc.code),
+                reason=str(exc.reason),
+                latency_ms=elapsed_ms,
+                response_headers=resp_headers,
+                body_snippet=snippet or None,
+                diagnosis=f"Download failed with HTTP {exc.code} {exc.reason}.",
+                hint="Verify the download URL or use `--open` for browser handoff.",
+            )
+            raise ProviderError(diag.diagnosis, diagnostic=diag) from exc
+        except urllib_error.URLError as exc:
+            raise ProviderError(f"Network error downloading {target.url}: {exc.reason}") from exc
+
+        if expected_sha256:
+            actual = sha256_file(dest_path).lower()
+            if actual != expected_sha256.lower():
+                dest_path.unlink(missing_ok=True)
+                raise ProviderError(
+                    f"SHA-256 verification failed for {dest_path.name} "
+                    f"(expected {expected_sha256.lower()}, got {actual})."
+                )
+
+        etag = lower_h.get("etag", "").strip()
+        last_mod = lower_h.get("last-modified", "").strip()
+        validator = etag or last_mod or sha256_file(dest_path)[:16]
+        mod_slug = normalize_slug(fallback_slug or Path(safe_name).stem)
+        inferred = infer_version_from_filename(safe_name) or "web"
+        mod = RemoteMod(
+            provider=self.name,
+            mod_id=page_url or target.url,
+            slug=mod_slug,
+            name=Path(safe_name).stem,
+            website_url=page_url or target.url,
+            allow_distribution=True,
+        )
+        remote_file = RemoteFile(
+            file_id=validator,
+            display_name=inferred,
+            file_name=safe_name,
+            file_date=last_mod or None,
+            file_length=dest_path.stat().st_size,
+            download_url=target.url,
+        )
+        validators: dict[str, str] = {}
+        if etag:
+            validators["etag"] = etag
+        if last_mod:
+            validators["last_modified"] = last_mod
+        return DownloadResult(archive_path=dest_path, mod=mod, file=remote_file), validators
+
+    def download_file(
+        self,
+        mod_id: str,
+        *,
+        file_id: str | None = None,
+        dest_dir: Path,
+    ) -> DownloadResult:
+        target = parse_web_url(mod_id)
+        if not target.is_direct_download:
+            mod = self.get_mod(target.url)
+            rf = RemoteFile(
+                file_id=file_id or "",
+                display_name=mod.name,
+                file_name=f"*{mod.slug}*",
+            )
+            raise ManualDownloadRequiredError(
+                f"{target.url} is a webpage rather than a direct archive URL. "
+                "Use `--open` to launch it in your browser and watch ~/Downloads.",
+                mod=mod,
+                file=rf,
+                file_page_url=target.url,
+            )
+        result, _ = self.download_direct_url(target.url, dest_dir=dest_dir)
+        return result

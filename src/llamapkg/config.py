@@ -1,0 +1,426 @@
+"""XDG paths and TOML configuration management for LlamaPkg."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import os
+from pathlib import Path
+import tomllib
+from typing import Any
+
+from llamapkg import __cli_name__, __version__
+
+VALID_DEPLOY_MODES = ("symlink", "hardlink", "copy")
+VALID_GUI_TOOLKITS = ("auto", "qt", "gtk")
+DEFAULT_CURSEFORGE_BASE_URL = "https://api.curseforge.com"
+DEFAULT_CURSEFORGE_GAME_ID = 78062  # The Sims 4
+DEFAULT_PATREON_BASE_URL = "https://www.patreon.com"
+DEFAULT_USER_AGENT = f"LlamaPkg/{__version__} (+https://github.com/toastloop/LlamaPkg)"
+
+
+@dataclass(slots=True)
+class AppPaths:
+    """Resolved XDG directory layout for LlamaPkg."""
+
+    config_dir: Path
+    data_dir: Path
+    cache_dir: Path
+
+    @classmethod
+    def resolve(cls, env: dict[str, str] | None = None) -> "AppPaths":
+        environ = os.environ if env is None else env
+        home = Path(environ.get("HOME", str(Path.home()))).expanduser()
+
+        if "LLAMAPKG_CONFIG_DIR" in environ and environ["LLAMAPKG_CONFIG_DIR"]:
+            config_dir = Path(environ["LLAMAPKG_CONFIG_DIR"]).expanduser()
+        else:
+            xdg_config = Path(environ.get("XDG_CONFIG_HOME") or (home / ".config")).expanduser()
+            config_dir = xdg_config / __cli_name__
+
+        if "LLAMAPKG_DATA_DIR" in environ and environ["LLAMAPKG_DATA_DIR"]:
+            data_dir = Path(environ["LLAMAPKG_DATA_DIR"]).expanduser()
+        else:
+            xdg_data = Path(environ.get("XDG_DATA_HOME") or (home / ".local" / "share")).expanduser()
+            data_dir = xdg_data / __cli_name__
+
+        if "LLAMAPKG_CACHE_DIR" in environ and environ["LLAMAPKG_CACHE_DIR"]:
+            cache_dir = Path(environ["LLAMAPKG_CACHE_DIR"]).expanduser()
+        else:
+            xdg_cache = Path(environ.get("XDG_CACHE_HOME") or (home / ".cache")).expanduser()
+            cache_dir = xdg_cache / __cli_name__
+
+        return cls(config_dir=config_dir, data_dir=data_dir, cache_dir=cache_dir)
+
+    @property
+    def config_file(self) -> Path:
+        return self.config_dir / "config.toml"
+
+    @property
+    def db_file(self) -> Path:
+        return self.data_dir / "llamapkg.db"
+
+    @property
+    def staging_dir(self) -> Path:
+        return self.data_dir / "staging"
+
+    @property
+    def downloads_dir(self) -> Path:
+        return self.data_dir / "downloads"
+
+    @property
+    def profiles_dir(self) -> Path:
+        return self.data_dir / "profiles"
+
+    @property
+    def trash_dir(self) -> Path:
+        return self.data_dir / "trash"
+
+    @property
+    def bundles_dir(self) -> Path:
+        return self.data_dir / "bundles"
+
+    def ensure_dirs(self) -> None:
+        self.config_dir.mkdir(parents=True, exist_ok=True)
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.staging_dir.mkdir(parents=True, exist_ok=True)
+        self.downloads_dir.mkdir(parents=True, exist_ok=True)
+        self.profiles_dir.mkdir(parents=True, exist_ok=True)
+        self.trash_dir.mkdir(parents=True, exist_ok=True)
+        self.bundles_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "config_dir": str(self.config_dir),
+            "config_file": str(self.config_file),
+            "data_dir": str(self.data_dir),
+            "db_file": str(self.db_file),
+            "staging_dir": str(self.staging_dir),
+            "downloads_dir": str(self.downloads_dir),
+            "profiles_dir": str(self.profiles_dir),
+            "bundles_dir": str(self.bundles_dir),
+            "trash_dir": str(self.trash_dir),
+            "cache_dir": str(self.cache_dir),
+        }
+
+
+@dataclass(slots=True)
+class CurseForgeConfig:
+    """Configuration for the CurseForge Core API v1 provider."""
+
+    api_key: str | None = None
+    base_url: str = DEFAULT_CURSEFORGE_BASE_URL
+    game_id: int = DEFAULT_CURSEFORGE_GAME_ID
+    user_agent: str = DEFAULT_USER_AGENT
+    timeout_seconds: float = 20.0
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "api_key": mask_secret(self.api_key),
+            "api_key_configured": bool(self.api_key),
+            "base_url": self.base_url,
+            "game_id": self.game_id,
+            "user_agent": self.user_agent,
+            "timeout_seconds": self.timeout_seconds,
+        }
+
+
+@dataclass(slots=True)
+class PatreonConfig:
+    """Configuration for the Patreon provider (optional OAuth2 v2 token & RSS/handoff)."""
+
+    access_token: str | None = None
+    base_url: str = DEFAULT_PATREON_BASE_URL
+    user_agent: str = DEFAULT_USER_AGENT
+    timeout_seconds: float = 20.0
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "access_token": mask_secret(self.access_token),
+            "access_token_configured": bool(self.access_token),
+            "base_url": self.base_url,
+            "user_agent": self.user_agent,
+            "timeout_seconds": self.timeout_seconds,
+        }
+
+
+@dataclass(slots=True)
+class WebConfig:
+    """Configuration for the custom website (`web`) provider."""
+
+    user_agent: str = DEFAULT_USER_AGENT
+    timeout_seconds: float = 20.0
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "user_agent": self.user_agent,
+            "timeout_seconds": self.timeout_seconds,
+        }
+
+
+@dataclass(slots=True)
+class UiConfig:
+    """Configuration for LlamaPkg GUI/TUI frontends."""
+
+    toolkit: str = "auto"  # "auto" | "qt" | "gtk"
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {"toolkit": self.toolkit}
+
+
+@dataclass(slots=True)
+class AppConfig:
+    """Top-level LlamaPkg runtime configuration."""
+
+    mods_dir: Path | None = None
+    tray_dir: Path | None = None
+    deploy_mode: str = "symlink"
+    browser_downloads_dir: Path | None = None
+    curseforge: CurseForgeConfig = field(default_factory=CurseForgeConfig)
+    patreon: PatreonConfig = field(default_factory=PatreonConfig)
+    web: WebConfig = field(default_factory=WebConfig)
+    ui: UiConfig = field(default_factory=UiConfig)
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "mods_dir": str(self.mods_dir) if self.mods_dir else None,
+            "tray_dir": str(self.tray_dir) if self.tray_dir else None,
+            "deploy_mode": self.deploy_mode,
+            "browser_downloads_dir": (
+                str(self.browser_downloads_dir) if self.browser_downloads_dir else None
+            ),
+            "curseforge": self.curseforge.to_safe_dict(),
+            "patreon": self.patreon.to_safe_dict(),
+            "web": self.web.to_safe_dict(),
+            "ui": self.ui.to_safe_dict(),
+        }
+
+
+def mask_secret(value: str | None) -> str | None:
+    """Return a non-sensitive summary of an API key for diagnostics/display."""
+    if not value:
+        return None
+    if len(value) <= 8:
+        return f"<set, len={len(value)}>"
+    return f"{value[:4]}...{value[-4:]} (len={len(value)})"
+
+
+def _toml_escape(value: str) -> str:
+    escaped = (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
+    return f'"{escaped}"'
+
+
+def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig:
+    """Load config.toml if present and apply environment variable overrides."""
+    environ = os.environ if env is None else env
+    raw: dict[str, Any] = {}
+    if paths.config_file.is_file():
+        with paths.config_file.open("rb") as fh:
+            raw = tomllib.load(fh)
+
+    mods_dir_raw = raw.get("mods_dir")
+    mods_dir = Path(mods_dir_raw).expanduser() if mods_dir_raw else None
+
+    tray_dir_raw = raw.get("tray_dir")
+    tray_dir = Path(tray_dir_raw).expanduser() if tray_dir_raw else None
+
+    browser_dl_raw = raw.get("browser_downloads_dir")
+    browser_downloads_dir = Path(browser_dl_raw).expanduser() if browser_dl_raw else None
+
+    deploy_mode = str(raw.get("deploy_mode") or "symlink").strip().lower()
+    if deploy_mode not in VALID_DEPLOY_MODES:
+        raise ValueError(
+            f"Invalid deploy_mode {deploy_mode!r} in {paths.config_file}; "
+            f"expected one of {', '.join(VALID_DEPLOY_MODES)}"
+        )
+
+    cf_raw = raw.get("curseforge") if isinstance(raw.get("curseforge"), dict) else {}
+    cf = CurseForgeConfig(
+        api_key=cf_raw.get("api_key") or None,
+        base_url=str(cf_raw.get("base_url") or DEFAULT_CURSEFORGE_BASE_URL).rstrip("/"),
+        game_id=int(cf_raw.get("game_id") or DEFAULT_CURSEFORGE_GAME_ID),
+        user_agent=str(cf_raw.get("user_agent") or DEFAULT_USER_AGENT),
+        timeout_seconds=float(cf_raw.get("timeout_seconds") or 20.0),
+    )
+
+    pt_raw = raw.get("patreon") if isinstance(raw.get("patreon"), dict) else {}
+    pt = PatreonConfig(
+        access_token=pt_raw.get("access_token") or None,
+        base_url=str(pt_raw.get("base_url") or DEFAULT_PATREON_BASE_URL).rstrip("/"),
+        user_agent=str(pt_raw.get("user_agent") or DEFAULT_USER_AGENT),
+        timeout_seconds=float(pt_raw.get("timeout_seconds") or 20.0),
+    )
+
+    web_raw = raw.get("web") if isinstance(raw.get("web"), dict) else {}
+    web = WebConfig(
+        user_agent=str(web_raw.get("user_agent") or DEFAULT_USER_AGENT),
+        timeout_seconds=float(web_raw.get("timeout_seconds") or 20.0),
+    )
+
+    ui_raw = raw.get("ui") if isinstance(raw.get("ui"), dict) else {}
+    ui_toolkit = str(ui_raw.get("toolkit") or "auto").strip().lower()
+    if ui_toolkit not in VALID_GUI_TOOLKITS:
+        raise ValueError(
+            f"Invalid ui.toolkit {ui_toolkit!r} in {paths.config_file}; "
+            f"expected one of {', '.join(VALID_GUI_TOOLKITS)}"
+        )
+    ui = UiConfig(toolkit=ui_toolkit)
+
+    # Environment overrides take precedence over config.toml.
+    if environ.get("LLAMAPKG_MODS_DIR"):
+        mods_dir = Path(environ["LLAMAPKG_MODS_DIR"]).expanduser()
+    if environ.get("LLAMAPKG_TRAY_DIR"):
+        tray_dir = Path(environ["LLAMAPKG_TRAY_DIR"]).expanduser()
+    if environ.get("LLAMAPKG_BROWSER_DOWNLOADS_DIR"):
+        browser_downloads_dir = Path(environ["LLAMAPKG_BROWSER_DOWNLOADS_DIR"]).expanduser()
+    if environ.get("LLAMAPKG_DEPLOY_MODE"):
+        env_mode = environ["LLAMAPKG_DEPLOY_MODE"].strip().lower()
+        if env_mode not in VALID_DEPLOY_MODES:
+            raise ValueError(
+                f"Invalid LLAMAPKG_DEPLOY_MODE {env_mode!r}; "
+                f"expected one of {', '.join(VALID_DEPLOY_MODES)}"
+            )
+        deploy_mode = env_mode
+
+    env_cf_key = environ.get("LLAMAPKG_CURSEFORGE_API_KEY") or environ.get("CURSEFORGE_API_KEY")
+    if env_cf_key:
+        cf.api_key = env_cf_key.strip()
+    if environ.get("LLAMAPKG_CURSEFORGE_BASE_URL"):
+        cf.base_url = environ["LLAMAPKG_CURSEFORGE_BASE_URL"].strip().rstrip("/")
+    if environ.get("LLAMAPKG_CURSEFORGE_USER_AGENT"):
+        cf.user_agent = environ["LLAMAPKG_CURSEFORGE_USER_AGENT"].strip()
+
+    env_pt_token = environ.get("LLAMAPKG_PATREON_ACCESS_TOKEN") or environ.get("PATREON_ACCESS_TOKEN")
+    if env_pt_token:
+        pt.access_token = env_pt_token.strip()
+    if environ.get("LLAMAPKG_PATREON_BASE_URL"):
+        pt.base_url = environ["LLAMAPKG_PATREON_BASE_URL"].strip().rstrip("/")
+    if environ.get("LLAMAPKG_GUI_TOOLKIT"):
+        env_tk = environ["LLAMAPKG_GUI_TOOLKIT"].strip().lower()
+        if env_tk not in VALID_GUI_TOOLKITS:
+            raise ValueError(
+                f"Invalid LLAMAPKG_GUI_TOOLKIT {env_tk!r}; "
+                f"expected one of {', '.join(VALID_GUI_TOOLKITS)}"
+            )
+        ui.toolkit = env_tk
+
+    return AppConfig(
+        mods_dir=mods_dir,
+        tray_dir=tray_dir,
+        deploy_mode=deploy_mode,
+        browser_downloads_dir=browser_downloads_dir,
+        curseforge=cf,
+        patreon=pt,
+        web=web,
+        ui=ui,
+    )
+
+
+def save_config(config: AppConfig, paths: AppPaths) -> Path:
+    """Persist AppConfig to `~/.config/llamapkg/config.toml`."""
+    paths.config_dir.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = [
+        "# LlamaPkg configuration",
+        "# Unofficial, fan-made Linux package manager for The Sims 4.",
+        "",
+    ]
+    if config.mods_dir is not None:
+        lines.append(f"mods_dir = {_toml_escape(str(config.mods_dir))}")
+    if config.tray_dir is not None:
+        lines.append(f"tray_dir = {_toml_escape(str(config.tray_dir))}")
+    lines.append(f"deploy_mode = {_toml_escape(config.deploy_mode)}")
+    if config.browser_downloads_dir is not None:
+        lines.append(
+            f"browser_downloads_dir = {_toml_escape(str(config.browser_downloads_dir))}"
+        )
+    lines.append("")
+    lines.append("[curseforge]")
+    if config.curseforge.api_key:
+        lines.append(f"api_key = {_toml_escape(config.curseforge.api_key)}")
+    lines.append(f"base_url = {_toml_escape(config.curseforge.base_url)}")
+    lines.append(f"game_id = {int(config.curseforge.game_id)}")
+    lines.append(f"user_agent = {_toml_escape(config.curseforge.user_agent)}")
+    lines.append(f"timeout_seconds = {float(config.curseforge.timeout_seconds):g}")
+    lines.append("")
+    lines.append("[patreon]")
+    if config.patreon.access_token:
+        lines.append(f"access_token = {_toml_escape(config.patreon.access_token)}")
+    lines.append(f"base_url = {_toml_escape(config.patreon.base_url)}")
+    lines.append(f"user_agent = {_toml_escape(config.patreon.user_agent)}")
+    lines.append(f"timeout_seconds = {float(config.patreon.timeout_seconds):g}")
+    lines.append("")
+    lines.append("[ui]")
+    lines.append(f"toolkit = {_toml_escape(config.ui.toolkit)}")
+    lines.append("")
+
+    content = "\n".join(lines)
+    paths.config_file.write_text(content, encoding="utf-8")
+    if config.curseforge.api_key or config.patreon.access_token:
+        try:
+            os.chmod(paths.config_file, 0o600)
+        except OSError:
+            pass
+    return paths.config_file
+
+
+def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
+    """Update a single configuration key in config.toml and return the updated config."""
+    # Load without env overrides so we persist the file's own state cleanly.
+    config = load_config(paths, env={})
+    normalized = key.strip().lower()
+
+    if normalized == "mods_dir":
+        config.mods_dir = Path(value).expanduser() if value.strip() else None
+    elif normalized == "tray_dir":
+        config.tray_dir = Path(value).expanduser() if value.strip() else None
+    elif normalized == "browser_downloads_dir":
+        config.browser_downloads_dir = Path(value).expanduser() if value.strip() else None
+    elif normalized == "deploy_mode":
+        mode = value.strip().lower()
+        if mode not in VALID_DEPLOY_MODES:
+            raise ValueError(
+                f"Invalid deploy_mode {mode!r}; expected one of {', '.join(VALID_DEPLOY_MODES)}"
+            )
+        config.deploy_mode = mode
+    elif normalized == "curseforge.api_key":
+        config.curseforge.api_key = value.strip() or None
+    elif normalized == "curseforge.base_url":
+        config.curseforge.base_url = value.strip().rstrip("/") or DEFAULT_CURSEFORGE_BASE_URL
+    elif normalized == "curseforge.game_id":
+        config.curseforge.game_id = int(value)
+    elif normalized == "curseforge.user_agent":
+        config.curseforge.user_agent = value.strip() or DEFAULT_USER_AGENT
+    elif normalized == "curseforge.timeout_seconds":
+        config.curseforge.timeout_seconds = float(value)
+    elif normalized == "patreon.access_token":
+        config.patreon.access_token = value.strip() or None
+    elif normalized == "patreon.base_url":
+        config.patreon.base_url = value.strip().rstrip("/") or DEFAULT_PATREON_BASE_URL
+    elif normalized == "patreon.user_agent":
+        config.patreon.user_agent = value.strip() or DEFAULT_USER_AGENT
+    elif normalized == "patreon.timeout_seconds":
+        config.patreon.timeout_seconds = float(value)
+    elif normalized == "ui.toolkit":
+        tk = value.strip().lower()
+        if tk not in VALID_GUI_TOOLKITS:
+            raise ValueError(
+                f"Invalid ui.toolkit {tk!r}; expected one of {', '.join(VALID_GUI_TOOLKITS)}"
+            )
+        config.ui.toolkit = tk
+    else:
+        supported = (
+            "mods_dir, tray_dir, deploy_mode, browser_downloads_dir, ui.toolkit, "
+            "curseforge.api_key, curseforge.base_url, curseforge.game_id, "
+            "curseforge.user_agent, curseforge.timeout_seconds, "
+            "patreon.access_token, patreon.base_url, patreon.user_agent, patreon.timeout_seconds"
+        )
+        raise KeyError(f"Unknown config key {key!r}. Supported keys: {supported}")
+
+    save_config(config, paths)
+    return config

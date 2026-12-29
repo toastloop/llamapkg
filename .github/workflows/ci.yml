@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system Qt6, GTK4, libadwaita, desktop-file-utils, and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 \
+            python3-venv \
+            python3-pip \
+            python3-pyqt6 \
+            python3-gi \
+            gir1.2-gtk-4.0 \
+            gir1.2-adw-1 \
+            libgl1 \
+            libegl1 \
+            libxkbcommon0 \
+            desktop-file-utils \
+            ffmpeg \
+            p7zip-full
+
+      - name: Run full unit test suite (Qt6 offscreen + GTK4 CSS/icon/a11y + CLI + TUI)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src
+        run: |
+          python3 -W error::ResourceWarning -m unittest discover -s tests -v
+
+      - name: Verify PEP 639 wheel build and CLI entry point
+        run: |
+          python3 -m pip install --break-system-packages --no-build-isolation --no-deps .
+          llamapkg --help > /dev/null
+          llamapkg completion bash | bash -n

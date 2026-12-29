@@ -1,0 +1,48 @@
+# Maintainer: toastloop <https://github.com/toastloop/LlamaPkg>
+pkgname=llamapkg
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A Linux-native package manager for The Sims 4 mods, Tray items, and saves"
+arch=('any')
+url="https://github.com/toastloop/LlamaPkg"
+license=('MIT')
+depends=('python>=3.11')
+optdepends=(
+  'python-pyqt6: native Qt6 desktop GUI (KDE/LXQt)'
+  'pyside6: alternative Qt6 desktop GUI'
+  'python-gobject: native GTK4/libadwaita desktop GUI (GNOME)'
+  'gtk4: GTK4 GUI toolkit'
+  'libadwaita: libadwaita theme integration for GTK4 GUI'
+  'p7zip: extract .7z and .rar mod archives'
+  'ffmpeg: WebP/AVIF cover photo conversion for GTK4'
+  'libnotify: desktop notifications for mod updates and EA patches'
+)
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  python -m installer --destdir="${pkgdir}" dist/*.whl
+
+  install -Dm644 assets/io.github.toastloop.LlamaPkg.desktop \
+    "${pkgdir}/usr/share/applications/io.github.toastloop.LlamaPkg.desktop"
+  install -Dm644 assets/io.github.toastloop.LlamaPkg.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/io.github.toastloop.LlamaPkg.svg"
+  install -Dm644 assets/io.github.toastloop.LlamaPkg.metainfo.xml \
+    "${pkgdir}/usr/share/metainfo/io.github.toastloop.LlamaPkg.metainfo.xml"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+
+  PYTHONPATH=src python -m llamapkg completion bash | \
+    install -Dm644 /dev/stdin "${pkgdir}/usr/share/bash-completion/completions/llamapkg"
+  PYTHONPATH=src python -m llamapkg completion zsh | \
+    install -Dm644 /dev/stdin "${pkgdir}/usr/share/zsh/site-functions/_llamapkg"
+  PYTHONPATH=src python -m llamapkg completion fish | \
+    install -Dm644 /dev/stdin "${pkgdir}/usr/share/fish/vendor_completions.d/llamapkg.fish"
+}

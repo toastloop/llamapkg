@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=LlamaPkg
+GenericName=Sims 4 Mod Manager
+Comment=Linux-native package manager for The Sims 4 mods, Tray items, and saves
+Exec=llamapkg gui
+Icon=io.github.toastloop.LlamaPkg
+Terminal=false
+Categories=Game;Utility;
+Keywords=Sims4;The Sims 4;Mods;Custom Content;CC;CurseForge;Patreon;Proton;Steam;
+StartupNotify=true
+StartupWMClass=io.github.toastloop.LlamaPkg
+Actions=tui;play;
+
+[Desktop Action tui]
+Name=Open Terminal UI (TUI)
+Exec=llamapkg tui
+
+[Desktop Action play]
+Name=Launch The Sims 4
+Exec=llamapkg play
