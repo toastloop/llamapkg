@@ -40,6 +40,11 @@
 
 ## Installation
 
+### Download Prebuilt Packages (Recommended)
+
+- **Stable Release (recommended for most users):** Download `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.flatpak`, `.snap`, or portable `.tar.gz` + `SHA256SUMS.txt` from the **[Latest Stable Release](https://github.com/toastloop/llamapkg/releases/latest)**.
+- **Nightly Build (bleeding edge / testers):** Automated rolling pre-release built from `main` whenever new commits land is available at the **[Nightly Pre-release](https://github.com/toastloop/llamapkg/releases/tag/nightly)**.
+
 ### 1. Run Directly from a Git Checkout (Zero Dependencies)
 
 ```bash

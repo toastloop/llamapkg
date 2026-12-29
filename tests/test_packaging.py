@@ -119,17 +119,31 @@ class TestPackagingAndMetadata(unittest.TestCase):
         for fmt in ("tar.gz", "deb", "rpm", "pkg.tar.zst", "appimage", "flatpak", "snap"):
             self.assertIn(fmt, tools_check.stdout)
 
-        # Verify GitHub Actions CI and Release workflows exist and cover all formats.
-        ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        # Verify GitHub Actions CI, shared builder, Stable Release, and Nightly workflows.
+        wf_dir = REPO_ROOT / ".github" / "workflows"
+        ci_yml = (wf_dir / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("unittest discover", ci_yml)
 
-        release_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        builder_yml = (wf_dir / "build-release-packages.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_call:", builder_yml)
+        self.assertIn("tar.gz,deb,rpm,pkg.tar.zst,appimage", builder_yml)
+        self.assertIn("--formats flatpak", builder_yml)
+        self.assertIn("snapcore/action-build", builder_yml)
+        self.assertIn("librsvg2-bin", builder_yml)
+
+        release_yml = (wf_dir / "release.yml").read_text(encoding="utf-8")
         self.assertIn("tags:", release_yml)
-        self.assertIn("tar.gz,deb,rpm,pkg.tar.zst,appimage", release_yml)
-        self.assertIn("--formats flatpak", release_yml)
-        self.assertIn("snapcore/action-build", release_yml)
+        self.assertIn("build-release-packages.yml", release_yml)
         self.assertIn("SHA256SUMS.txt", release_yml)
         self.assertIn("softprops/action-gh-release", release_yml)
+        self.assertIn("make_latest:", release_yml)
+
+        nightly_yml = (wf_dir / "nightly.yml").read_text(encoding="utf-8")
+        self.assertIn("schedule:", nightly_yml)
+        self.assertIn("build-release-packages.yml", nightly_yml)
+        self.assertIn("prerelease: true", nightly_yml)
+        self.assertIn("make_latest: false", nightly_yml)
+        self.assertIn("tag_name: nightly", nightly_yml)
 
     def test_build_packages_script_produces_tarball_deb_and_arch_when_tools_exist(self) -> None:
         import tempfile

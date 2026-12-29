@@ -42,15 +42,13 @@ The reusable script [build-packages.sh](build-packages.sh) packages LlamaPkg fro
 - **Fedora / RHEL:** `sudo dnf install rpm-build dpkg-dev bsdtar zstd flatpak-builder`
 - **Arch Linux:** `sudo pacman -S base-devel dpkg rpm-tools flatpak-builder`
 
-## Automated GitHub Releases
+## Automated GitHub Releases (Stable & Nightly)
 
-The GitHub Actions workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) automatically builds and publishes **all 7 formats** plus a unified `SHA256SUMS.txt` whenever you push a version tag matching `pyproject.toml`:
+All 7 package formats are built by the shared reusable workflow [`.github/workflows/build-release-packages.yml`](../.github/workflows/build-release-packages.yml):
 
-```bash
-# 1. Ensure pyproject.toml, src/llamapkg/__init__.py, metainfo.xml, PKGBUILD, llamapkg.spec, and snapcraft.yaml match
-# 2. Tag and push
-git tag v0.1.0
-git push origin main --tags
-```
-
-You can also trigger a dry-run build manually from the **Actions → Release → Run workflow** button without creating a public release.
+- **Stable Versioned Releases ([`release.yml`](../.github/workflows/release.yml)):** Triggered by pushing a SemVer tag matching `pyproject.toml`. Always marked **Latest** (unless the tag includes a prerelease suffix like `-rc1`):
+  ```bash
+  git tag v0.1.0
+  git push origin main --tags
+  ```
+- **Rolling Nightly Pre-release ([`nightly.yml`](../.github/workflows/nightly.yml)):** Runs daily at `04:00 UTC` (only if `main` has new commits since the last `nightly` tag) or via manual **Actions → Nightly Build → Run workflow**. Publishes `<ver>.dev<YYYYMMDD>` packages to the rolling `nightly` tag with `prerelease: true` and `make_latest: false`, removing stale assets automatically so it never steals the **Latest** badge from stable releases.

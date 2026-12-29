@@ -23,17 +23,18 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Verify tests & version
+  resolve:
+    name: Resolve & validate version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve and validate release version
+      - name: Validate release version against pyproject.toml
         id: resolve
         run: |
           PYPROJECT_VER="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
@@ -52,154 +53,25 @@ jobs:
             fi
             TAG_NAME="v${VERSION}"
           fi
+          IS_PRE="false"
+          if [[ "${VERSION}" == *-* ]]; then
+            IS_PRE="true"
+          fi
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
           echo "tag=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
-          echo "Resolved release version: ${VERSION} (tag: ${TAG_NAME})"
+          echo "is_prerelease=${IS_PRE}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release version: ${VERSION} (tag: ${TAG_NAME}, prerelease: ${IS_PRE})"
 
-      - name: Install test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            python3 \
-            python3-venv \
-            python3-pip \
-            python3-pyqt6 \
-            python3-gi \
-            gir1.2-gtk-4.0 \
-            gir1.2-adw-1 \
-            libgl1 \
-            libegl1 \
-            libxkbcommon0 \
-            desktop-file-utils \
-            ffmpeg \
-            p7zip-full \
-            libqt6svg6 \
-            dpkg-dev \
-            libarchive-tools \
-            zstd
-          sudo apt-get install -y --no-install-recommends qt6-svg-plugins || true
-
-      - name: Run full test suite
-        env:
-          QT_QPA_PLATFORM: offscreen
-          PYTHONPATH: src
-        run: |
-          python3 -W error::ResourceWarning -m unittest discover -s tests -v
-
-  build-standard:
-    name: Build tar.gz, deb, rpm, Arch, AppImage
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Linux packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            dpkg-dev \
-            rpm \
-            libarchive-tools \
-            zstd \
-            file \
-            squashfs-tools
-
-      - name: Download appimagetool (x86_64)
-        run: |
-          curl -fsSL \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
-            -o "${RUNNER_TEMP}/appimagetool"
-          chmod +x "${RUNNER_TEMP}/appimagetool"
-
-      - name: Build tar.gz, deb, rpm, pkg.tar.zst, and AppImage
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
-        run: |
-          ./packaging/build-packages.sh \
-            --formats tar.gz,deb,rpm,pkg.tar.zst,appimage \
-            --version "${{ needs.verify.outputs.version }}" \
-            --out-dir dist-standard \
-            --strict
-          rm -f dist-standard/SHA256SUMS.txt
-
-      - name: Upload standard package artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-standard
-          path: dist-standard/*
-          if-no-files-found: error
-
-  build-flatpak:
-    name: Build Flatpak bundle
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Flatpak and GNOME 47 runtime/SDK
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
-          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          sudo flatpak install -y --noninteractive flathub \
-            org.gnome.Platform//47 \
-            org.gnome.Sdk//47
-
-      - name: Build .flatpak bundle
-        run: |
-          ./packaging/build-packages.sh \
-            --formats flatpak \
-            --version "${{ needs.verify.outputs.version }}" \
-            --out-dir dist-flatpak \
-            --strict
-          rm -f dist-flatpak/SHA256SUMS.txt
-
-      - name: Upload Flatpak artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-flatpak
-          path: dist-flatpak/*.flatpak
-          if-no-files-found: error
-
-  build-snap:
-    name: Build Snap package
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Stage snap/snapcraft.yaml for build
-        run: |
-          mkdir -p snap
-          sed \
-            -e "s/^version:.*/version: '${{ needs.verify.outputs.version }}'/" \
-            -e "s|source: \.\./\.\.|source: .|" \
-            packaging/snap/snapcraft.yaml > snap/snapcraft.yaml
-
-      - name: Build .snap with Snapcraft
-        id: snapcraft
-        uses: snapcore/action-build@v1
-
-      - name: Normalize Snap artifact filename
-        run: |
-          mkdir -p dist-snap
-          cp "${{ steps.snapcraft.outputs.snap }}" \
-            "dist-snap/llamapkg_${{ needs.verify.outputs.version }}_amd64.snap"
-
-      - name: Upload Snap artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-snap
-          path: dist-snap/*.snap
-          if-no-files-found: error
+  build:
+    name: Build all 7 Linux packages
+    needs: resolve
+    uses: ./.github/workflows/build-release-packages.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
 
   release:
     name: Publish GitHub Release
-    needs: [verify, build-standard, build-flatpak, build-snap]
+    needs: [resolve, build]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
@@ -223,9 +95,10 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.verify.outputs.tag }}
-          name: LlamaPkg ${{ needs.verify.outputs.tag }}
+          tag_name: ${{ needs.resolve.outputs.tag }}
+          name: LlamaPkg ${{ needs.resolve.outputs.tag }}
           draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
-          prerelease: ${{ contains(needs.verify.outputs.version, '-') }}
+          prerelease: ${{ needs.resolve.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ needs.resolve.outputs.is_prerelease == 'true' && 'false' || 'true' }}
           generate_release_notes: true
           files: release-assets/*

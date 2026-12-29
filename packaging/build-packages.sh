@@ -582,7 +582,15 @@ build_appimage() {
   cp -a "${STAGE_ROOT}/usr" "${appdir}/usr"
   cp "${REPO_ROOT}/assets/${APP_ID}.desktop" "${appdir}/${APP_ID}.desktop"
   cp "${REPO_ROOT}/assets/${APP_ID}.svg" "${appdir}/${APP_ID}.svg"
-  cp "${REPO_ROOT}/assets/${APP_ID}.svg" "${appdir}/.DirIcon"
+  if command -v rsvg-convert >/dev/null 2>&1; then
+    rsvg-convert -w 256 -h 256 "${REPO_ROOT}/assets/${APP_ID}.svg" -o "${appdir}/${APP_ID}.png"
+    ln -sf "${APP_ID}.png" "${appdir}/.DirIcon"
+  elif command -v magick >/dev/null 2>&1; then
+    magick -background none "${REPO_ROOT}/assets/${APP_ID}.svg" -resize 256x256 "${appdir}/${APP_ID}.png"
+    ln -sf "${APP_ID}.png" "${appdir}/.DirIcon"
+  else
+    cp "${REPO_ROOT}/assets/${APP_ID}.svg" "${appdir}/.DirIcon"
+  fi
 
   cat <<'EOF' > "${appdir}/AppRun"
 #!/bin/sh

@@ -1,0 +1,115 @@
+name: Nightly Build
+
+on:
+  schedule:
+    # Run daily at 04:00 UTC (skips automatically if main has no new commits)
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force a nightly build even if main has not changed since the last nightly"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-build
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check for new commits on main
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      version: ${{ steps.check.outputs.version }}
+      short_sha: ${{ steps.check.outputs.short_sha }}
+      full_sha: ${{ steps.check.outputs.full_sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine whether nightly should rebuild
+        id: check
+        run: |
+          BASE_VER="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          DATE_STAMP="$(date -u +%Y%m%d)"
+          FULL_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          NIGHTLY_SHA="$(git rev-parse -q --verify refs/tags/nightly || true)"
+
+          SHOULD_BUILD="true"
+          if [[ "${GITHUB_EVENT_NAME}" == "schedule" && -n "${NIGHTLY_SHA}" && "${NIGHTLY_SHA}" == "${FULL_SHA}" ]]; then
+            SHOULD_BUILD="false"
+            echo "No new commits on main since last nightly (${SHORT_SHA}); skipping build."
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${{ inputs.force }}" != "true" && -n "${NIGHTLY_SHA}" && "${NIGHTLY_SHA}" == "${FULL_SHA}" ]]; then
+            SHOULD_BUILD="false"
+            echo "No new commits on main since last nightly (${SHORT_SHA}) and force=false; skipping build."
+          fi
+
+          echo "should_build=${SHOULD_BUILD}" >> "${GITHUB_OUTPUT}"
+          echo "version=${BASE_VER}.dev${DATE_STAMP}" >> "${GITHUB_OUTPUT}"
+          echo "short_sha=${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "full_sha=${FULL_SHA}" >> "${GITHUB_OUTPUT}"
+
+  build:
+    name: Build all 7 nightly packages
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    uses: ./.github/workflows/build-release-packages.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+
+  publish:
+    name: Update rolling nightly Pre-release
+    needs: [check, build]
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all built nightly artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate unified SHA256SUMS.txt
+        run: |
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          LC_ALL=C sha256sum $(ls -1 | sort) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Refresh rolling nightly tag and remove stale assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete nightly --yes || true
+          git tag -f nightly "${{ needs.check.outputs.full_sha }}"
+          git push -f origin nightly
+
+      - name: Publish rolling nightly Pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: "LlamaPkg Nightly (${{ needs.check.outputs.version }})"
+          prerelease: true
+          make_latest: false
+          body: |
+            > [!WARNING]
+            > **Automated rolling nightly build** from `main` commit `${{ needs.check.outputs.short_sha }}` (`${{ needs.check.outputs.version }}`).
+            > Most users should download the **[Latest Stable Release](https://github.com/${{ github.repository }}/releases/latest)** instead.
+
+            This pre-release is overwritten automatically whenever new commits land on `main`.
+            Verify downloads with `sha256sum -c SHA256SUMS.txt`.
+          files: release-assets/*
