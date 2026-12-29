@@ -465,6 +465,7 @@ class ModManager:
         notes: str | None = None,
         requires: list[str] | str | None = None,
         reject_duplicates: bool = False,
+        allow_unsafe: bool = False,
     ) -> InstallReport:
         """Extract, enforce Sims 4 depth rules, stage, record, and optionally link a mod."""
         source_path = source_path.expanduser()
@@ -485,9 +486,31 @@ class ModManager:
             extract_source(source_path, tmp_dir)
             payload_root = unwrap_single_root(tmp_dir)
 
+            sec_warnings: list[str] = []
+            if self.config.security.scan_on_install:
+                from llamapkg.security import SecurityThreatError, scan_path_security
+
+                sec_report = scan_path_security(
+                    payload_root,
+                    target_label=source_path.name,
+                    security_config=self.config.security,
+                )
+                if sec_report.has_blocking_threats and not allow_unsafe:
+                    raise SecurityThreatError(sec_report)
+                for finding in sec_report.findings:
+                    loc = (
+                        f"{finding.relative_path}::{finding.member_path}"
+                        if finding.member_path
+                        else finding.relative_path
+                    )
+                    sec_warnings.append(
+                        f"Security [{finding.severity.upper()}]: {finding.title} ({loc})"
+                    )
+
             planned, hoisted, skipped_tray, ignored_junk, warnings = self._plan_files(
                 payload_root, mod_slug, flat=flat
             )
+            warnings.extend(sec_warnings)
 
             # Check conflicts before mutating Mods/ or staging.
             rel_mods_list = [p.rel_mods_path for p in planned]

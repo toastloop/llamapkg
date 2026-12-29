@@ -433,6 +433,7 @@ def _cmd_add(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> in
         notes=getattr(args, "notes", None),
         requires=getattr(args, "requires", None),
         reject_duplicates=bool(args.no_duplicates),
+        allow_unsafe=bool(getattr(args, "allow_unsafe", False)),
     )
     if _use_json(args):
         payload = report.to_dict()
@@ -1530,6 +1531,7 @@ def _cmd_tray(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
             tray_dir=tray_dir,
             slug=args.name,
             force=args.force,
+            allow_unsafe=bool(getattr(args, "allow_unsafe", False)),
         )
         if _use_json(args):
             _print_json({"tray_item": rec.to_dict(), "tray_dir": str(tray_dir), "warnings": warnings})
@@ -3644,6 +3646,114 @@ def _cmd_patch_day(args: argparse.Namespace, paths: AppPaths, config: AppConfig)
     return 0
 
 
+def _cmd_security(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
+    import tempfile
+
+    from llamapkg.archives import extract_source, unwrap_single_root
+    from llamapkg.security import (
+        scan_mods_security,
+        scan_path_security,
+        trash_security_findings,
+    )
+
+    use_clamav = bool(getattr(args, "clamav", False))
+    use_vt = bool(getattr(args, "virustotal", False))
+    include_disabled = bool(getattr(args, "include_disabled", False))
+    target_arg = getattr(args, "path", None)
+
+    mods_dir: Path | None = None
+    db: Database | None = None
+    if target_arg:
+        src = Path(target_arg).expanduser()
+        if not src.exists():
+            raise FileNotFoundError(f"Target path does not exist: {src}")
+        ext = src.suffix.lower()
+        if src.is_file() and ext in {".zip", ".7z", ".rar"}:
+            with tempfile.TemporaryDirectory(prefix="llamapkg-secscan-") as tmp_raw:
+                tmp_dir = Path(tmp_raw)
+                extract_source(src, tmp_dir)
+                payload_root = unwrap_single_root(tmp_dir)
+                report = scan_path_security(
+                    payload_root,
+                    target_label=str(src),
+                    use_clamav=use_clamav,
+                    use_virustotal=use_vt,
+                    security_config=config.security,
+                )
+        else:
+            report = scan_path_security(
+                src,
+                target_label=str(src),
+                use_clamav=use_clamav,
+                use_virustotal=use_vt,
+                security_config=config.security,
+            )
+    else:
+        mods_dir, _, _ = resolve_mods_dir(config, explicit_mods_dir=_explicit_mods_dir(args))
+        db = Database(paths.db_file)
+        report = scan_mods_security(
+            mods_dir,
+            db=db,
+            include_disabled=include_disabled,
+            use_clamav=use_clamav,
+            use_virustotal=use_vt,
+            security_config=config.security,
+        )
+
+    quarantined_unmanaged = 0
+    disabled_mods: list[str] = []
+    if getattr(args, "trash", False) and mods_dir is not None and db is not None:
+        crit = [f for f in report.findings if f.severity == "critical"]
+        recs = trash_security_findings(crit, paths=paths, mods_dir=mods_dir, db=db)
+        quarantined_unmanaged = len(recs)
+        mgr = ModManager(paths=paths, config=config, mods_dir=mods_dir, db=db)
+        for slug in sorted({f.owner_slug for f in crit if f.owner_slug}):
+            mod = db.get_mod(slug)
+            if mod is not None and mod.enabled:
+                mgr.disable(slug)
+                disabled_mods.append(slug)
+
+    if _use_json(args):
+        payload = report.to_dict()
+        if getattr(args, "trash", False):
+            payload["quarantined_unmanaged"] = quarantined_unmanaged
+            payload["disabled_mods"] = disabled_mods
+        _print_json(payload)
+        return 1 if (report.has_blocking_threats and not getattr(args, "trash", False)) else 0
+
+    layers = ["Layer 1 (Binaries/Magic)", "Layer 2 (.ts4script AST/Bytecode)"]
+    if report.clamav_used:
+        layers.append("Layer 3A (ClamAV)")
+    if report.virustotal_used:
+        layers.append("Layer 3B (VirusTotal Hash)")
+    print(
+        f"LlamaPkg 3-Layer Security Scan — {report.target_label}\n"
+        f"  Scanned: {report.scanned_files} file(s), {report.scanned_scripts} .ts4script archive(s)\n"
+        f"  Layers:  {', '.join(layers)}"
+    )
+    for note in report.layer3_notes:
+        print(f"  [note] {note}")
+    if not report.findings:
+        print("  [OK] No executables, disguised binaries, or malicious script patterns detected.")
+    else:
+        for f in report.findings:
+            tag = "CRIT" if f.severity == "critical" else ("WARN" if f.severity == "warning" else "INFO")
+            owner = f" [{f.owner_slug}]" if f.owner_slug else ""
+            loc = f"{f.relative_path}::{f.member_path}" if f.member_path else f.relative_path
+            print(f"  [{tag}] ({f.layer}) {f.title} — {loc}{owner}")
+            print(f"         {f.details}")
+        print(
+            f"\nSummary: {report.critical_count} critical, {report.warning_count} warning(s), "
+            f"{report.info_count} info."
+        )
+    if getattr(args, "trash", False):
+        print(
+            f"Quarantined: {quarantined_unmanaged} unmanaged file(s) moved to Trash, "
+            f"{len(disabled_mods)} managed mod(s) disabled."
+        )
+    return 1 if (report.has_blocking_threats and not getattr(args, "trash", False)) else 0
+
+
 def _cmd_health(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
     from llamapkg.health import scan_mod_health, trash_health_issues
 
@@ -3942,6 +4052,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         help="Required library mod slug(s), comma-separated or repeated (e.g. --requires xml-injector).",
     )
+    p_add.add_argument(
+        "--allow-unsafe",
+        action="store_true",
+        help="Override install-time 3-Layer Security Scanner blocks (only if you fully trust this file).",
+    )
     p_add.set_defaults(handler=_cmd_add)
 
     # link
@@ -4207,6 +4322,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_tray_add.add_argument("path", help="Path to archive, folder, or single Tray file.")
     p_tray_add.add_argument("--name", help="Override Tray item slug/name.")
     p_tray_add.add_argument("--force", action="store_true", help="Overwrite existing Tray files.")
+    p_tray_add.add_argument(
+        "--allow-unsafe",
+        action="store_true",
+        help="Override install-time 3-Layer Security Scanner blocks (only if you fully trust this archive).",
+    )
     p_tray_add.set_defaults(handler=_cmd_tray)
 
     p_tray_list = tray_sub.add_parser("list", parents=[common], help="List installed Tray items.")
@@ -4930,6 +5050,39 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_pd.set_defaults(handler=_cmd_patch_day)
 
+    # security (3-Layer Mod Security Scanner)
+    p_sec = sub.add_parser(
+        "security",
+        parents=[common],
+        help="Run the 3-Layer Mod Security Scanner (executables/magic bytes, .ts4script AST/bytecode, optional ClamAV & VirusTotal hash lookup).",
+    )
+    p_sec.add_argument(
+        "path",
+        nargs="?",
+        help="Optional archive (.zip/.7z/.rar), single file, or folder to scan (defaults to Mods/).",
+    )
+    p_sec.add_argument(
+        "--include-disabled",
+        action="store_true",
+        help="When scanning Mods/, also inspect staged files of disabled mods.",
+    )
+    p_sec.add_argument(
+        "--clamav",
+        action="store_true",
+        help="Enable Layer 3A local antivirus scan via clamdscan/clamscan if installed.",
+    )
+    p_sec.add_argument(
+        "--virustotal",
+        action="store_true",
+        help="Enable Layer 3B privacy-first VirusTotal SHA-256 hash-only lookup (requires VIRUSTOTAL_API_KEY).",
+    )
+    p_sec.add_argument(
+        "--trash",
+        action="store_true",
+        help="Quarantine critical findings in Mods/ (moves unmanaged files to recoverable Trash & disables flagged managed mods).",
+    )
+    p_sec.set_defaults(handler=_cmd_security)
+
     # health (Deep Broken-File & Wrong-Game CC Scanner)
     p_hlth = sub.add_parser(
         "health",
@@ -5051,6 +5204,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             print(f"Error: {exc}", file=sys.stderr)
         return 1
+    except Exception as exc:
+        from llamapkg.security import SecurityThreatError
+
+        if isinstance(exc, SecurityThreatError):
+            if _use_json(args):
+                _print_json({"error": str(exc), "security_report": exc.report.to_dict()})
+            else:
+                print(f"Security Block: {exc}", file=sys.stderr)
+                for f in exc.report.findings:
+                    if f.severity == "critical":
+                        loc = (
+                            f"{f.relative_path}::{f.member_path}"
+                            if f.member_path
+                            else f.relative_path
+                        )
+                        print(f"  [CRITICAL] ({f.layer}) {f.title} — {loc}", file=sys.stderr)
+                        print(f"             {f.details}", file=sys.stderr)
+            return 1
+        raise
     except KeyboardInterrupt:
         print("Aborted.", file=sys.stderr)
         return 130

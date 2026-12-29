@@ -696,6 +696,37 @@ def run_doctor(
             )
         )
 
+    # 3-Layer Mod Security check (Layer 1 executable/disguised binaries + Layer 2 .ts4script AST/bytecode).
+    from llamapkg.security import scan_mods_security
+
+    sec_rep = scan_mods_security(mods_dir, db=db, include_disabled=False)
+    if sec_rep.findings:
+        for sf in sec_rep.findings:
+            loc = (
+                f"{sf.relative_path}::{sf.member_path}"
+                if sf.member_path
+                else sf.relative_path
+            )
+            report.findings.append(
+                DoctorFinding(
+                    severity="error" if sf.severity == "critical" else "warn",
+                    code="SECURITY_THREAT" if sf.severity == "critical" else "SECURITY_WARNING",
+                    title=f"Security ({sf.layer}): {sf.title} ({loc})",
+                    detail=sf.details,
+                    path=str(sf.file_path) if sf.file_path else None,
+                    hint="Run `llamapkg security` for full 3-layer scan (with optional --clamav / --virustotal) or quarantine untrusted files.",
+                )
+            )
+    else:
+        report.findings.append(
+            DoctorFinding(
+                severity="ok",
+                code="SECURITY_OK",
+                title=f"Security scan clean ({sec_rep.scanned_files} file(s), {sec_rep.scanned_scripts} script(s))",
+                detail="No executables, disguised binaries, or malicious script patterns detected in Mods/.",
+            )
+        )
+
     # CAS CC missing-mesh & required-pack dependency check.
     from llamapkg.cas_cc import scan_cas_cc_dependencies
 

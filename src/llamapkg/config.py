@@ -207,6 +207,9 @@ class WebConfig:
         }
 
 
+DEFAULT_VIRUSTOTAL_BASE_URL = "https://www.virustotal.com/api/v3"
+
+
 @dataclass(slots=True)
 class UiConfig:
     """Configuration for LlamaPkg GUI/TUI frontends."""
@@ -215,6 +218,25 @@ class UiConfig:
 
     def to_safe_dict(self) -> dict[str, Any]:
         return {"toolkit": self.toolkit}
+
+
+@dataclass(slots=True)
+class SecurityConfig:
+    """Configuration for the 3-Layer Mod Security Scanner."""
+
+    scan_on_install: bool = True
+    virustotal_api_key: str | None = None
+    virustotal_base_url: str = DEFAULT_VIRUSTOTAL_BASE_URL
+    virustotal_timeout_seconds: float = 15.0
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        return {
+            "scan_on_install": self.scan_on_install,
+            "virustotal_api_key": mask_secret(self.virustotal_api_key),
+            "virustotal_api_key_configured": bool(self.virustotal_api_key),
+            "virustotal_base_url": self.virustotal_base_url,
+            "virustotal_timeout_seconds": self.virustotal_timeout_seconds,
+        }
 
 
 @dataclass(slots=True)
@@ -229,6 +251,7 @@ class AppConfig:
     patreon: PatreonConfig = field(default_factory=PatreonConfig)
     web: WebConfig = field(default_factory=WebConfig)
     ui: UiConfig = field(default_factory=UiConfig)
+    security: SecurityConfig = field(default_factory=SecurityConfig)
 
     def to_safe_dict(self) -> dict[str, Any]:
         return {
@@ -242,6 +265,7 @@ class AppConfig:
             "patreon": self.patreon.to_safe_dict(),
             "web": self.web.to_safe_dict(),
             "ui": self.ui.to_safe_dict(),
+            "security": self.security.to_safe_dict(),
         }
 
 
@@ -319,6 +343,16 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         )
     ui = UiConfig(toolkit=ui_toolkit)
 
+    sec_raw = raw.get("security") if isinstance(raw.get("security"), dict) else {}
+    security = SecurityConfig(
+        scan_on_install=bool(sec_raw.get("scan_on_install", True)),
+        virustotal_api_key=sec_raw.get("virustotal_api_key") or None,
+        virustotal_base_url=str(
+            sec_raw.get("virustotal_base_url") or DEFAULT_VIRUSTOTAL_BASE_URL
+        ).rstrip("/"),
+        virustotal_timeout_seconds=float(sec_raw.get("virustotal_timeout_seconds") or 15.0),
+    )
+
     # Environment overrides take precedence over config.toml.
     if environ.get("LLAMAPKG_MODS_DIR"):
         mods_dir = Path(environ["LLAMAPKG_MODS_DIR"]).expanduser()
@@ -357,6 +391,12 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
             )
         ui.toolkit = env_tk
 
+    env_vt_key = environ.get("LLAMAPKG_VIRUSTOTAL_API_KEY") or environ.get("VIRUSTOTAL_API_KEY")
+    if env_vt_key:
+        security.virustotal_api_key = env_vt_key.strip()
+    if environ.get("LLAMAPKG_VIRUSTOTAL_BASE_URL"):
+        security.virustotal_base_url = environ["LLAMAPKG_VIRUSTOTAL_BASE_URL"].strip().rstrip("/")
+
     return AppConfig(
         mods_dir=mods_dir,
         tray_dir=tray_dir,
@@ -366,6 +406,7 @@ def load_config(paths: AppPaths, env: dict[str, str] | None = None) -> AppConfig
         patreon=pt,
         web=web,
         ui=ui,
+        security=security,
     )
 
 
@@ -405,10 +446,21 @@ def save_config(config: AppConfig, paths: AppPaths) -> Path:
     lines.append("[ui]")
     lines.append(f"toolkit = {_toml_escape(config.ui.toolkit)}")
     lines.append("")
+    lines.append("[security]")
+    lines.append(f"scan_on_install = {'true' if config.security.scan_on_install else 'false'}")
+    if config.security.virustotal_api_key:
+        lines.append(f"virustotal_api_key = {_toml_escape(config.security.virustotal_api_key)}")
+    lines.append(f"virustotal_base_url = {_toml_escape(config.security.virustotal_base_url)}")
+    lines.append(f"virustotal_timeout_seconds = {float(config.security.virustotal_timeout_seconds):g}")
+    lines.append("")
 
     content = "\n".join(lines)
     paths.config_file.write_text(content, encoding="utf-8")
-    if config.curseforge.api_key or config.patreon.access_token:
+    if (
+        config.curseforge.api_key
+        or config.patreon.access_token
+        or config.security.virustotal_api_key
+    ):
         try:
             os.chmod(paths.config_file, 0o600)
         except OSError:
@@ -460,9 +512,21 @@ def set_config_value(key: str, value: str, paths: AppPaths) -> AppConfig:
                 f"Invalid ui.toolkit {tk!r}; expected one of {', '.join(VALID_GUI_TOOLKITS)}"
             )
         config.ui.toolkit = tk
+    elif normalized == "security.scan_on_install":
+        config.security.scan_on_install = value.strip().lower() in {"1", "true", "yes", "on"}
+    elif normalized == "security.virustotal_api_key":
+        config.security.virustotal_api_key = value.strip() or None
+    elif normalized == "security.virustotal_base_url":
+        config.security.virustotal_base_url = (
+            value.strip().rstrip("/") or DEFAULT_VIRUSTOTAL_BASE_URL
+        )
+    elif normalized == "security.virustotal_timeout_seconds":
+        config.security.virustotal_timeout_seconds = float(value)
     else:
         supported = (
             "mods_dir, tray_dir, deploy_mode, browser_downloads_dir, ui.toolkit, "
+            "security.scan_on_install, security.virustotal_api_key, security.virustotal_base_url, "
+            "security.virustotal_timeout_seconds, "
             "curseforge.api_key, curseforge.base_url, curseforge.game_id, "
             "curseforge.user_agent, curseforge.timeout_seconds, "
             "patreon.access_token, patreon.base_url, patreon.user_agent, patreon.timeout_seconds"

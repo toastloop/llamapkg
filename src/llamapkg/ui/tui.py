@@ -99,6 +99,8 @@ class LlamaPkgTUI:
         self.showing_health_scan: bool = False
         self.cached_cas_check: Any = None
         self.showing_cas_check: bool = False
+        self.cached_security_scan: Any = None
+        self.showing_security_scan: bool = False
         self.showing_priorities: bool = False
         self.showing_packs: bool = False
         self.showing_saves: bool = False
@@ -409,8 +411,10 @@ class LlamaPkgTUI:
             return " [r]RescanBrokenCC [D]TrashBrokenErrors [b/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2 and self.showing_cas_check:
             return " [f/Enter]QuickFix [r]RescanCASCC [c/Esc]BackToDoctor [?]Help [q]Quit"
+        if self.tab == 2 and self.showing_security_scan:
+            return " [r]RescanSecurity [D]QuarantineCritical [s/Esc]BackToDoctor [?]Help [q]Quit"
         if self.tab == 2:
-            return " [r]RunDoctor [d]Dups [p]Poly [b]BrokenCC [c]CASMeshes [F]FixAll [h/l]Tabs [?]Help"
+            return " [r]RunDoctor [s]Security [d]Dups [p]Poly [b]BrokenCC [c]CASMeshes [F]FixAll [?]Help"
         if self.tab == 3 and self.showing_priorities:
             return " [+]/[-]Priority±100 [0]Reset500 [S]SyncResourceCfg [P/Esc]BackToConflicts [?]Help [q]Quit"
         if self.tab == 3:
@@ -769,6 +773,42 @@ class LlamaPkgTUI:
                 details = [
                     f"Broken CC & Wrong-Game Scanner: {cur_detail}",
                     "Keys: [D] move broken error files to Trash  [r] rescan  [b/Esc] back to Doctor",
+                ]
+                return rows, details
+
+            if self.showing_security_scan:
+                if self.cached_security_scan is None:
+                    self.cached_security_scan = self.controller.scan_security()
+                sec = self.cached_security_scan
+                for sf in sec.findings:
+                    tag = (
+                        "[CRIT]"
+                        if sf.severity == "critical"
+                        else ("[WARN]" if sf.severity == "warning" else "[INFO]")
+                    )
+                    owner = sf.owner_slug or "unmanaged"
+                    loc = f"{sf.relative_path}::{sf.member_path}" if sf.member_path else sf.relative_path
+                    rows.append(
+                        (
+                            f"{tag} {owner:15.15s} | {sf.title} ({loc})",
+                            curses.A_BOLD if sf.severity == "critical" else 0,
+                        )
+                    )
+                if not rows:
+                    rows.append(
+                        (
+                            f"[OK] Scanned {sec.scanned_files} file(s) & {sec.scanned_scripts} .ts4script(s): 0 security threats detected.",
+                            0,
+                        )
+                    )
+                cur_det = (
+                    sec.findings[self.selected].details
+                    if sec.findings and 0 <= self.selected < len(sec.findings)
+                    else f"{sec.critical_count} critical, {sec.warning_count} warning(s)."
+                )
+                details = [
+                    f"3-Layer Security Scanner: {cur_det}",
+                    "Keys: [D] quarantine critical (disable/Trash)  [r] rescan  [s/Esc] back to Doctor",
                 ]
                 return rows, details
 
@@ -1753,6 +1793,8 @@ class LlamaPkgTUI:
                 if self.showing_duplicates:
                     self.showing_poly_scan = False
                     self.showing_health_scan = False
+                    self.showing_cas_check = False
+                    self.showing_security_scan = False
                 self.selected = 0
                 self.scroll = 0
                 if self.showing_duplicates:
@@ -1760,6 +1802,47 @@ class LlamaPkgTUI:
                     self.status_message = "Opened Duplicate Finder."
                 else:
                     self.status_message = "Returned to Doctor."
+            elif ch == ord("s") or (self.showing_security_scan and ch == 27):
+                self.showing_security_scan = not self.showing_security_scan
+                if self.showing_security_scan:
+                    self.showing_duplicates = False
+                    self.showing_poly_scan = False
+                    self.showing_health_scan = False
+                    self.showing_cas_check = False
+                self.selected = 0
+                self.scroll = 0
+                if self.showing_security_scan:
+                    self.cached_security_scan = self.controller.scan_security()
+                    self.status_message = (
+                        f"3-Layer Security Scan: {self.cached_security_scan.critical_count} critical, "
+                        f"{self.cached_security_scan.warning_count} warning(s)."
+                    )
+                else:
+                    self.status_message = "Returned to Doctor."
+            elif self.showing_security_scan and ch == ord("r"):
+                self.cached_security_scan = self.controller.scan_security()
+                self.selected = 0
+                self.scroll = 0
+                self.status_message = (
+                    f"Rescanned Security: {self.cached_security_scan.critical_count} critical, "
+                    f"{self.cached_security_scan.warning_count} warning(s)."
+                )
+            elif self.showing_security_scan and ch == ord("D"):
+                sec = self.cached_security_scan or self.controller.scan_security()
+                crit = [f for f in sec.findings if f.severity == "critical"]
+                if not crit:
+                    self.status_message = "No critical security findings to quarantine."
+                    return
+                confirm = self._prompt_line(
+                    stdscr,
+                    f"Quarantine {len(crit)} critical finding(s) (disable mods / Trash unmanaged)? [y/N]: ",
+                )
+                if confirm and confirm.strip().lower() in {"y", "yes"}:
+                    disabled_mods, trashed = self.controller.quarantine_security_findings(crit)
+                    self.cached_security_scan = self.controller.scan_security()
+                    self.status_message = (
+                        f"Quarantined: disabled {len(disabled_mods)} mod(s), moved {trashed} file(s) to Trash."
+                    )
             elif ch == ord("p") or (self.showing_poly_scan and ch == 27):
                 self.showing_poly_scan = not self.showing_poly_scan
                 if self.showing_poly_scan:

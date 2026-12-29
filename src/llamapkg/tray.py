@@ -220,6 +220,7 @@ def add_tray_item(
     tray_dir: Path,
     slug: str | None = None,
     force: bool = False,
+    allow_unsafe: bool = False,
 ) -> tuple[TrayItemRecord, list[str]]:
     """Extract Tray files (.trayitem/.blueprint/.householdbinary/etc.) and deploy flat to Tray/."""
     source_path = source_path.expanduser()
@@ -244,6 +245,24 @@ def add_tray_item(
         else:
             extract_source(source_path, tmp_dir)
         payload_root = unwrap_single_root(tmp_dir)
+
+        if config.security.scan_on_install:
+            from llamapkg.security import SecurityThreatError, scan_path_security
+
+            sec_report = scan_path_security(
+                payload_root,
+                target_label=source_path.name,
+                security_config=config.security,
+            )
+            if sec_report.has_blocking_threats and not allow_unsafe:
+                raise SecurityThreatError(sec_report)
+            for finding in sec_report.findings:
+                loc = (
+                    f"{finding.relative_path}::{finding.member_path}"
+                    if finding.member_path
+                    else finding.relative_path
+                )
+                warnings.append(f"Security [{finding.severity.upper()}]: {finding.title} ({loc})")
 
         tray_files: list[Path] = []
         companion_mod_count = 0

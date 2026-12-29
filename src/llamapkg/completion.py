@@ -28,6 +28,7 @@ TOP_COMMANDS = (
     "list",
     "info",
     "doctor",
+    "security",
     "health",
     "cas-check",
     "conflicts",

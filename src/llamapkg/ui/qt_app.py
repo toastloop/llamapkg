@@ -3265,6 +3265,293 @@ class DuplicatesDialog(QtWidgets.QDialog):
             QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
 
 
+class SecurityScanDialog(QtWidgets.QDialog):
+    """3-Layer Mod Security Scanner dialog (Executables/Magic, .ts4script AST/Bytecode, ClamAV & VirusTotal)."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        parent: QtWidgets.QWidget | None = None,
+        *,
+        on_changed: Callable[[], None] | None = None,
+        auto_scan: bool = True,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.on_changed = on_changed
+        self._workers: list[_WorkerThread] = []
+        self._report: Any = None
+        self._target_path: Path | None = None
+
+        self.setWindowTitle(f"3-Layer Mod Security Scanner — {__app_name__}")
+        self.resize(960, 600)
+        set_qt_a11y(
+            self,
+            name="3-Layer Mod Security Scanner",
+            description="Scan Mods/ or any archive for executables, disguised binaries, malicious .ts4script code, ClamAV signatures, and VirusTotal hashes.",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        intro = QtWidgets.QLabel(
+            "Layer 1 detects executables, double-extensions & disguised PE/ELF/Mach-O headers. "
+            "Layer 2 statically analyzes .ts4script Python AST & .pyc bytecode without executing code. "
+            "Layer 3 optionally checks local ClamAV and VirusTotal SHA-256 hashes (never uploads files)."
+        )
+        intro.setObjectName("BannerSubtitle")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        from llamapkg.security import detect_clamav_binary
+
+        clamav_ok = detect_clamav_binary() is not None
+        vt_ok = bool((self.controller.config.security.virustotal_api_key or "").strip())
+
+        top = QtWidgets.QHBoxLayout()
+        top.setSpacing(10)
+        self.include_disabled_cb = QtWidgets.QCheckBox("Include disabled staged mods")
+        set_qt_a11y(
+            self.include_disabled_cb,
+            name="Include disabled staged mods",
+            description="Also scan staged files belonging to currently disabled mods",
+        )
+        top.addWidget(self.include_disabled_cb)
+
+        self.clamav_cb = QtWidgets.QCheckBox(
+            "Layer 3A: ClamAV" if clamav_ok else "Layer 3A: ClamAV (not installed)"
+        )
+        self.clamav_cb.setEnabled(clamav_ok)
+        set_qt_a11y(
+            self.clamav_cb,
+            name="Enable local ClamAV antivirus scan",
+            description="Run local clamdscan or clamscan read-only over scanned files",
+        )
+        top.addWidget(self.clamav_cb)
+
+        self.vt_cb = QtWidgets.QCheckBox(
+            "Layer 3B: VirusTotal Hash" if vt_ok else "Layer 3B: VirusTotal (no API key)"
+        )
+        self.vt_cb.setEnabled(vt_ok)
+        set_qt_a11y(
+            self.vt_cb,
+            name="Enable VirusTotal SHA-256 hash lookup",
+            description="Query VirusTotal v3 by SHA-256 hash only without uploading user files",
+        )
+        top.addWidget(self.vt_cb)
+        top.addStretch(1)
+
+        self.btn_scan_file = _make_btn(
+            "Scan File / Archive...",
+            "folder",
+            description="Run the 3-Layer Security Scanner on a single downloaded .zip, .7z, .package, or .ts4script before installing",
+        )
+        self.btn_scan_file.clicked.connect(self._on_scan_file)
+        top.addWidget(self.btn_scan_file)
+
+        self.btn_scan_mods = _make_btn(
+            "Scan Mods/",
+            "doctor",
+            variant="primary",
+            description="Run the 3-Layer Security Scanner across The Sims 4 Mods folder",
+            shortcut="F5",
+        )
+        self.btn_scan_mods.setShortcut(QtGui.QKeySequence("F5"))
+        self.btn_scan_mods.clicked.connect(lambda: self.start_scan(target=None))
+        top.addWidget(self.btn_scan_mods)
+        root.addLayout(top)
+
+        self.table = QtWidgets.QTableWidget(0, 6)
+        self.table.setItemDelegate(_NoFocusDelegate(self.table))
+        self.table.setAlternatingRowColors(True)
+        self.table.setWordWrap(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.setHorizontalHeaderLabels(
+            ["Severity", "Layer", "Threat / Finding", "File / Member", "Owner", "Details"]
+        )
+        self.table.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        hdr = self.table.horizontalHeader()
+        hdr.setHighlightSections(False)
+        hdr.setStretchLastSection(False)
+        hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.Interactive)
+        hdr.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.Interactive)
+        hdr.setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(2, 230)
+        self.table.setColumnWidth(3, 190)
+        set_qt_a11y(
+            self.table,
+            name="Security scan findings table",
+            description="List of security findings detected across Layers 1, 2, and 3",
+        )
+        root.addWidget(self.table, 1)
+
+        self.feedback_label = QtWidgets.QLabel("Click 'Scan Mods/' or 'Scan File / Archive...' to begin.")
+        self.feedback_label.setObjectName("BannerSubtitle")
+        self.feedback_label.setWordWrap(True)
+        root.addWidget(self.feedback_label)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.setSpacing(8)
+        self.btn_quarantine = _make_btn(
+            "Quarantine Critical (Disable / Trash)",
+            "trash",
+            variant="danger",
+            description="Disable managed mods with critical security findings and move unmanaged flagged files to recoverable Trash",
+        )
+        self.btn_quarantine.setEnabled(False)
+        self.btn_quarantine.clicked.connect(self.quarantine_critical)
+        bar.addWidget(self.btn_quarantine)
+        bar.addStretch(1)
+
+        btn_close = _make_plain_btn(
+            "Close",
+            description="Close the 3-Layer Mod Security Scanner dialog",
+            shortcut="Esc",
+        )
+        btn_close.clicked.connect(self.accept)
+        bar.addWidget(btn_close)
+        root.addLayout(bar)
+
+        if auto_scan:
+            self.start_scan(target=None)
+
+    def _on_scan_file(self) -> None:
+        path_str, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Select Mod Archive or File to Scan",
+            str(Path.home() / "Downloads"),
+            "Sims 4 Mods & Archives (*.zip *.7z *.rar *.package *.ts4script);;All Files (*)",
+        )
+        if path_str:
+            self.start_scan(target=Path(path_str))
+
+    def start_scan(self, *, target: Path | None = None, sync: bool = False) -> None:
+        self._target_path = target
+        inc_dis = self.include_disabled_cb.isChecked()
+        use_clam = self.clamav_cb.isChecked()
+        use_vt = self.vt_cb.isChecked()
+
+        def _work() -> Any:
+            return self.controller.scan_security(
+                target=target,
+                include_disabled=inc_dis,
+                use_clamav=use_clam,
+                use_virustotal=use_vt,
+            )
+
+        if sync:
+            self._populate(_work())
+            return
+
+        self.btn_scan_mods.setEnabled(False)
+        self.btn_scan_file.setEnabled(False)
+        self.btn_quarantine.setEnabled(False)
+        self.feedback_label.setText(
+            f"Scanning {target.name if target else 'Mods/'} across active security layers..."
+        )
+        worker = _WorkerThread(_work, self)
+        self._workers.append(worker)
+
+        def _cleanup() -> None:
+            if worker in self._workers:
+                self._workers.remove(worker)
+            self.btn_scan_mods.setEnabled(True)
+            self.btn_scan_file.setEnabled(True)
+
+        def _ok(rep: Any) -> None:
+            _cleanup()
+            self._populate(rep)
+
+        def _err(msg: str) -> None:
+            _cleanup()
+            self.feedback_label.setText(f"Error: {msg}")
+
+        worker.finished_ok.connect(_ok)
+        worker.failed.connect(_err)
+        worker.start()
+
+    def _populate(self, rep: Any) -> None:
+        self._report = rep
+        layer_labels = {
+            "layer1_binary": "L1 Binary",
+            "layer2_script": "L2 Script",
+            "layer3_clamav": "L3 ClamAV",
+            "layer3_virustotal": "L3 VirusTotal",
+        }
+        self.table.setRowCount(len(rep.findings))
+        for r, f in enumerate(rep.findings):
+            sev_item = QtWidgets.QTableWidgetItem(f.severity.upper())
+            sev_col = (
+                PALETTE["coral"]
+                if f.severity == "critical"
+                else (PALETTE["amber_light"] if f.severity == "warning" else PALETTE["sky"])
+            )
+            sev_item.setForeground(QtGui.QColor(sev_col))
+            layer_item = QtWidgets.QTableWidgetItem(layer_labels.get(f.layer, f.layer))
+            layer_item.setForeground(QtGui.QColor(PALETTE["text_secondary"]))
+            title_item = QtWidgets.QTableWidgetItem(f.title)
+            loc = f"{f.relative_path}::{f.member_path}" if f.member_path else f.relative_path
+            loc_item = QtWidgets.QTableWidgetItem(loc)
+            loc_item.setToolTip(loc)
+            owner_item = QtWidgets.QTableWidgetItem(f.owner_slug or "unmanaged")
+            owner_item.setForeground(
+                QtGui.QColor(PALETTE["emerald_light"] if f.owner_slug else PALETTE["text_muted"])
+            )
+            det_item = QtWidgets.QTableWidgetItem(f.details)
+            det_item.setToolTip(f.details)
+            for c, cell in enumerate(
+                (sev_item, layer_item, title_item, loc_item, owner_item, det_item)
+            ):
+                self.table.setItem(r, c, cell)
+
+        can_quarantine = (self._target_path is None) and (rep.critical_count > 0)
+        self.btn_quarantine.setEnabled(can_quarantine)
+        notes = f"  ({' · '.join(rep.layer3_notes)})" if rep.layer3_notes else ""
+        if rep.is_clean:
+            self.feedback_label.setText(
+                f"Clean! Scanned {rep.scanned_files} file(s) and {rep.scanned_scripts} .ts4script archive(s) "
+                f"in {rep.target_label} — 0 threats detected.{notes}"
+            )
+        else:
+            self.feedback_label.setText(
+                f"Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} script(s): "
+                f"{rep.critical_count} critical, {rep.warning_count} warning(s), {rep.info_count} info.{notes}"
+            )
+
+    def quarantine_critical(self, *, skip_confirm: bool = False) -> None:
+        if self._report is None or self._target_path is not None:
+            return
+        crit = [f for f in self._report.findings if f.severity == "critical"]
+        if not crit:
+            return
+        if not skip_confirm:
+            ans = QtWidgets.QMessageBox.question(
+                self,
+                "Quarantine Critical Findings",
+                f"Disable managed mods and move unmanaged files for {len(crit)} critical finding(s) "
+                "safely into recoverable Trash?",
+            )
+            if ans != QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+        try:
+            disabled_mods, trashed = self.controller.quarantine_security_findings(crit)
+            if self.on_changed is not None:
+                self.on_changed()
+            self.start_scan(target=None, sync=skip_confirm)
+            self.feedback_label.setText(
+                f"Quarantined: disabled {len(disabled_mods)} mod(s) and moved {trashed} unmanaged file(s) to Trash."
+            )
+        except Exception as exc:
+            QtWidgets.QMessageBox.critical(self, __app_name__, str(exc))
+
+
 class HealthScanDialog(QtWidgets.QDialog):
     """Modal Deep Broken-File & Wrong-Game CC Scanner (Sims 2/3 DBPF, corrupt zips, 0-byte, stray archives)."""
 
@@ -6503,6 +6790,48 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         except Exception as exc:
             self._show_error(str(exc))
 
+    def _install_mod_with_security_guard(self, path: Path, *, is_folder: bool = False) -> None:
+        from llamapkg.security import SecurityThreatError
+
+        try:
+            rep = self.controller.add_mod(path)
+            self.refresh_all()
+            kind = "mod folder " if is_folder else ""
+            self.statusBar().showMessage(
+                f"Added {kind}{rep.mod.slug} ({len(rep.mod.files)} file(s))."
+            )
+        except SecurityThreatError as sec_exc:
+            lines = [
+                f"LlamaPkg's 3-Layer Security Scanner blocked '{path.name}' "
+                f"({sec_exc.report.critical_count} critical finding(s)):\n"
+            ]
+            for f in sec_exc.report.findings[:6]:
+                if f.severity == "critical":
+                    loc = f"{f.relative_path}::{f.member_path}" if f.member_path else f.relative_path
+                    lines.append(f"• [{f.layer}] {f.title} ({loc})")
+            lines.append(
+                "\nInstall anyway? Only override if you are 100% certain this mod is safe."
+            )
+            ans = QtWidgets.QMessageBox.warning(
+                self,
+                "Security Warning — Unsafe Mod Blocked",
+                "\n".join(lines),
+                QtWidgets.QMessageBox.StandardButton.Cancel
+                | QtWidgets.QMessageBox.StandardButton.Yes,
+                QtWidgets.QMessageBox.StandardButton.Cancel,
+            )
+            if ans == QtWidgets.QMessageBox.StandardButton.Yes:
+                try:
+                    rep = self.controller.add_mod(path, allow_unsafe=True)
+                    self.refresh_all()
+                    self.statusBar().showMessage(
+                        f"Installed {rep.mod.slug} with security override ({len(rep.mod.files)} file(s))."
+                    )
+                except Exception as exc:
+                    self._show_error(str(exc))
+        except Exception as exc:
+            self._show_error(str(exc))
+
     def _on_add_mod(self) -> None:
         path_str, _ = QtWidgets.QFileDialog.getOpenFileName(
             self,
@@ -6512,14 +6841,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         if not path_str:
             return
-        try:
-            rep = self.controller.add_mod(Path(path_str))
-            self.refresh_all()
-            self.statusBar().showMessage(
-                f"Added {rep.mod.slug} ({len(rep.mod.files)} file(s))."
-            )
-        except Exception as exc:
-            self._show_error(str(exc))
+        self._install_mod_with_security_guard(Path(path_str), is_folder=False)
 
     def _on_add_mod_folder(self) -> None:
         chosen = QtWidgets.QFileDialog.getExistingDirectory(
@@ -6529,14 +6851,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         if not chosen:
             return
-        try:
-            rep = self.controller.add_mod(Path(chosen))
-            self.refresh_all()
-            self.statusBar().showMessage(
-                f"Added mod folder {rep.mod.slug} ({len(rep.mod.files)} file(s))."
-            )
-        except Exception as exc:
-            self._show_error(str(exc))
+        self._install_mod_with_security_guard(Path(chosen), is_folder=True)
 
     def dragEnterEvent(self, event: Any) -> None:
         mime = event.mimeData()
@@ -7241,6 +7556,15 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         btn_fix.clicked.connect(lambda: self._on_run_doctor(True))
         bar.addWidget(btn_fix)
 
+        btn_security = _make_btn(
+            "Security Scan...",
+            "doctor",
+            variant="danger",
+            description="Run the 3-Layer Mod Security Scanner (executables/magic bytes, .ts4script AST/bytecode, optional ClamAV & VirusTotal)",
+        )
+        btn_security.clicked.connect(self._on_security_scan)
+        bar.addWidget(btn_security)
+
         btn_conf = _make_btn(
             "Scan DBPF .package Conflicts",
             "conflicts",
@@ -7256,14 +7580,18 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         btn_dups.clicked.connect(self._on_find_duplicates)
         bar.addWidget(btn_dups)
+        bar.addStretch(1)
+        layout.addLayout(bar)
 
+        bar2 = QtWidgets.QHBoxLayout()
+        bar2.setSpacing(8)
         btn_poly = _make_btn(
             "Poly Scanner...",
             "conflicts",
             description="Scan CAS (GEOM) & Build/Buy (MLOD) .package files for laggy high-polygon CC meshes",
         )
         btn_poly.clicked.connect(self._on_poly_scan)
-        bar.addWidget(btn_poly)
+        bar2.addWidget(btn_poly)
 
         btn_health = _make_btn(
             "Broken CC Scanner...",
@@ -7272,7 +7600,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
         )
         btn_health.clicked.connect(self._on_health_scan)
-        bar.addWidget(btn_health)
+        bar2.addWidget(btn_health)
 
         btn_priority = _make_btn(
             "Load Order / Priorities...",
@@ -7281,7 +7609,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
         )
         btn_priority.clicked.connect(self._on_priority_rules)
-        bar.addWidget(btn_priority)
+        bar2.addWidget(btn_priority)
 
         btn_bundler = _make_btn(
             "CC Bundler...",
@@ -7289,7 +7617,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Reversibly merge pure-.package CC mods into one fast-loading DBPF 2.1 .package (or unmerge back anytime)",
         )
         btn_bundler.clicked.connect(self._on_cc_bundler)
-        bar.addWidget(btn_bundler)
+        bar2.addWidget(btn_bundler)
 
         btn_cas_check = _make_btn(
             "CAS Mesh && Packs...",
@@ -7297,9 +7625,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
         )
         btn_cas_check.clicked.connect(self._on_cas_cc_check)
-        bar.addWidget(btn_cas_check)
-        bar.addStretch(1)
-        layout.addLayout(bar)
+        bar2.addWidget(btn_cas_check)
+        bar2.addStretch(1)
+        layout.addLayout(bar2)
 
         self.diag_output = QtWidgets.QPlainTextEdit()
         self.diag_output.setReadOnly(True)
@@ -7381,6 +7709,15 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
 
     def _on_poly_scan(self) -> None:
         dialog = PolyScanDialog(
+            self.controller,
+            self,
+            on_changed=self.refresh_all,
+            auto_scan=True,
+        )
+        dialog.exec()
+
+    def _on_security_scan(self) -> None:
+        dialog = SecurityScanDialog(
             self.controller,
             self,
             on_changed=self.refresh_all,
@@ -8163,6 +8500,54 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         web_form.addRow("URL to Probe:", web_row)
         layout.addWidget(web_box)
 
+        # Group 5: 3-Layer Mod Security Scanner
+        sec_box = QtWidgets.QGroupBox("3-Layer Mod Security Scanner")
+        sec_form = QtWidgets.QFormLayout(sec_box)
+        sec_form.setSpacing(8)
+
+        self.set_sec_scan_install_cb = QtWidgets.QCheckBox(
+            "Automatically scan archives & folders before installing (Layer 1 & Layer 2)"
+        )
+        set_qt_a11y(
+            self.set_sec_scan_install_cb,
+            name="Scan archives on install",
+            description="Block archives containing executables, disguised binaries, or malicious .ts4script payloads on install",
+        )
+        sec_form.addRow("Install Guard:", self.set_sec_scan_install_cb)
+
+        vt_row = QtWidgets.QHBoxLayout()
+        vt_row.setSpacing(6)
+        self.set_vt_key_input = QtWidgets.QLineEdit()
+        self.set_vt_key_input.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
+        self.set_vt_key_input.setPlaceholderText(
+            "Optional VirusTotal v3 API key for SHA-256 hash-only checks (stored chmod 600)"
+        )
+        set_qt_a11y(
+            self.set_vt_key_input,
+            name="VirusTotal API Key",
+            description="Optional VirusTotal API key for privacy-first SHA-256 hash lookups without uploading files",
+        )
+        vt_row.addWidget(self.set_vt_key_input, 1)
+        btn_vt_show = _make_plain_btn(
+            "Show",
+            accessible_name="Show or Hide VirusTotal API Key",
+            description="Toggle visibility of the VirusTotal API key field",
+        )
+        btn_vt_show.setCheckable(True)
+        btn_vt_show.toggled.connect(
+            lambda checked: (
+                self.set_vt_key_input.setEchoMode(
+                    QtWidgets.QLineEdit.EchoMode.Normal
+                    if checked
+                    else QtWidgets.QLineEdit.EchoMode.Password
+                ),
+                btn_vt_show.setText("Hide" if checked else "Show"),
+            )
+        )
+        vt_row.addWidget(btn_vt_show)
+        sec_form.addRow("VirusTotal API Key:", vt_row)
+        layout.addWidget(sec_box)
+
         self.settings_feedback_label = QtWidgets.QLabel("")
         self.settings_feedback_label.setObjectName("BannerSubtitle")
         self.settings_feedback_label.setWordWrap(True)
@@ -8273,6 +8658,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.set_pt_token_input.setText(cfg.patreon.access_token or "")
         self.set_pt_url_input.setText(cfg.patreon.base_url)
         self.set_pt_timeout_input.setText(f"{cfg.patreon.timeout_seconds:g}")
+        self.set_sec_scan_install_cb.setChecked(bool(cfg.security.scan_on_install))
+        self.set_vt_key_input.setText(cfg.security.virustotal_api_key or "")
         self.settings_feedback_label.setText("")
 
     def _on_save_settings(self) -> None:
@@ -8289,6 +8676,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
                 patreon_access_token=self.set_pt_token_input.text(),
                 patreon_base_url=self.set_pt_url_input.text(),
                 patreon_timeout=self.set_pt_timeout_input.text(),
+                scan_on_install=self.set_sec_scan_install_cb.isChecked(),
+                virustotal_api_key=self.set_vt_key_input.text(),
             )
             self.refresh_all()
             msg = f"Saved settings to {self.controller.paths.config_file} (deploy: {saved.deploy_mode}, toolkit: {saved.ui.toolkit})."

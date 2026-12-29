@@ -119,6 +119,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.mods_batch_label: Any = None
             self._selected_tray_slugs: set[str] = set()
             self._visible_tray_slugs: list[str] = []
+            self.set_sec_scan_install_cb: Any = None
+            self.set_vt_key_entry: Any = None
             self.tray_batch_bar: Any = None
             self.tray_batch_label: Any = None
 
@@ -1640,6 +1642,87 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             return _cb
 
+        def _install_mod_with_security_guard(self, path: Path, *, is_folder: bool = False) -> None:
+            from llamapkg.security import SecurityThreatError
+
+            try:
+                rep = self.controller.add_mod(path)
+                self._refresh_all()
+                kind = "mod folder " if is_folder else ""
+                self._set_status(f"Added {kind}{rep.mod.slug} ({len(rep.mod.files)} file(s)).")
+            except SecurityThreatError as sec_exc:
+                dlg = Gtk.Window(
+                    title=f"Security Warning — Unsafe Mod Blocked — {__app_name__}",
+                    transient_for=self.window,
+                    modal=True,
+                )
+                dlg.set_default_size(580, 320)
+                outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+                outer.set_margin_start(14)
+                outer.set_margin_end(14)
+                outer.set_margin_top(14)
+                outer.set_margin_bottom(14)
+
+                lines = [
+                    f"LlamaPkg's 3-Layer Security Scanner blocked '{path.name}' "
+                    f"({sec_exc.report.critical_count} critical finding(s)):"
+                ]
+                for f in sec_exc.report.findings[:6]:
+                    if f.severity == "critical":
+                        loc = (
+                            f"{f.relative_path}::{f.member_path}"
+                            if f.member_path
+                            else f.relative_path
+                        )
+                        lines.append(f"• [{f.layer}] {f.title} ({loc})")
+                lines.append("\nOnly override if you are 100% certain this mod is safe.")
+                msg_lbl = Gtk.Label(label="\n".join(lines), xalign=0.0, wrap=True)
+                outer.append(msg_lbl)
+
+                btn_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                btn_bar.set_halign(Gtk.Align.END)
+                btn_cancel = self._make_plain_btn(
+                    "Keep Blocked (Recommended)",
+                    description="Cancel installing this flagged mod archive",
+                    shortcut="Esc",
+                )
+                btn_cancel.connect("clicked", lambda _: dlg.close())
+                btn_bar.append(btn_cancel)
+
+                btn_override = make_gtk_icon_button(
+                    "warning",
+                    "Install Anyway (Override)",
+                    Gtk,
+                    Gdk,
+                    GLib,
+                    css_class="llamapkg-danger",
+                    tooltip="Override the security scanner and install this flagged mod anyway",
+                )
+
+                def _override(_: Any) -> None:
+                    dlg.close()
+                    try:
+                        rep = self.controller.add_mod(path, allow_unsafe=True)
+                        self._refresh_all()
+                        self._set_status(
+                            f"Installed {rep.mod.slug} with security override ({len(rep.mod.files)} file(s))."
+                        )
+                    except Exception as exc:
+                        self._set_status(f"Override install failed: {exc}")
+
+                btn_override.connect("clicked", _override)
+                btn_bar.append(btn_override)
+                outer.append(btn_bar)
+                self._attach_esc_close(dlg)
+                dlg.set_child(outer)
+                dlg.present()
+                self._set_status(
+                    f"Blocked unsafe mod '{path.name}' ({sec_exc.report.critical_count} critical finding(s)).",
+                    urgent=True,
+                )
+            except Exception as exc:
+                self._set_status(f"Add error: {exc}")
+
         def _on_add_mod(self) -> None:
             dialog = Gtk.FileDialog(title="Select Sims 4 Mod Archive or File")
 
@@ -1650,9 +1733,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                         return
                     local = gfile.get_path()
                     if local:
-                        rep = self.controller.add_mod(Path(local))
-                        self._refresh_all()
-                        self._set_status(f"Added {rep.mod.slug} ({len(rep.mod.files)} file(s)).")
+                        self._install_mod_with_security_guard(Path(local), is_folder=False)
                 except Exception as exc:
                     self._set_status(f"Add cancelled/error: {exc}")
 
@@ -1665,10 +1746,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 try:
                     gfile = dlg.select_folder_finish(res)
                     if gfile is not None and gfile.get_path():
-                        rep = self.controller.add_mod(Path(gfile.get_path()))
-                        self._refresh_all()
-                        self._set_status(
-                            f"Added mod folder {rep.mod.slug} ({len(rep.mod.files)} file(s))."
+                        self._install_mod_with_security_guard(
+                            Path(gfile.get_path()), is_folder=True
                         )
                 except Exception as exc:
                     self._set_status(f"Add folder cancelled/error: {exc}")
@@ -4457,6 +4536,18 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             btn_fix.connect("clicked", lambda _: self._on_doctor(True))
             bar.append(btn_fix)
 
+            btn_security = make_gtk_icon_button(
+                "doctor",
+                "Security Scan...",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-danger",
+                tooltip="Run the 3-Layer Mod Security Scanner (executables/magic bytes, .ts4script AST/bytecode, optional ClamAV & VirusTotal)",
+            )
+            btn_security.connect("clicked", lambda _: self._on_security_scan())
+            bar.append(btn_security)
+
             btn_conf = make_gtk_icon_button(
                 "conflicts",
                 "Scan DBPF .package Conflicts",
@@ -4478,7 +4569,9 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             btn_dups.connect("clicked", lambda _: self._on_find_duplicates())
             bar.append(btn_dups)
+            box.append(bar)
 
+            bar2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             btn_poly = make_gtk_icon_button(
                 "conflicts",
                 "Poly Scanner...",
@@ -4488,7 +4581,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Scan CAS (GEOM) & Build/Buy (MLOD) .package meshes for laggy high polygon counts",
             )
             btn_poly.connect("clicked", lambda _: self._on_poly_scan())
-            bar.append(btn_poly)
+            bar2.append(btn_poly)
 
             btn_health = make_gtk_icon_button(
                 "warning",
@@ -4500,7 +4593,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
             )
             btn_health.connect("clicked", lambda _: self._on_health_scan())
-            bar.append(btn_health)
+            bar2.append(btn_health)
 
             btn_priority = make_gtk_icon_button(
                 "conflicts",
@@ -4512,7 +4605,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
             )
             btn_priority.connect("clicked", lambda _: self._on_priority_rules())
-            bar.append(btn_priority)
+            bar2.append(btn_priority)
 
             btn_bundler = make_gtk_icon_button(
                 "add",
@@ -4523,7 +4616,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Reversibly merge pure-.package CC mods into one fast-loading DBPF 2.1 .package (or unmerge anytime)",
             )
             btn_bundler.connect("clicked", lambda _: self._on_cc_bundler())
-            bar.append(btn_bundler)
+            bar2.append(btn_bundler)
 
             btn_cas = make_gtk_icon_button(
                 "warning",
@@ -4534,8 +4627,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
             )
             btn_cas.connect("clicked", lambda _: self._on_cas_cc_check())
-            bar.append(btn_cas)
-            box.append(bar)
+            bar2.append(btn_cas)
+            box.append(bar2)
 
             scrolled = Gtk.ScrolledWindow()
             scrolled.set_vexpand(True)
@@ -4916,6 +5009,243 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             dlg.set_child(outer)
             dlg.present()
             _do_scan()
+
+        def _on_security_scan(self) -> None:
+            from llamapkg.security import detect_clamav_binary
+
+            dlg = Gtk.Window(
+                title=f"3-Layer Mod Security Scanner — {__app_name__}",
+                transient_for=self.window,
+                modal=True,
+            )
+            dlg.set_default_size(920, 580)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.set_margin_start(14)
+            outer.set_margin_end(14)
+            outer.set_margin_top(14)
+            outer.set_margin_bottom(14)
+
+            intro = Gtk.Label(
+                label=(
+                    "Layer 1 detects executables, double-extensions & disguised PE/ELF/Mach-O headers. "
+                    "Layer 2 statically inspects .ts4script Python AST & .pyc bytecode without executing code. "
+                    "Layer 3 optionally checks local ClamAV and VirusTotal SHA-256 hashes (never uploads files)."
+                ),
+                xalign=0.0,
+                wrap=True,
+            )
+            intro.add_css_class("llamapkg-subtitle")
+            outer.append(intro)
+
+            clamav_ok = detect_clamav_binary() is not None
+            vt_ok = bool((self.controller.config.security.virustotal_api_key or "").strip())
+
+            top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            chk_disabled = Gtk.CheckButton(label="Include disabled staged mods")
+            top.append(chk_disabled)
+            chk_clamav = Gtk.CheckButton(
+                label="Layer 3A: ClamAV" if clamav_ok else "Layer 3A: ClamAV (not installed)"
+            )
+            chk_clamav.set_sensitive(clamav_ok)
+            top.append(chk_clamav)
+            chk_vt = Gtk.CheckButton(
+                label="Layer 3B: VirusTotal Hash" if vt_ok else "Layer 3B: VirusTotal (no API key)"
+            )
+            chk_vt.set_sensitive(vt_ok)
+            top.append(chk_vt)
+
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            top.append(spacer)
+
+            btn_scan_file = make_gtk_icon_button(
+                "folder",
+                "Scan File / Archive...",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Run the 3-Layer Security Scanner on a downloaded archive or mod file before installing",
+            )
+            top.append(btn_scan_file)
+
+            btn_scan_mods = make_gtk_icon_button(
+                "doctor",
+                "Scan Mods/",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-primary",
+                tooltip="Run the 3-Layer Security Scanner across The Sims 4 Mods folder",
+            )
+            top.append(btn_scan_mods)
+            outer.append(top)
+
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_vexpand(True)
+            listbox = Gtk.ListBox()
+            listbox.add_css_class("llamapkg-list")
+            listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            scrolled.set_child(listbox)
+            outer.append(scrolled)
+
+            status_lbl = Gtk.Label(label="Scanning Mods/...", xalign=0.0, wrap=True)
+            status_lbl.add_css_class("llamapkg-subtitle")
+            outer.append(status_lbl)
+
+            bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            btn_quarantine = make_gtk_icon_button(
+                "trash",
+                "Quarantine Critical (Disable / Trash)",
+                Gtk,
+                Gdk,
+                GLib,
+                css_class="llamapkg-danger",
+                tooltip="Disable managed mods with critical security findings and move unmanaged flagged files to Trash",
+            )
+            btn_quarantine.set_sensitive(False)
+            bar.append(btn_quarantine)
+
+            bspacer = Gtk.Box()
+            bspacer.set_hexpand(True)
+            bar.append(bspacer)
+
+            btn_close = self._make_plain_btn(
+                "Close",
+                description="Close the 3-Layer Mod Security Scanner dialog",
+                shortcut="Esc",
+            )
+            btn_close.connect("clicked", lambda _: dlg.close())
+            bar.append(btn_close)
+            outer.append(bar)
+
+            state: dict[str, Any] = {"report": None, "target": None}
+
+            def _clear_rows() -> None:
+                while True:
+                    row = listbox.get_row_at_index(0)
+                    if row is None:
+                        break
+                    listbox.remove(row)
+
+            def _do_scan(target: Path | None = None) -> None:
+                state["target"] = target
+                btn_scan_mods.set_sensitive(False)
+                btn_scan_file.set_sensitive(False)
+                btn_quarantine.set_sensitive(False)
+                status_lbl.set_label(
+                    f"Scanning {target.name if target else 'Mods/'} across active security layers..."
+                )
+                inc_dis = chk_disabled.get_active()
+                use_clam = chk_clamav.get_active()
+                use_vt = chk_vt.get_active()
+
+                def _done(rep: Any) -> None:
+                    state["report"] = rep
+                    btn_scan_mods.set_sensitive(True)
+                    btn_scan_file.set_sensitive(True)
+                    _clear_rows()
+                    if not rep.findings:
+                        ok_lbl = Gtk.Label(
+                            label=f"Clean! Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} .ts4script archive(s) — 0 threats detected.",
+                            xalign=0.0,
+                        )
+                        ok_lbl.add_css_class("llamapkg-ok")
+                        ok_lbl.set_margin_top(12)
+                        ok_lbl.set_margin_bottom(12)
+                        ok_lbl.set_margin_start(10)
+                        listbox.append(ok_lbl)
+                    else:
+                        for f in rep.findings:
+                            row_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                            row_box.set_margin_start(10)
+                            row_box.set_margin_end(10)
+                            row_box.set_margin_top(6)
+                            row_box.set_margin_bottom(6)
+                            loc = (
+                                f"{f.relative_path}::{f.member_path}"
+                                if f.member_path
+                                else f.relative_path
+                            )
+                            owner = f.owner_slug or "unmanaged"
+                            hdr_lbl = Gtk.Label(
+                                label=f"[{f.severity.upper()}] ({f.layer}) {f.title} — {loc} [{owner}]",
+                                xalign=0.0,
+                                wrap=True,
+                            )
+                            hdr_lbl.add_css_class(
+                                "llamapkg-danger-text"
+                                if f.severity == "critical"
+                                else "llamapkg-subtitle"
+                            )
+                            det_lbl = Gtk.Label(label=f.details, xalign=0.0, wrap=True)
+                            det_lbl.add_css_class("llamapkg-subtitle")
+                            row_box.append(hdr_lbl)
+                            row_box.append(det_lbl)
+                            listbox.append(row_box)
+                    btn_quarantine.set_sensitive(target is None and rep.critical_count > 0)
+                    notes = f" ({' · '.join(rep.layer3_notes)})" if rep.layer3_notes else ""
+                    status_lbl.set_label(
+                        f"Scanned {rep.scanned_files} file(s) & {rep.scanned_scripts} script(s): "
+                        f"{rep.critical_count} critical, {rep.warning_count} warning(s).{notes}"
+                    )
+
+                def _err(msg: str) -> None:
+                    btn_scan_mods.set_sensitive(True)
+                    btn_scan_file.set_sensitive(True)
+                    status_lbl.set_label(f"Error: {msg}")
+
+                def _worker() -> None:
+                    try:
+                        rep = self.controller.scan_security(
+                            target=target,
+                            include_disabled=inc_dis,
+                            use_clamav=use_clam,
+                            use_virustotal=use_vt,
+                        )
+                        GLib.idle_add(lambda r=rep: (_done(r), False)[1])
+                    except Exception as exc:
+                        err = str(exc)
+                        GLib.idle_add(lambda m=err: (_err(m), False)[1])
+
+                threading.Thread(target=_worker, daemon=True).start()
+
+            def _pick_file(_: Any) -> None:
+                fd = Gtk.FileDialog(title="Select Mod Archive or File to Scan")
+
+                def _chosen(d: Any, res: Any) -> None:
+                    try:
+                        gfile = d.open_finish(res)
+                        if gfile is not None and gfile.get_path():
+                            _do_scan(Path(gfile.get_path()))
+                    except Exception:
+                        pass
+
+                fd.open(dlg, None, _chosen)
+
+            def _do_quarantine(_: Any) -> None:
+                rep = state.get("report")
+                if rep is None or state.get("target") is not None:
+                    return
+                crit = [f for f in rep.findings if f.severity == "critical"]
+                if not crit:
+                    return
+                try:
+                    disabled_mods, trashed = self.controller.quarantine_security_findings(crit)
+                    self._refresh_all()
+                    _do_scan(None)
+                    self._set_status(
+                        f"Quarantined: disabled {len(disabled_mods)} mod(s), moved {trashed} file(s) to Trash."
+                    )
+                except Exception as exc:
+                    status_lbl.set_label(f"Quarantine error: {exc}")
+
+            btn_scan_mods.connect("clicked", lambda _: _do_scan(None))
+            btn_scan_file.connect("clicked", _pick_file)
+            btn_quarantine.connect("clicked", _do_quarantine)
+            self._attach_esc_close(dlg)
+            dlg.set_child(outer)
+            dlg.present()
+            _do_scan(None)
 
         def _on_health_scan(self) -> None:
             dlg = Gtk.Window(
@@ -7364,6 +7694,34 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             web_card.append(_row("URL to Probe:", self.set_web_probe_entry, [btn_web_probe]))
             content.append(web_card)
 
+            # Card 5: 3-Layer Mod Security Scanner
+            sec_card = _section("3-Layer Mod Security Scanner")
+            self.set_sec_scan_install_cb = Gtk.CheckButton(
+                label="Automatically scan archives & folders before installing (Layer 1 & Layer 2)"
+            )
+            set_gtk_a11y(
+                self.set_sec_scan_install_cb,
+                Gtk,
+                label="Scan archives on install",
+                description="Block archives containing executables, disguised binaries, or malicious .ts4script payloads on install",
+            )
+            sec_card.append(self.set_sec_scan_install_cb)
+
+            self.set_vt_key_entry = Gtk.PasswordEntry()
+            self.set_vt_key_entry.set_property("show-peek-icon", True)
+            self.set_vt_key_entry.set_property(
+                "placeholder-text",
+                "Optional VirusTotal v3 API key for SHA-256 hash-only checks (stored chmod 600)",
+            )
+            set_gtk_a11y(
+                self.set_vt_key_entry,
+                Gtk,
+                label="VirusTotal API Key",
+                description="Optional VirusTotal API key for privacy-first SHA-256 hash lookups without uploading files",
+            )
+            sec_card.append(_row("VirusTotal API Key:", self.set_vt_key_entry))
+            content.append(sec_card)
+
             self.settings_feedback_label = Gtk.Label(xalign=0.0, wrap=True)
             self.settings_feedback_label.add_css_class("llamapkg-subtitle")
             content.append(self.settings_feedback_label)
@@ -7499,6 +7857,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.set_pt_tok_entry.set_text(cfg.patreon.access_token or "")
             self.set_pt_url_entry.set_text(cfg.patreon.base_url)
             self.set_pt_timeout_entry.set_text(f"{cfg.patreon.timeout_seconds:g}")
+            self.set_sec_scan_install_cb.set_active(bool(cfg.security.scan_on_install))
+            self.set_vt_key_entry.set_text(cfg.security.virustotal_api_key or "")
             self.settings_feedback_label.set_label("")
 
         def _on_save_settings(self) -> None:
@@ -7517,6 +7877,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     patreon_access_token=self.set_pt_tok_entry.get_text(),
                     patreon_base_url=self.set_pt_url_entry.get_text(),
                     patreon_timeout=self.set_pt_timeout_entry.get_text(),
+                    scan_on_install=self.set_sec_scan_install_cb.get_active(),
+                    virustotal_api_key=self.set_vt_key_entry.get_text(),
                 )
                 self._refresh_all()
                 msg = (

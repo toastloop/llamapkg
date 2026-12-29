@@ -918,6 +918,7 @@ class LlamaPkgController:
         slug: str | None = None,
         category: str | None = None,
         replace: bool = False,
+        allow_unsafe: bool = False,
     ) -> InstallReport:
         manager = self._require_manager()
         return manager.add(
@@ -926,6 +927,7 @@ class LlamaPkgController:
             display_name=slug,
             category=category,
             replace=replace,
+            allow_unsafe=allow_unsafe,
         )
 
     def import_local_paths(
@@ -1252,6 +1254,7 @@ class LlamaPkgController:
         *,
         slug: str | None = None,
         force: bool = False,
+        allow_unsafe: bool = False,
     ) -> tuple[TrayItemRecord, list[str]]:
         if self.tray_dir is None:
             self._resolve_workspace()
@@ -1267,7 +1270,71 @@ class LlamaPkgController:
             tray_dir=self.tray_dir,
             slug=slug,
             force=force,
+            allow_unsafe=allow_unsafe,
         )
+
+    def scan_security(
+        self,
+        target: Path | None = None,
+        *,
+        include_disabled: bool = False,
+        use_clamav: bool = False,
+        use_virustotal: bool = False,
+    ) -> Any:
+        """Run the 3-Layer Mod Security Scanner on Mods/ or a specific archive/file/folder."""
+        import tempfile
+
+        from llamapkg.archives import extract_source, unwrap_single_root
+        from llamapkg.security import scan_mods_security, scan_path_security
+
+        if target is not None:
+            src = target.expanduser()
+            if not src.exists():
+                raise FileNotFoundError(f"Target path does not exist: {src}")
+            if src.is_file() and src.suffix.lower() in {".zip", ".7z", ".rar"}:
+                with tempfile.TemporaryDirectory(prefix="llamapkg-secscan-") as tmp_raw:
+                    tmp_dir = Path(tmp_raw)
+                    extract_source(src, tmp_dir)
+                    payload_root = unwrap_single_root(tmp_dir)
+                    return scan_path_security(
+                        payload_root,
+                        target_label=str(src),
+                        use_clamav=use_clamav,
+                        use_virustotal=use_virustotal,
+                        security_config=self.config.security,
+                    )
+            return scan_path_security(
+                src,
+                target_label=str(src),
+                use_clamav=use_clamav,
+                use_virustotal=use_virustotal,
+                security_config=self.config.security,
+            )
+
+        mods_dir = self._require_manager().mods_dir
+        return scan_mods_security(
+            mods_dir,
+            db=self.db,
+            include_disabled=include_disabled,
+            use_clamav=use_clamav,
+            use_virustotal=use_virustotal,
+            security_config=self.config.security,
+        )
+
+    def quarantine_security_findings(self, findings: list[Any]) -> tuple[list[str], int]:
+        """Safely disable managed mods and trash unmanaged files flagged by the security scanner."""
+        from llamapkg.security import trash_security_findings
+
+        manager = self._require_manager()
+        mods_dir = manager.mods_dir
+        recs = trash_security_findings(findings, paths=self.paths, mods_dir=mods_dir, db=self.db)
+        disabled_mods: list[str] = []
+        for slug in sorted({f.owner_slug for f in findings if f.owner_slug}):
+            mod = self.db.get_mod(slug)
+            if mod is not None and mod.enabled:
+                manager.disable(slug)
+                disabled_mods.append(slug)
+        return disabled_mods, len(recs)
 
     def remove_tray_item(self, slug: str, *, permanent: bool = False) -> tuple[TrayItemRecord, int]:
         if self.tray_dir is None:
@@ -2926,6 +2993,8 @@ class LlamaPkgController:
         patreon_access_token: str | None = None,
         patreon_base_url: str | None = None,
         patreon_timeout: str | float | None = None,
+        scan_on_install: bool | None = None,
+        virustotal_api_key: str | None = None,
     ) -> AppConfig:
         """Validate and persist GUI settings to config.toml and refresh workspace paths."""
         cfg = load_config(self.paths, env={})
@@ -2980,6 +3049,13 @@ class LlamaPkgController:
             if val <= 0:
                 raise ValueError("Patreon timeout must be greater than 0.")
             cfg.patreon.timeout_seconds = val
+
+        if scan_on_install is not None:
+            cfg.security.scan_on_install = bool(scan_on_install)
+        if virustotal_api_key is not None:
+            cfg.security.virustotal_api_key = (
+                virustotal_api_key.strip() if virustotal_api_key.strip() else None
+            )
 
         save_config(cfg, self.paths)
         # Apply saved settings to active session immediately (respecting explicit CLI mods_dir only if unchanged).

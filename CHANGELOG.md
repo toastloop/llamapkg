@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - NixOS / Nix flake (`flake.nix`), Homebrew formula (`packaging/homebrew/llamapkg.rb`), AUR binary `PKGBUILD-bin`, opt-in PyPI Trusted Publishing, and Dependabot config.
 - Developer pipeline tooling: `packaging/bump-version.sh`, `Makefile`, `ruff` CI linting, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates, and a GitHub Pages documentation site (`gh-pages`).
 - Defaulted Mods and Tray views to Card Grid View across Qt6 and GTK4 GUIs.
+- **3-Layer Mod Security Scanner** (`llamapkg security`, Doctor integration, install-time guard with `--allow-unsafe`, TUI `s` overlay, Qt6 `SecurityScanDialog`, GTK4 Security Scan dialog, and Settings tab):
+  - **Layer 1:** Detects executable extensions, double-extension masquerades (`*.package.exe`), and disguised PE/MZ, ELF, Mach-O, and shell/HTA magic bytes.
+  - **Layer 2:** Statically inspects `.ts4script` ZIPs (`.py` AST + safe read-only `.pyc` bytecode scan without `marshal.loads`) for embedded binaries, process execution (`subprocess`, `os.system`, `ctypes.windll`), obfuscated `exec`/`base64`, registry persistence, infostealer webhooks/paths, and non-blocking network warnings.
+  - **Layer 3:** Optional local ClamAV (`clamdscan`/`clamscan`) and privacy-first VirusTotal v3 SHA-256 hash-only lookup (never uploads user files; API key stored `chmod 600`).
 
 ### Fixed
 - Fixed uploaded cover photos being lost when editing or renaming a mod (#6), preserved `load_priority` across slug renames, prevented Qt6 `EditModDialog` from triggering `Clear` on `Enter`, and persisted updated `deploy_mode` on `enable()`.
