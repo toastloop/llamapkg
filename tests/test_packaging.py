@@ -156,8 +156,25 @@ class TestPackagingAndMetadata(unittest.TestCase):
             ".github/ISSUE_TEMPLATE/bug_report.yml",
             ".github/ISSUE_TEMPLATE/feature_request.yml",
             "packaging/bump-version.sh",
+            "docs/build_site.py",
+            ".github/workflows/pages.yml",
         ):
             self.assertTrue((REPO_ROOT / rel).is_file(), f"Missing expected repo file: {rel}")
+
+        # Verify static GitHub Pages docs site builds cleanly with all guides & search index.
+        with tempfile.TemporaryDirectory(prefix="llamapkg-docs-ut-") as docs_tmp:
+            site_out = Path(docs_tmp) / "site"
+            docs_proc = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "docs" / "build_site.py"), "--out", str(site_out)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(docs_proc.returncode, 0, msg=docs_proc.stdout + docs_proc.stderr)
+            self.assertTrue((site_out / "index.html").is_file())
+            self.assertTrue((site_out / ".nojekyll").is_file())
+            self.assertTrue((site_out / "search-index.json").is_file())
+            self.assertTrue((site_out / "cli-reference" / "index.html").is_file())
 
         if os.name != "nt":
             bump = REPO_ROOT / "packaging" / "bump-version.sh"

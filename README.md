@@ -12,7 +12,8 @@
 <p align="center">
   <a href="https://github.com/toastloop/llamapkg/releases/latest"><strong>Download Latest Stable</strong></a> ·
   <a href="https://github.com/toastloop/llamapkg/releases/tag/nightly">Nightly Builds</a> ·
-  <a href="https://github.com/toastloop/llamapkg/wiki">Documentation Wiki</a> ·
+  <a href="https://toastloop.github.io/llamapkg/">Documentation Site</a> ·
+  <a href="https://github.com/toastloop/llamapkg/wiki">Wiki</a> ·
   <a href="https://github.com/toastloop/llamapkg/issues">Report a Bug</a>
 </p>
 
@@ -78,9 +79,9 @@ llamapkg play                             # Clear stale cache & launch The Sims 
 
 ---
 
-## Documentation Wiki
+## Documentation
 
-Full guides, CLI commands, and troubleshooting live in the **[LlamaPkg Wiki](https://github.com/toastloop/llamapkg/wiki)**:
+Full guides, CLI commands, and troubleshooting are available on the **[LlamaPkg Documentation Site](https://toastloop.github.io/llamapkg/)** (and mirrored in the **[GitHub Wiki](https://github.com/toastloop/llamapkg/wiki)**):
 
 | Guide | What's Inside |
 | :--- | :--- |

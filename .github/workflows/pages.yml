@@ -1,0 +1,44 @@
+name: Deploy Documentation (gh-pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "assets/io.github.toastloop.LlamaPkg.svg"
+      - "assets/llamapkg-readme-logo.svg"
+      - "assets/social-preview.png"
+      - "pyproject.toml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy-gh-pages:
+    name: Build & publish to gh-pages branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build static documentation site
+        run: python3 docs/build_site.py --out site
+
+      - name: Publish site/ to gh-pages branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          COMMIT_SHA="$(git rev-parse --short HEAD)"
+          cd site
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Deploy LlamaPkg docs (${COMMIT_SHA})"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages:gh-pages

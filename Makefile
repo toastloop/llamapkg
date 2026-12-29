@@ -1,7 +1,7 @@
 PYTHON ?= python3
 export PYTHONPATH := src
 
-.PHONY: help test test-fast lint gui tui pkg check-tools bump clean
+.PHONY: help test test-fast lint gui tui docs pkg check-tools bump clean
 
 help:
 	@echo "LlamaPkg development shortcuts:"
@@ -10,6 +10,7 @@ help:
 	@echo "  make lint          Run ruff linter (falls back to Python syntax check if ruff not installed)"
 	@echo "  make gui           Launch LlamaPkg desktop GUI from source"
 	@echo "  make tui           Launch LlamaPkg curses TUI from source"
+	@echo "  make docs          Build static GitHub Pages docs site into ./site/"
 	@echo "  make pkg           Build all available Linux packages into ./dist/"
 	@echo "  make check-tools   Show available host packaging tools"
 	@echo "  make bump VER=x.y.z  Atomically bump version across all 10 source & packaging files"
@@ -36,6 +37,9 @@ gui:
 tui:
 	$(PYTHON) -m llamapkg tui
 
+docs:
+	$(PYTHON) docs/build_site.py --out site
+
 pkg:
 	./packaging/build-packages.sh --clean
 
@@ -47,5 +51,5 @@ bump:
 	./packaging/bump-version.sh "$(VER)"
 
 clean:
-	rm -rf dist dist-* build build-* *.egg-info .pytest_cache .ruff_cache
+	rm -rf dist dist-* build build-* site *.egg-info .pytest_cache .ruff_cache
 	find src tests -type d -name "__pycache__" -exec rm -rf {} +
