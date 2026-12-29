@@ -1,5 +1,5 @@
 Name:           llamapkg
-Version:        %{?_llamapkg_version}%{!?_llamapkg_version:0.1.0}
+Version:        %{?_llamapkg_version}%{!?_llamapkg_version:0.2.0}
 Release:        %{?_llamapkg_release}%{!?_llamapkg_release:1}%{?dist}
 Summary:        A Linux-native package manager for The Sims 4 mods, Tray items, and saves
 License:        MIT
@@ -76,5 +76,8 @@ install -Dm644 llamapkg.fish %{buildroot}%{_datadir}/fish/vendor_completions.d/l
 %{_datadir}/fish/vendor_completions.d/llamapkg.fish
 
 %changelog
+* Tue Dec 29 2026 toastloop <https://github.com/toastloop/llamapkg> - 0.2.0-1
+- Release LlamaPkg 0.2.0
+
 * Mon Dec 28 2026 toastloop <https://github.com/toastloop/LlamaPkg> - 0.1.0-1
 - Initial RPM package for LlamaPkg

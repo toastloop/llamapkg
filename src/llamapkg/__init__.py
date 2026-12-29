@@ -3,7 +3,7 @@
 __app_name__ = "LlamaPkg"
 __app_id__ = "io.github.toastloop.LlamaPkg"
 __cli_name__ = "llamapkg"
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__app_id__",

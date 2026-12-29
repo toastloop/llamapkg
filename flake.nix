@@ -23,7 +23,7 @@
         in
         python.pkgs.buildPythonApplication {
           pname = if toolkit == "gtk" then "llamapkg" else "llamapkg-${toolkit}";
-          version = "0.1.0";
+          version = "0.2.0";
           pyproject = true;
           src = self;
 

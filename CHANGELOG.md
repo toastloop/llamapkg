@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Added
 - **Distribution & Release Automation:**
   - **Automated Docs → GitHub Wiki CI Sync:** Added `docs/sync_wiki.py` and a `sync-wiki` job in `.github/workflows/pages.yml` to keep `Home.md`, `_Sidebar.md`, and all 8 guide pages automatically synchronized with `docs/content/`.
@@ -42,5 +44,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Patch Day Safe Mode (whole script mods + transitive dependency cascade + `Options.ini` repair), Automatic Patch Detection (`GameVersion.txt`), Mod Notes & Dependencies, Saves Backup & Rollback, 50/50 Bisect, Profiles & Portable Lockfiles, Pack Disabler (`-disablepacks:...`), and one-click Launch The Sims 4.
 - Multi-format Linux packaging (`.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz`, `.AppImage`, `.flatpak`, `.snap`) with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/toastloop/llamapkg/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/toastloop/llamapkg/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/toastloop/llamapkg/releases/tag/v0.1.0

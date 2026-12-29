@@ -1,7 +1,7 @@
 # Maintainer: toastloop <https://github.com/toastloop/llamapkg>
 # Ready-to-publish AUR PKGBUILD for the prebuilt GitHub Release tarball (llamapkg-bin).
 pkgname=llamapkg-bin
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="A Linux-native package manager for The Sims 4 mods, Tray items, and saves"
 arch=('any')

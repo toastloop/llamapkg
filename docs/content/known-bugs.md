@@ -10,7 +10,7 @@ No open known bugs are currently tracked here—check [GitHub Issues](https://gi
 
 | Issue | Summary | Fix Included In |
 | :--- | :--- | :--- |
-| [#6](https://github.com/toastloop/llamapkg/issues/6) | **Editing a mod's information removed its uploaded cover photo** — Fixed cover migration & `load_priority` preservation on slug rename, fixed Qt6 `EditModDialog` default-button handling so `Enter` cannot trigger `Clear`, guarded `set_mod_cover` against same-file deletion, and persisted `deploy_mode` on re-enable. | `main` / next Nightly & release |
+| [#6](https://github.com/toastloop/llamapkg/issues/6) | **Editing a mod's information removed its uploaded cover photo** — Fixed cover migration & `load_priority` preservation on slug rename, fixed Qt6 `EditModDialog` default-button handling so `Enter` cannot trigger `Clear`, guarded `set_mod_cover` against same-file deletion, and persisted `deploy_mode` on re-enable. | `v0.2.0` |
 
 ## Reporting a New Bug
 

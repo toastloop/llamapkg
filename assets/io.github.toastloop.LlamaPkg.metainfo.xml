@@ -72,6 +72,17 @@
   </supports>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.2.0" date="2026-12-29">
+      <description>
+        <p>
+          Major feature and cross-platform release adding native Windows and macOS Universal builds,
+          the 3-Layer Mod Security Scanner, Multi-Source Alternate Mod Links, dedicated itch.io
+          provider, smart GitHub Releases and WordPress/Tumblr RSS auto-detection, SimFileShare,
+          Mod The Sims, The Sims Resource, and Dropbox/file-host support, Card Grid default views,
+          Qt6/GTK4 GUI polish fixes, Docs-to-Wiki CI sync, and Sigstore build provenance attestations.
+        </p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-28">
       <description>
         <p>
