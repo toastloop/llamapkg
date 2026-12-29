@@ -63,8 +63,6 @@
     <keyword>Steam</keyword>
   </keywords>
   <recommends>
-    <control>pointing</control>
-    <control>keyboard</control>
     <display_length compare="ge">768</display_length>
   </recommends>
   <supports>
