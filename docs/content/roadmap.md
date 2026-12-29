@@ -4,6 +4,8 @@ LlamaPkg is actively developed. Here is what's planned next—contributions and 
 
 ## Upcoming Mod & CC Hosting Integrations
 
+- **Multi-Source / Alternate Links:** Attach secondary URLs (such as a creator's own website, Patreon, or documentation page) alongside a mod's primary CurseForge/provider link for 1-click access and optional early-hotfix update checks.
+
 All remote integrations respect creator paywalls, login walls, distribution flags, and anti-bot protections—using transparent browser handoff (`--open` + hash/pattern `~/Downloads` import) whenever direct downloads aren't permitted.
 
 | Platform | Status | Planned Capabilities |
