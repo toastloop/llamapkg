@@ -125,6 +125,48 @@ def _make_plain_btn(
     return btn
 
 
+def _make_menu_btn(
+    label: str,
+    icon_name: str,
+    parent: QtWidgets.QWidget,
+    *,
+    variant: str | None = None,
+    description: str | None = None,
+    accessible_name: str | None = None,
+) -> tuple[QtWidgets.QPushButton, QtWidgets.QMenu]:
+    btn = _make_btn(
+        label,
+        icon_name,
+        variant=variant,
+        description=description,
+        accessible_name=accessible_name,
+    )
+    btn.setProperty("hasMenu", True)
+    menu = QtWidgets.QMenu(parent)
+    menu.setToolTipsVisible(True)
+    btn.setMenu(menu)
+    return btn, menu
+
+
+def _add_menu_action(
+    menu: QtWidgets.QMenu,
+    label: str,
+    icon_name: str,
+    slot: Callable[[], Any],
+    *,
+    tooltip: str | None = None,
+    shortcut: str | None = None,
+) -> QtGui.QAction:
+    act = QtGui.QAction(make_qt_icon(icon_name, QtGui), label, menu)
+    if tooltip:
+        act.setToolTip(f"{tooltip} ({shortcut})" if shortcut else tooltip)
+    elif shortcut:
+        act.setToolTip(shortcut)
+    act.triggered.connect(lambda _checked=False: slot())
+    menu.addAction(act)
+    return act
+
+
 class _ModCardWidget(QtWidgets.QFrame):
     """Visual card representing a single mod in Qt6 Card Grid View."""
 
@@ -6246,70 +6288,81 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.btn_view_grid.clicked.connect(lambda: self.set_mods_view_mode("grid"))
         top.addWidget(self.btn_view_grid)
 
-        btn_add = _make_btn(
-            "Add Mod",
+        btn_add_menu, add_menu = _make_menu_btn(
+            "Add",
             "add",
+            page,
             variant="primary",
-            description="Add a mod archive (.zip/.7z/.rar) or .package/.ts4script file (or drag & drop here)",
+            accessible_name="Add or Import Mods",
+            description="Add a mod archive or folder, search online, adopt unmanaged mods, or auto-match CurseForge",
+        )
+        _add_menu_action(
+            add_menu,
+            "Add Mod Archive...",
+            "add",
+            self._on_add_mod,
+            tooltip="Add a mod archive (.zip/.7z/.rar) or .package/.ts4script file",
             shortcut="Ctrl+O",
         )
-        btn_add.clicked.connect(self._on_add_mod)
-        top.addWidget(btn_add)
-
-        btn_add_dir = _make_btn(
-            "Add Folder",
+        _add_menu_action(
+            add_menu,
+            "Add Mod Folder...",
             "folder",
-            description="Add an unzipped mod folder into Mods/",
+            self._on_add_mod_folder,
+            tooltip="Add an unzipped mod folder into Mods/",
             shortcut="Ctrl+Shift+O",
         )
-        btn_add_dir.clicked.connect(self._on_add_mod_folder)
-        top.addWidget(btn_add_dir)
-
-        btn_remote = _make_btn(
-            "Search / Install",
+        add_menu.addSeparator()
+        _add_menu_action(
+            add_menu,
+            "Search / Install Online...",
             "search",
-            description="Search CurseForge or install a mod directly by Mod ID or archive URL",
+            self._on_remote_install,
+            tooltip="Search CurseForge or install a mod directly by Mod ID or URL",
             shortcut="Ctrl+I",
         )
-        btn_remote.clicked.connect(self._on_remote_install)
-        top.addWidget(btn_remote)
-
-        btn_adopt = _make_btn(
-            "Adopt",
+        _add_menu_action(
+            add_menu,
+            "Adopt Existing Mods...",
             "adopt",
-            description="Preview and adopt existing unmanaged mods already sitting in The Sims 4/Mods/",
+            self._on_adopt,
+            tooltip="Preview and adopt existing unmanaged mods already sitting in The Sims 4/Mods/",
             shortcut="Ctrl+Shift+A",
         )
-        btn_adopt.clicked.connect(self._on_adopt)
-        top.addWidget(btn_adopt)
-
-        btn_match_cf = _make_btn(
-            "Match CF",
+        _add_menu_action(
+            add_menu,
+            "Auto-Match CurseForge...",
             "check",
-            accessible_name="Auto-Match CurseForge",
-            description="Auto-match local & adopted mods against CurseForge by MurmurHash2 file fingerprint",
+            self._on_match_curseforge,
+            tooltip="Auto-match local & adopted mods against CurseForge by MurmurHash2 fingerprint",
             shortcut="Ctrl+M",
         )
-        btn_match_cf.clicked.connect(self._on_match_curseforge)
-        top.addWidget(btn_match_cf)
+        top.addWidget(btn_add_menu)
 
-        btn_updates = _make_btn(
+        btn_updates_menu, updates_menu = _make_menu_btn(
             "Updates",
             "update",
-            description="Check linked CurseForge, Patreon, and creator website mods for newer updates",
+            page,
+            accessible_name="Mod Updates and Downloads",
+            description="Check linked mods for updates or import downloaded archives from ~/Downloads",
+        )
+        _add_menu_action(
+            updates_menu,
+            "Check for Updates...",
+            "update",
+            self._on_check_updates,
+            tooltip="Check linked CurseForge, Patreon, itch.io, and creator website mods for newer updates",
             shortcut="Ctrl+U",
         )
-        btn_updates.clicked.connect(self._on_check_updates)
-        top.addWidget(btn_updates)
-
-        btn_import = _make_btn(
-            "Downloads",
+        _add_menu_action(
+            updates_menu,
+            "Import from Downloads",
             "downloads",
-            description="Scan your browser Downloads folder and import verified mod updates",
+            self._on_import_downloads,
+            tooltip="Scan your browser Downloads folder and import verified mod updates",
             shortcut="Ctrl+D",
         )
-        btn_import.clicked.connect(self._on_import_downloads)
-        top.addWidget(btn_import)
+        top.addWidget(btn_updates_menu)
         layout.addLayout(top)
 
         self.mods_table = QtWidgets.QTableWidget(0, 7)
@@ -6459,23 +6512,6 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         btn_info.clicked.connect(self._on_inspect_selected)
         actions.addWidget(btn_info)
 
-        btn_preview = _make_btn(
-            "Preview",
-            "image",
-            description="Open Quick Preview Lightbox to flip through mods with arrow keys",
-            shortcut="P",
-        )
-        btn_preview.clicked.connect(self._on_quick_preview_mods)
-        actions.addWidget(btn_preview)
-
-        btn_open_url = _make_btn(
-            "Open Page",
-            "open",
-            description="Open the selected mod's linked CurseForge, Patreon, or creator web page in your browser",
-        )
-        btn_open_url.clicked.connect(self._on_open_url)
-        actions.addWidget(btn_open_url)
-
         btn_remove = _make_btn(
             "Remove",
             "trash",
@@ -6486,6 +6522,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         btn_remove.clicked.connect(self._on_remove_selected)
         actions.addWidget(btn_remove)
 
+        actions.addStretch(1)
+
         self.btn_trash = _make_btn(
             "Trash",
             "trash",
@@ -6495,42 +6533,60 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.btn_trash.clicked.connect(self._on_open_trash)
         actions.addWidget(self.btn_trash)
 
-        actions.addStretch(1)
-
-        btn_open_mods_dir = _make_btn(
-            "Open Folder",
+        btn_more, more_menu = _make_menu_btn(
+            "More",
+            "settings",
+            page,
+            accessible_name="More Mod Actions",
+            description="Quick Preview, Open Mod Page, Open Mods Folder, bulk enable/disable, and Clear Game Cache",
+        )
+        _add_menu_action(
+            more_menu,
+            "Quick Preview",
+            "image",
+            self._on_quick_preview_mods,
+            tooltip="Open Quick Preview Lightbox to flip through mods with arrow keys",
+            shortcut="P",
+        )
+        _add_menu_action(
+            more_menu,
+            "Open Mod Page",
+            "open",
+            self._on_open_url,
+            tooltip="Open the selected mod's linked CurseForge, Patreon, or creator web page in your browser",
+        )
+        _add_menu_action(
+            more_menu,
+            "Open Mods Folder",
             "folder",
-            accessible_name="Open Mods Folder",
-            description="Open The Sims 4 Mods folder in your default file manager",
+            self._on_open_mods_folder,
+            tooltip="Open The Sims 4 Mods folder in your default file manager",
             shortcut="Ctrl+L",
         )
-        btn_open_mods_dir.clicked.connect(self._on_open_mods_folder)
-        actions.addWidget(btn_open_mods_dir)
-
-        self.btn_en_all = _make_btn(
+        more_menu.addSeparator()
+        self.btn_en_all = _add_menu_action(
+            more_menu,
             "Enable All",
             "check",
-            description="Enable all mods currently matching the active category filter",
+            lambda: self._on_set_all(True),
+            tooltip="Enable all mods currently matching the active category filter",
         )
-        self.btn_en_all.clicked.connect(lambda: self._on_set_all(True))
-        actions.addWidget(self.btn_en_all)
-
-        self.btn_dis_all = _make_btn(
+        self.btn_dis_all = _add_menu_action(
+            more_menu,
             "Disable All",
             "warning",
-            description="Disable all mods currently matching the active category filter",
+            lambda: self._on_set_all(False),
+            tooltip="Disable all mods currently matching the active category filter",
         )
-        self.btn_dis_all.clicked.connect(lambda: self._on_set_all(False))
-        actions.addWidget(self.btn_dis_all)
-
-        btn_cache = _make_btn(
-            "Clear Cache",
+        more_menu.addSeparator()
+        _add_menu_action(
+            more_menu,
+            "Clear Game Cache",
             "cache",
-            variant="amber",
-            description="Clear stale localthumbcache.package and cache folders in The Sims 4 user data directory",
+            lambda: self._on_clear_cache(False),
+            tooltip="Clear stale localthumbcache.package and cache folders in The Sims 4 user data directory",
         )
-        btn_cache.clicked.connect(lambda: self._on_clear_cache(False))
-        actions.addWidget(btn_cache)
+        actions.addWidget(btn_more)
         layout.addLayout(actions)
         return page
 
@@ -7174,92 +7230,74 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.btn_tray_view_grid.clicked.connect(lambda: self.set_tray_view_mode("grid"))
         top.addWidget(self.btn_tray_view_grid)
 
-        btn_add_arch = _make_btn(
+        btn_tray_add, tray_add_menu = _make_menu_btn(
+            "Add",
+            "add",
+            page,
+            variant="primary",
+            accessible_name="Add or Scan Tray Items",
+            description="Install a Tray archive or folder, or scan The Sims 4/Tray/ for existing items",
+        )
+        _add_menu_action(
+            tray_add_menu,
             "Add Tray Archive...",
             "add",
-            variant="primary",
-            description="Install a Tray archive (.zip/.7z/.rar) containing lots, rooms, or households",
+            self._on_add_tray_archive,
+            tooltip="Install a Tray archive (.zip/.7z/.rar) containing lots, rooms, or households",
             shortcut="Ctrl+O",
         )
-        btn_add_arch.clicked.connect(self._on_add_tray_archive)
-        top.addWidget(btn_add_arch)
-
-        btn_add_dir = _make_btn(
+        _add_menu_action(
+            tray_add_menu,
             "Add Tray Folder...",
             "folder",
-            description="Install an unpacked folder of Tray files into The Sims 4/Tray/",
+            self._on_add_tray_folder,
+            tooltip="Install an unpacked folder of Tray files into The Sims 4/Tray/",
             shortcut="Ctrl+Shift+O",
         )
-        btn_add_dir.clicked.connect(self._on_add_tray_folder)
-        top.addWidget(btn_add_dir)
-
-        btn_scan_tray = _make_btn(
-            "Scan Tray",
+        tray_add_menu.addSeparator()
+        _add_menu_action(
+            tray_add_menu,
+            "Scan Tray Folder",
             "search",
-            description="Scan The Sims 4/Tray/ for existing or in-game created lots, rooms, and households",
+            self._on_scan_tray,
+            tooltip="Scan The Sims 4/Tray/ for existing or in-game created lots, rooms, and households",
             shortcut="Ctrl+I",
         )
-        btn_scan_tray.clicked.connect(self._on_scan_tray)
-        top.addWidget(btn_scan_tray)
+        top.addWidget(btn_tray_add)
 
-        btn_open_tray_dir = _make_btn(
-            "Open Folder",
-            "folder",
-            accessible_name="Open Tray Folder",
-            description="Open The Sims 4 Tray folder in your default file manager",
-            shortcut="Ctrl+L",
+        btn_tray_more, tray_more_menu = _make_menu_btn(
+            "More",
+            "settings",
+            page,
+            accessible_name="More Tray Actions",
+            description="Quick Preview, Open Tray Folder, and Trash & Recovery",
         )
-        btn_open_tray_dir.clicked.connect(self._on_open_tray_folder)
-        top.addWidget(btn_open_tray_dir)
-
-        btn_tray_info = _make_btn(
-            "Info",
-            "info",
-            accessible_name="Inspect Tray Item",
-            description="Inspect Tray item preview photo, metadata, and files",
-            shortcut="Ctrl+Shift+I",
-        )
-        btn_tray_info.clicked.connect(self._on_inspect_tray_selected)
-        top.addWidget(btn_tray_info)
-
-        btn_tray_cc = _make_btn(
-            "Inspect CC / Export...",
-            "conflicts",
-            accessible_name="Inspect Tray Custom Content and Export",
-            description="Find all Custom Content .package files used by the selected Household, Lot, or Room and export a shareable ZIP",
-        )
-        btn_tray_cc.clicked.connect(self._on_inspect_tray_cc_selected)
-        top.addWidget(btn_tray_cc)
-
-        btn_tray_prev = _make_btn(
-            "Preview",
+        _add_menu_action(
+            tray_more_menu,
+            "Quick Preview",
             "image",
-            accessible_name="Quick Preview Tray",
-            description="Open Quick Preview Lightbox to flip through Tray items with arrow keys",
+            self._on_quick_preview_tray,
+            tooltip="Open Quick Preview Lightbox to flip through Tray items with arrow keys",
             shortcut="P",
         )
-        btn_tray_prev.clicked.connect(self._on_quick_preview_tray)
-        top.addWidget(btn_tray_prev)
-
-        btn_rm_tray = _make_btn(
-            "Remove",
-            "trash",
-            variant="danger",
-            accessible_name="Remove Tray Item",
-            description="Move the selected Tray item to recoverable Trash",
-            shortcut="Delete",
+        _add_menu_action(
+            tray_more_menu,
+            "Open Tray Folder",
+            "folder",
+            self._on_open_tray_folder,
+            tooltip="Open The Sims 4 Tray folder in your default file manager",
+            shortcut="Ctrl+L",
         )
-        btn_rm_tray.clicked.connect(self._on_remove_tray_selected)
-        top.addWidget(btn_rm_tray)
-
-        self.btn_tray_trash = _make_btn(
+        tray_more_menu.addSeparator()
+        self.btn_tray_trash = _add_menu_action(
+            tray_more_menu,
             "Trash",
             "trash",
-            description="Open recoverable Trash to restore or permanently delete removed items",
+            self._on_open_trash,
+            tooltip="Open recoverable Trash to restore or permanently delete removed items",
             shortcut="Ctrl+Shift+T",
         )
-        self.btn_tray_trash.clicked.connect(self._on_open_trash)
-        top.addWidget(self.btn_tray_trash)
+        top.addWidget(btn_tray_more)
         layout.addLayout(top)
 
         self.tray_table = QtWidgets.QTableWidget(0, 6)
@@ -7341,10 +7379,44 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.tray_batch_bar.setVisible(False)
         layout.addWidget(self.tray_batch_bar)
 
+        tray_actions = QtWidgets.QHBoxLayout()
+        tray_actions.setSpacing(8)
+        btn_tray_info = _make_btn(
+            "Info",
+            "info",
+            accessible_name="Inspect Tray Item",
+            description="Inspect Tray item preview photo, metadata, and files",
+            shortcut="Ctrl+Shift+I",
+        )
+        btn_tray_info.clicked.connect(self._on_inspect_tray_selected)
+        tray_actions.addWidget(btn_tray_info)
+
+        btn_tray_cc = _make_btn(
+            "Inspect CC && Export...",
+            "conflicts",
+            accessible_name="Inspect Tray Custom Content and Export",
+            description="Find all Custom Content .package files used by the selected Household, Lot, or Room and export a shareable ZIP",
+        )
+        btn_tray_cc.clicked.connect(self._on_inspect_tray_cc_selected)
+        tray_actions.addWidget(btn_tray_cc)
+
+        btn_rm_tray = _make_btn(
+            "Remove",
+            "trash",
+            variant="danger",
+            accessible_name="Remove Tray Item",
+            description="Move the selected Tray item to recoverable Trash",
+            shortcut="Delete",
+        )
+        btn_rm_tray.clicked.connect(self._on_remove_tray_selected)
+        tray_actions.addWidget(btn_rm_tray)
+        tray_actions.addStretch(1)
+
         self.tray_detail_label = QtWidgets.QLabel("")
         self.tray_detail_label.setObjectName("BannerSubtitle")
         self.tray_detail_label.setWordWrap(True)
-        layout.addWidget(self.tray_detail_label)
+        tray_actions.addWidget(self.tray_detail_label, 1)
+        layout.addLayout(tray_actions)
         self._tray_items_cache: list[Any] = []
         return page
 
@@ -7652,16 +7724,9 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
 
         toolbar_card = QtWidgets.QFrame()
         toolbar_card.setObjectName("ToolbarCard")
-        toolbar_v = QtWidgets.QVBoxLayout(toolbar_card)
-        toolbar_v.setContentsMargins(12, 10, 12, 10)
-        toolbar_v.setSpacing(8)
-
-        bar = QtWidgets.QHBoxLayout()
+        bar = QtWidgets.QHBoxLayout(toolbar_card)
+        bar.setContentsMargins(12, 10, 12, 10)
         bar.setSpacing(8)
-        lbl_health = QtWidgets.QLabel("Health && Security:")
-        lbl_health.setObjectName("BannerSubtitle")
-        lbl_health.setFixedWidth(130)
-        bar.addWidget(lbl_health)
 
         btn_doc = _make_btn(
             "Run Doctor",
@@ -7674,48 +7739,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         bar.addWidget(btn_doc)
 
         btn_fix = _make_btn(
-            "Auto-Fix Doctor Issues",
+            "Auto-Fix Issues",
             "doctor",
             variant="amber",
+            accessible_name="Auto-Fix Doctor Issues",
             description="Run Doctor and automatically clear stale cache, repair Resource.cfg, enable mods in Options.ini, and remove empty directories",
         )
         btn_fix.clicked.connect(lambda: self._on_run_doctor(True))
         bar.addWidget(btn_fix)
-
-        btn_security = _make_btn(
-            "Security Scan...",
-            "doctor",
-            variant="danger",
-            description="Run the 3-Layer Mod Security Scanner (executables/magic bytes, .ts4script AST/bytecode, optional ClamAV & VirusTotal)",
-        )
-        btn_security.clicked.connect(self._on_security_scan)
-        bar.addWidget(btn_security)
-
-        btn_health = _make_btn(
-            "Broken CC Scanner...",
-            "warning",
-            variant="amber",
-            description="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
-        )
-        btn_health.clicked.connect(self._on_health_scan)
-        bar.addWidget(btn_health)
-
-        btn_cas_check = _make_btn(
-            "CAS Mesh && Packs...",
-            "warning",
-            description="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
-        )
-        btn_cas_check.clicked.connect(self._on_cas_cc_check)
-        bar.addWidget(btn_cas_check)
-        bar.addStretch(1)
-        toolbar_v.addLayout(bar)
-
-        bar2 = QtWidgets.QHBoxLayout()
-        bar2.setSpacing(8)
-        lbl_conf = QtWidgets.QLabel("Conflicts && CC Tools:")
-        lbl_conf.setObjectName("BannerSubtitle")
-        lbl_conf.setFixedWidth(130)
-        bar2.addWidget(lbl_conf)
 
         btn_conf = _make_btn(
             "DBPF Conflicts",
@@ -7723,42 +7754,76 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             description="Inspect DBPF 2.1 resource indexes across .package files to detect overlapping resource overrides",
         )
         btn_conf.clicked.connect(self._on_scan_conflicts)
-        bar2.addWidget(btn_conf)
+        bar.addWidget(btn_conf)
 
-        btn_priority = _make_btn(
-            "Load Order / Priorities...",
-            "conflicts",
-            variant="primary",
-            description="Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
+        btn_scanners, scan_menu = _make_menu_btn(
+            "Scanners",
+            "search",
+            page,
+            accessible_name="Health and Security Scanners",
+            description="Open Security Scan, Broken CC Scanner, CAS Mesh & Packs, Duplicate Finder, or Poly Scanner",
         )
-        btn_priority.clicked.connect(self._on_priority_rules)
-        bar2.addWidget(btn_priority)
-
-        btn_dups = _make_btn(
+        _add_menu_action(
+            scan_menu,
+            "3-Layer Security Scan...",
+            "doctor",
+            self._on_security_scan,
+            tooltip="Scan for executables/magic bytes, suspicious .ts4script code, and optional ClamAV/VirusTotal hashes",
+        )
+        _add_menu_action(
+            scan_menu,
+            "Broken CC Scanner...",
+            "warning",
+            self._on_health_scan,
+            tooltip="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
+        )
+        _add_menu_action(
+            scan_menu,
+            "CAS Mesh & Packs...",
+            "warning",
+            self._on_cas_cc_check,
+            tooltip="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
+        )
+        scan_menu.addSeparator()
+        _add_menu_action(
+            scan_menu,
             "Find Duplicates...",
             "search",
-            description="Find exact SHA-256 content duplicates and same-filename collisions, and move extras to Trash",
+            self._on_find_duplicates,
+            tooltip="Find exact SHA-256 content duplicates and same-filename collisions, and move extras to Trash",
         )
-        btn_dups.clicked.connect(self._on_find_duplicates)
-        bar2.addWidget(btn_dups)
-
-        btn_poly = _make_btn(
-            "Poly Scanner...",
+        _add_menu_action(
+            scan_menu,
+            "High-Poly Mesh Scanner...",
             "conflicts",
-            description="Scan CAS (GEOM) & Build/Buy (MLOD) .package files for laggy high-polygon CC meshes",
+            self._on_poly_scan,
+            tooltip="Scan CAS (GEOM) & Build/Buy (MLOD) .package files for laggy high-polygon CC meshes",
         )
-        btn_poly.clicked.connect(self._on_poly_scan)
-        bar2.addWidget(btn_poly)
+        bar.addWidget(btn_scanners)
 
-        btn_bundler = _make_btn(
-            "CC Bundler...",
-            "add",
-            description="Reversibly merge pure-.package CC mods into one fast-loading DBPF 2.1 .package (or unmerge back anytime)",
+        btn_cc_tools, cc_menu = _make_menu_btn(
+            "CC Tools",
+            "conflicts",
+            page,
+            accessible_name="Load Order and CC Optimization Tools",
+            description="Manage Resource.cfg override priorities or reversibly merge CC packages",
         )
-        btn_bundler.clicked.connect(self._on_cc_bundler)
-        bar2.addWidget(btn_bundler)
-        bar2.addStretch(1)
-        toolbar_v.addLayout(bar2)
+        _add_menu_action(
+            cc_menu,
+            "Load Order / Priorities...",
+            "conflicts",
+            self._on_priority_rules,
+            tooltip="Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
+        )
+        _add_menu_action(
+            cc_menu,
+            "CC Bundler (Merge / Unmerge)...",
+            "add",
+            self._on_cc_bundler,
+            tooltip="Reversibly merge pure-.package CC mods into one fast-loading DBPF 2.1 .package (or unmerge back anytime)",
+        )
+        bar.addWidget(btn_cc_tools)
+        bar.addStretch(1)
         layout.addWidget(toolbar_card)
 
         self.diag_output = QtWidgets.QPlainTextEdit()
@@ -8056,7 +8121,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         pbar = QtWidgets.QHBoxLayout()
         pbar.setSpacing(8)
         btn_save = _make_btn(
-            "Save Current...",
+            "Save Profile...",
             "save",
             variant="primary",
             description="Save the currently enabled set of mods as a named reusable profile",
@@ -8064,14 +8129,6 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         )
         btn_save.clicked.connect(self._on_save_profile)
         pbar.addWidget(btn_save)
-
-        btn_van = _make_btn(
-            "Save Empty Vanilla",
-            "profiles",
-            description="Save a zero-mods 'vanilla' profile for quick clean testing",
-        )
-        btn_van.clicked.connect(self._on_save_vanilla)
-        pbar.addWidget(btn_van)
 
         btn_use = _make_btn(
             "Switch to Selected",
@@ -8081,40 +8138,50 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         btn_use.clicked.connect(self._on_use_profile)
         pbar.addWidget(btn_use)
 
-        btn_del = _make_btn(
-            "Delete",
-            "trash",
-            variant="danger",
-            accessible_name="Delete Selected Profile",
-            description="Delete the selected saved profile (does not remove any mod files)",
+        btn_prof_manage, prof_menu = _make_menu_btn(
+            "Manage",
+            "profiles",
+            page,
+            accessible_name="Manage Profiles and Lockfiles",
+            description="Save Empty Vanilla profile, delete selected profile, or export/restore a portable lockfile",
         )
-        btn_del.clicked.connect(self._on_delete_profile)
-        pbar.addWidget(btn_del)
-
-        btn_exp = _make_btn(
+        _add_menu_action(
+            prof_menu,
+            "Save Empty Vanilla",
+            "profiles",
+            self._on_save_vanilla,
+            tooltip="Save a zero-mods 'vanilla' profile for quick clean testing",
+        )
+        _add_menu_action(
+            prof_menu,
+            "Delete Selected Profile",
+            "trash",
+            self._on_delete_profile,
+            tooltip="Delete the selected saved profile (does not remove any mod files)",
+        )
+        prof_menu.addSeparator()
+        _add_menu_action(
+            prof_menu,
             "Export Lockfile...",
             "downloads",
-            description="Export your mod list, sources, and enabled states to a portable JSON lockfile",
+            self._on_export_lockfile,
+            tooltip="Export your mod list, sources, and enabled states to a portable JSON lockfile",
         )
-        btn_exp.clicked.connect(self._on_export_lockfile)
-        pbar.addWidget(btn_exp)
-
-        btn_rest = _make_btn(
+        _add_menu_action(
+            prof_menu,
             "Restore Lockfile...",
             "adopt",
-            description="Preview and restore mods and enabled states from a portable JSON lockfile",
+            self._on_restore_lockfile,
+            tooltip="Preview and restore mods and enabled states from a portable JSON lockfile",
         )
-        btn_rest.clicked.connect(self._on_restore_lockfile)
-        pbar.addWidget(btn_rest)
+        pbar.addWidget(btn_prof_manage)
+        pbar.addStretch(1)
+        prof_layout.addLayout(pbar)
+        layout.addWidget(prof_box, 1)
 
-        btn_packs = _make_btn(
-            "Pack Disabler...",
-            "settings",
-            description="Select Sims 4 Expansion/Game/Stuff Packs & Kits to generate the -disablepacks:... Steam Launch Options flag",
-        )
-        btn_packs.clicked.connect(self._on_pack_disabler)
-        pbar.addWidget(btn_packs)
-
+        tools_box = QtWidgets.QGroupBox("Sims 4 Tools")
+        tools_bar = QtWidgets.QHBoxLayout(tools_box)
+        tools_bar.setSpacing(8)
         btn_saves = _make_btn(
             "Saves Backup...",
             "save",
@@ -8122,19 +8189,27 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             shortcut="Ctrl+Shift+B",
         )
         btn_saves.clicked.connect(self._on_saves_backup)
-        pbar.addWidget(btn_saves)
+        tools_bar.addWidget(btn_saves)
 
         btn_patch = _make_btn(
-            "Patch Day...",
+            "Patch Day Safe Mode...",
             "warning",
             variant="amber",
             description="Disable all whole script mods (.ts4script) plus transitively dependent mods while keeping pure CC active",
             shortcut="Ctrl+Shift+P",
         )
         btn_patch.clicked.connect(self._on_patch_day)
-        pbar.addWidget(btn_patch)
-        prof_layout.addLayout(pbar)
-        layout.addWidget(prof_box, 1)
+        tools_bar.addWidget(btn_patch)
+
+        btn_packs = _make_btn(
+            "Pack Disabler...",
+            "settings",
+            description="Select Sims 4 Expansion/Game/Stuff Packs & Kits to generate the -disablepacks:... Steam Launch Options flag",
+        )
+        btn_packs.clicked.connect(self._on_pack_disabler)
+        tools_bar.addWidget(btn_packs)
+        tools_bar.addStretch(1)
+        layout.addWidget(tools_box)
 
         bisect_box = QtWidgets.QGroupBox("50/50 Bisect Troubleshooting")
         bisect_layout = QtWidgets.QVBoxLayout(bisect_box)
@@ -8144,48 +8219,49 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
 
         bbar = QtWidgets.QHBoxLayout()
         bbar.setSpacing(8)
-        btn_b_start = _make_btn(
+        self.btn_bisect_start = _make_btn(
             "Start 50/50 Bisect...",
             "bisect",
             variant="primary",
             description="Choose categories or pinned mods to keep enabled and start a 50/50 binary search",
         )
-        btn_b_start.clicked.connect(self._on_bisect_start)
-        bbar.addWidget(btn_b_start)
+        self.btn_bisect_start.clicked.connect(self._on_bisect_start)
+        bbar.addWidget(self.btn_bisect_start)
 
-        btn_b_good = _make_btn(
+        self.btn_bisect_good = _make_btn(
             "Mark Good (No Bug)",
             "check",
             description="Report that the bug did NOT reproduce with the currently active half of mods",
         )
-        btn_b_good.clicked.connect(lambda: self._on_bisect_verdict("good"))
-        bbar.addWidget(btn_b_good)
+        self.btn_bisect_good.clicked.connect(lambda: self._on_bisect_verdict("good"))
+        bbar.addWidget(self.btn_bisect_good)
 
-        btn_b_bad = _make_btn(
+        self.btn_bisect_bad = _make_btn(
             "Mark Bad (Bug Reproduces)",
             "warning",
             variant="amber",
             description="Report that the bug DID reproduce with the currently active half of mods",
         )
-        btn_b_bad.clicked.connect(lambda: self._on_bisect_verdict("bad"))
-        bbar.addWidget(btn_b_bad)
+        self.btn_bisect_bad.clicked.connect(lambda: self._on_bisect_verdict("bad"))
+        bbar.addWidget(self.btn_bisect_bad)
 
-        btn_b_reset_dis = _make_btn(
+        self.btn_bisect_reset_dis = _make_btn(
             "Reset && Disable Culprit",
             "trash",
             variant="danger",
             description="End the bisect session, restore all other mods, and keep the isolated culprit disabled",
         )
-        btn_b_reset_dis.clicked.connect(lambda: self._on_bisect_reset(True))
-        bbar.addWidget(btn_b_reset_dis)
+        self.btn_bisect_reset_dis.clicked.connect(lambda: self._on_bisect_reset(True))
+        bbar.addWidget(self.btn_bisect_reset_dis)
 
-        btn_b_reset = _make_btn(
+        self.btn_bisect_reset = _make_btn(
             "Reset All",
             "update",
             description="End the bisect session and restore all mods to their original pre-bisect state",
         )
-        btn_b_reset.clicked.connect(lambda: self._on_bisect_reset(False))
-        bbar.addWidget(btn_b_reset)
+        self.btn_bisect_reset.clicked.connect(lambda: self._on_bisect_reset(False))
+        bbar.addWidget(self.btn_bisect_reset)
+        bbar.addStretch(1)
         bisect_layout.addLayout(bbar)
         layout.addWidget(bisect_box)
         return page
@@ -8202,9 +8278,16 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self.profiles_list.addItem(item)
 
         state = self.controller.bisect_status()
+        active = state is not None
+        isolated = active and bool(state.culprit)
+        self.btn_bisect_start.setVisible(not active)
+        self.btn_bisect_good.setVisible(active and not isolated)
+        self.btn_bisect_bad.setVisible(active and not isolated)
+        self.btn_bisect_reset_dis.setVisible(isolated)
+        self.btn_bisect_reset.setVisible(active)
         if state is None:
             self.bisect_label.setText(
-                "No active 50/50 bisect session. Click 'Start 50/50 (Keep Libraries)' to begin."
+                "No active 50/50 bisect session. Click 'Start 50/50 Bisect...' to isolate a broken mod."
             )
         elif state.culprit:
             self.bisect_label.setText(

@@ -469,6 +469,47 @@ QCheckBox:focus {{
     border-radius: 5px;
 }}
 
+QPushButton::menu-indicator {{
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    right: 7px;
+    width: 10px;
+    height: 10px;
+}}
+
+QPushButton[hasMenu="true"] {{
+    padding-right: 22px;
+}}
+
+QMenu {{
+    background-color: {p['bg_surface']};
+    color: {p['text_primary']};
+    border: 1px solid {p['border_strong']};
+    border-radius: 9px;
+    padding: 5px;
+}}
+
+QMenu::item {{
+    padding: 6px 14px 6px 10px;
+    border-radius: 6px;
+    background-color: transparent;
+}}
+
+QMenu::item:selected {{
+    background-color: {p['bg_hover']};
+    color: {p['text_primary']};
+}}
+
+QMenu::item:disabled {{
+    color: {p['text_muted']};
+}}
+
+QMenu::separator {{
+    height: 1px;
+    background-color: {p['border']};
+    margin: 5px 8px;
+}}
+
 QCheckBox::indicator {{
     width: 16px;
     height: 16px;
@@ -803,7 +844,65 @@ textview.llamapkg-mono, textview.llamapkg-mono text {{
     border: 1px solid {p['border']};
 }}
 
+menubutton.llamapkg-btn > button {{
+    background-color: {p['bg_input']};
+    color: {p['text_primary']};
+    border: 1px solid {p['border']};
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: 600;
+}}
+
+menubutton.llamapkg-btn > button:hover {{
+    background-color: {p['bg_hover']};
+    border-color: {p['border_strong']};
+}}
+
+menubutton.llamapkg-primary > button {{
+    background-color: {p['emerald']};
+    color: #052E16;
+    border: 1px solid {p['emerald']};
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: 700;
+}}
+
+menubutton.llamapkg-primary > button:hover {{
+    background-color: {p['emerald_light']};
+    border-color: {p['emerald_light']};
+}}
+
+popover.llamapkg-menu > contents {{
+    background-color: {p['bg_surface']};
+    color: {p['text_primary']};
+    border: 1px solid {p['border_strong']};
+    border-radius: 10px;
+    padding: 6px;
+}}
+
+button.llamapkg-menu-item {{
+    background-color: transparent;
+    color: {p['text_primary']};
+    border: none;
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-weight: 500;
+}}
+
+button.llamapkg-menu-item:hover {{
+    background-color: {p['bg_hover']};
+}}
+
+button.llamapkg-menu-item.llamapkg-danger-item {{
+    color: #FCA5A5;
+}}
+
+button.llamapkg-menu-item.llamapkg-danger-item:hover {{
+    background-color: {p['coral_tint']};
+}}
+
 button:focus-visible,
+menubutton > button:focus-visible,
 togglebutton:focus-visible,
 switch:focus-visible,
 checkbutton:focus-visible,

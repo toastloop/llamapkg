@@ -809,7 +809,13 @@ class TestQt6OffscreenGUI(unittest.TestCase):
                 self.assertIn("mod-x", bstate.keep_enabled)
                 self.assertNotIn("mod-x", bstate.suspects)
                 bdlg.close()
+                win.refresh_all()
+                self.assertTrue(win.btn_bisect_start.isHidden())
+                self.assertFalse(win.btn_bisect_reset.isHidden())
                 controller.bisect_reset()
+                win.refresh_all()
+                self.assertFalse(win.btn_bisect_start.isHidden())
+                self.assertTrue(win.btn_bisect_reset.isHidden())
 
                 # Test category-scoped bulk toggle via the existing category filter dropdown!
                 controller.set_all_enabled(True)

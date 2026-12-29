@@ -98,6 +98,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self._log_entries: list[Any] = []
             self.profiles_listbox: Any = None
             self.bisect_label: Any = None
+            self.bisect_btns: dict[str, Any] = {}
             self.set_mods_entry: Any = None
             self.set_tray_entry: Any = None
             self.set_dl_entry: Any = None
@@ -163,6 +164,68 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 shortcut=shortcut,
             )
             return btn
+
+        def _make_menu_button(
+            self,
+            icon_name: str,
+            label: str,
+            items: list[tuple[str, str, Callable[[], Any], str] | None],
+            *,
+            css_class: str = "llamapkg-btn",
+            accessible_label: str | None = None,
+            tooltip: str | None = None,
+        ) -> tuple[Any, dict[str, Any]]:
+            mb = Gtk.MenuButton()
+            mb.add_css_class(css_class)
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            btn_box.append(make_gtk_image(icon_name, Gtk, Gdk, GLib, size=16))
+            btn_box.append(Gtk.Label(label=label))
+            mb.set_child(btn_box)
+            set_gtk_a11y(
+                mb,
+                Gtk,
+                label=accessible_label or label,
+                description=tooltip or label,
+                tooltip=tooltip or label,
+            )
+
+            pop = Gtk.Popover()
+            pop.add_css_class("llamapkg-menu")
+            vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            labels_map: dict[str, Any] = {}
+            for entry in items:
+                if entry is None:
+                    sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+                    sep.set_margin_top(4)
+                    sep.set_margin_bottom(4)
+                    vbox.append(sep)
+                    continue
+                item_icon, item_label, callback, item_tip = entry
+                ibtn = Gtk.Button()
+                ibtn.add_css_class("llamapkg-menu-item")
+                ibtn.set_hexpand(True)
+                inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                inner.append(make_gtk_image(item_icon, Gtk, Gdk, GLib, size=16))
+                lbl = Gtk.Label(label=item_label, xalign=0.0)
+                lbl.set_hexpand(True)
+                inner.append(lbl)
+                ibtn.set_child(inner)
+                set_gtk_a11y(
+                    ibtn,
+                    Gtk,
+                    label=item_label,
+                    description=item_tip,
+                    tooltip=item_tip,
+                )
+                ibtn.connect(
+                    "clicked",
+                    lambda _, cb=callback, p=pop: (p.popdown(), cb()),
+                )
+                vbox.append(ibtn)
+                labels_map[item_label] = lbl
+            pop.set_child(vbox)
+            mb.set_popover(pop)
+            return mb, labels_map
 
         def _attach_esc_close(self, dlg: Any) -> None:
             kctrl = Gtk.EventControllerKey.new()
@@ -720,104 +783,69 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             toolbar.append(btn_vlist)
             toolbar.append(btn_vgrid)
 
-            btn_add = make_gtk_icon_button(
+            mb_add, _ = self._make_menu_button(
                 "add",
-                "Add Mod",
-                Gtk,
-                Gdk,
-                GLib,
+                "Add",
+                [
+                    (
+                        "add",
+                        "Add Mod Archive...",
+                        self._on_add_mod,
+                        "Add a mod archive or file (Ctrl+O) — or drag & drop files here",
+                    ),
+                    (
+                        "folder",
+                        "Add Mod Folder...",
+                        self._on_add_mod_folder,
+                        "Add an unzipped mod folder into Mods/ (Ctrl+Shift+O)",
+                    ),
+                    None,
+                    (
+                        "search",
+                        "Search / Install Online...",
+                        self._on_remote_install,
+                        "Search CurseForge or install a mod directly by Mod ID or URL (Ctrl+I)",
+                    ),
+                    (
+                        "adopt",
+                        "Adopt Existing Mods...",
+                        self._on_adopt,
+                        "Preview and adopt existing unmanaged mods already sitting in The Sims 4/Mods/ (Ctrl+Shift+A)",
+                    ),
+                    (
+                        "check",
+                        "Auto-Match CurseForge...",
+                        self._on_match_curseforge,
+                        "Auto-match local & adopted mods against CurseForge by MurmurHash2 fingerprint (Ctrl+M)",
+                    ),
+                ],
                 css_class="llamapkg-primary",
-                tooltip="Add a mod archive or file (or drag & drop files/folders here)",
-                shortcut="Ctrl+O",
+                accessible_label="Add or Import Mods",
+                tooltip="Add a mod archive or folder, search online, adopt unmanaged mods, or auto-match CurseForge",
             )
-            btn_add.connect("clicked", lambda _: self._on_add_mod())
-            toolbar.append(btn_add)
+            toolbar.append(mb_add)
 
-            btn_add_dir = make_gtk_icon_button(
-                "folder",
-                "Add Folder",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Add an unzipped mod folder into Mods/",
-                shortcut="Ctrl+Shift+O",
-            )
-            btn_add_dir.connect("clicked", lambda _: self._on_add_mod_folder())
-            toolbar.append(btn_add_dir)
-
-            btn_remote = make_gtk_icon_button(
-                "search",
-                "Search / Install",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Search CurseForge or install a mod directly by Mod ID or archive URL",
-                shortcut="Ctrl+I",
-            )
-            btn_remote.connect("clicked", lambda _: self._on_remote_install())
-            toolbar.append(btn_remote)
-
-            btn_adopt = make_gtk_icon_button(
-                "adopt",
-                "Adopt",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Preview and adopt existing unmanaged mods already sitting in The Sims 4/Mods/",
-                shortcut="Ctrl+Shift+A",
-            )
-            btn_adopt.connect("clicked", lambda _: self._on_adopt())
-            toolbar.append(btn_adopt)
-
-            btn_match_cf = make_gtk_icon_button(
-                "check",
-                "Match CF",
-                Gtk,
-                Gdk,
-                GLib,
-                accessible_label="Auto-Match CurseForge",
-                tooltip="Auto-match local & adopted mods against CurseForge by MurmurHash2 file fingerprint",
-                shortcut="Ctrl+M",
-            )
-            btn_match_cf.connect("clicked", lambda _: self._on_match_curseforge())
-            toolbar.append(btn_match_cf)
-
-            btn_upd = make_gtk_icon_button(
+            mb_updates, _ = self._make_menu_button(
                 "update",
                 "Updates",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Check linked CurseForge, Patreon, and website mods for newer releases",
-                shortcut="Ctrl+U",
+                [
+                    (
+                        "update",
+                        "Check for Updates...",
+                        self._on_check_updates,
+                        "Check linked CurseForge, Patreon, itch.io, and website mods for newer releases (Ctrl+U)",
+                    ),
+                    (
+                        "downloads",
+                        "Import from Downloads",
+                        self._on_import_downloads,
+                        "Scan your browser Downloads folder and import verified mod updates (Ctrl+D)",
+                    ),
+                ],
+                accessible_label="Mod Updates and Downloads",
+                tooltip="Check linked mods for updates or import downloaded archives from ~/Downloads",
             )
-            btn_upd.connect("clicked", lambda _: self._on_check_updates())
-            toolbar.append(btn_upd)
-
-            btn_imp = make_gtk_icon_button(
-                "downloads",
-                "Downloads",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Scan your browser Downloads folder and import verified mod updates",
-                shortcut="Ctrl+D",
-            )
-            btn_imp.connect("clicked", lambda _: self._on_import_downloads())
-            toolbar.append(btn_imp)
-
-            btn_cache = make_gtk_icon_button(
-                "cache",
-                "Cache",
-                Gtk,
-                Gdk,
-                GLib,
-                css_class="llamapkg-amber",
-                accessible_label="Clear Game Cache",
-                tooltip="Clear stale localthumbcache.package and cache folders in The Sims 4 user data directory",
-            )
-            btn_cache.connect("clicked", lambda _: self._on_clear_cache(False))
-            toolbar.append(btn_cache)
+            toolbar.append(mb_updates)
             box.append(toolbar)
 
             scrolled = Gtk.ScrolledWindow()
@@ -935,65 +963,11 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.mods_batch_bar.set_visible(False)
             box.append(self.mods_batch_bar)
 
-            # Bottom quick bulk bar (scopes automatically to the active category filter)
+            # Compact bottom bar: Trash + More actions menu
             bulk = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            btn_en_all = Gtk.Button()
-            btn_en_all.add_css_class("llamapkg-btn")
-            en_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            en_inner.append(make_gtk_image("check", Gtk, Gdk, GLib, size=16))
-            self.btn_en_all_label = Gtk.Label(label="Enable All")
-            en_inner.append(self.btn_en_all_label)
-            btn_en_all.set_child(en_inner)
-            set_gtk_a11y(
-                btn_en_all,
-                Gtk,
-                label="Enable All Mods",
-                description="Enable all mods currently matching the active category filter",
-            )
-            btn_en_all.connect("clicked", lambda _: self._on_set_all(True))
-            bulk.append(btn_en_all)
-
-            btn_dis_all = Gtk.Button()
-            btn_dis_all.add_css_class("llamapkg-btn")
-            dis_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            dis_inner.append(make_gtk_image("warning", Gtk, Gdk, GLib, size=16))
-            self.btn_dis_all_label = Gtk.Label(label="Disable All")
-            dis_inner.append(self.btn_dis_all_label)
-            btn_dis_all.set_child(dis_inner)
-            set_gtk_a11y(
-                btn_dis_all,
-                Gtk,
-                label="Disable All Mods",
-                description="Disable all mods currently matching the active category filter",
-            )
-            btn_dis_all.connect("clicked", lambda _: self._on_set_all(False))
-            bulk.append(btn_dis_all)
-
-            btn_open_mods = make_gtk_icon_button(
-                "folder",
-                "Open Folder",
-                Gtk,
-                Gdk,
-                GLib,
-                accessible_label="Open Mods Folder",
-                tooltip="Open The Sims 4 Mods folder in your file manager",
-                shortcut="Ctrl+L",
-            )
-            btn_open_mods.connect("clicked", lambda _: self._on_open_mods_folder())
-            bulk.append(btn_open_mods)
-
-            btn_prev_mods = make_gtk_icon_button(
-                "image",
-                "Preview (P)",
-                Gtk,
-                Gdk,
-                GLib,
-                accessible_label="Quick Preview Mods",
-                tooltip="Open Quick Preview Lightbox to flip through mods with arrow keys",
-                shortcut="P",
-            )
-            btn_prev_mods.connect("clicked", lambda _: self._open_quick_preview("mod"))
-            bulk.append(btn_prev_mods)
+            bulk_sp = Gtk.Box()
+            bulk_sp.set_hexpand(True)
+            bulk.append(bulk_sp)
 
             btn_trash = Gtk.Button()
             btn_trash.add_css_class("llamapkg-btn")
@@ -1011,6 +985,50 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             )
             btn_trash.connect("clicked", lambda _: self._on_open_trash())
             bulk.append(btn_trash)
+
+            mb_more, more_lbls = self._make_menu_button(
+                "settings",
+                "More",
+                [
+                    (
+                        "image",
+                        "Quick Preview",
+                        lambda: self._open_quick_preview("mod"),
+                        "Open Quick Preview Lightbox to flip through mods with arrow keys (P)",
+                    ),
+                    (
+                        "folder",
+                        "Open Mods Folder",
+                        self._on_open_mods_folder,
+                        "Open The Sims 4 Mods folder in your file manager (Ctrl+L)",
+                    ),
+                    None,
+                    (
+                        "check",
+                        "Enable All",
+                        lambda: self._on_set_all(True),
+                        "Enable all mods currently matching the active category filter",
+                    ),
+                    (
+                        "warning",
+                        "Disable All",
+                        lambda: self._on_set_all(False),
+                        "Disable all mods currently matching the active category filter",
+                    ),
+                    None,
+                    (
+                        "cache",
+                        "Clear Game Cache",
+                        lambda: self._on_clear_cache(False),
+                        "Clear stale localthumbcache.package and cache folders in The Sims 4 user data directory",
+                    ),
+                ],
+                accessible_label="More Mod Actions",
+                tooltip="Quick Preview, Open Mods Folder, bulk Enable/Disable, and Clear Game Cache",
+            )
+            self.btn_en_all_label = more_lbls["Enable All"]
+            self.btn_dis_all_label = more_lbls["Disable All"]
+            bulk.append(mb_more)
             box.append(bulk)
             self._attach_drop_target(box, target="mods")
             return box
@@ -3480,87 +3498,65 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             toolbar.append(btn_t_list)
             toolbar.append(btn_t_grid)
 
-            btn_add_arch = make_gtk_icon_button(
+            mb_tray_add, _ = self._make_menu_button(
                 "add",
-                "Add Archive",
-                Gtk,
-                Gdk,
-                GLib,
+                "Add",
+                [
+                    (
+                        "add",
+                        "Add Tray Archive...",
+                        self._on_add_tray_archive,
+                        "Install a Tray archive (.zip/.7z/.rar) containing lots, rooms, or households (Ctrl+O)",
+                    ),
+                    (
+                        "folder",
+                        "Add Tray Folder...",
+                        self._on_add_tray_folder,
+                        "Install an unpacked folder of Tray files into The Sims 4/Tray/ (Ctrl+Shift+O)",
+                    ),
+                    None,
+                    (
+                        "search",
+                        "Scan Tray Folder",
+                        self._on_scan_tray,
+                        "Scan The Sims 4/Tray/ for existing or in-game created lots, rooms, and households (Ctrl+I)",
+                    ),
+                ],
                 css_class="llamapkg-primary",
-                accessible_label="Add Tray Archive",
-                tooltip="Install a Tray archive (.zip/.7z/.rar) containing lots, rooms, or households",
-                shortcut="Ctrl+O",
+                accessible_label="Add or Scan Tray Items",
+                tooltip="Install a Tray archive or folder, or scan The Sims 4/Tray/ for existing items",
             )
-            btn_add_arch.connect("clicked", lambda _: self._on_add_tray_archive())
-            toolbar.append(btn_add_arch)
+            toolbar.append(mb_tray_add)
 
-            btn_add_dir = make_gtk_icon_button(
-                "folder",
-                "Add Folder",
-                Gtk,
-                Gdk,
-                GLib,
-                accessible_label="Add Tray Folder",
-                tooltip="Install an unpacked folder of Tray files into The Sims 4/Tray/",
-                shortcut="Ctrl+Shift+O",
+            mb_tray_more, tray_more_lbls = self._make_menu_button(
+                "settings",
+                "More",
+                [
+                    (
+                        "image",
+                        "Quick Preview",
+                        lambda: self._open_quick_preview("tray"),
+                        "Open Quick Preview Lightbox to flip through Tray items with arrow keys (P)",
+                    ),
+                    (
+                        "folder",
+                        "Open Tray Folder",
+                        self._on_open_tray_folder,
+                        "Open The Sims 4 Tray folder in your file manager (Ctrl+L)",
+                    ),
+                    None,
+                    (
+                        "trash",
+                        "Trash",
+                        self._on_open_trash,
+                        "Open recoverable Trash to restore or permanently delete removed items (Ctrl+Shift+T)",
+                    ),
+                ],
+                accessible_label="More Tray Actions",
+                tooltip="Quick Preview, Open Tray Folder, and Trash & Recovery",
             )
-            btn_add_dir.connect("clicked", lambda _: self._on_add_tray_folder())
-            toolbar.append(btn_add_dir)
-
-            btn_scan = make_gtk_icon_button(
-                "search",
-                "Scan Tray",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Scan The Sims 4/Tray/ for existing or in-game created lots, rooms, and households",
-                shortcut="Ctrl+I",
-            )
-            btn_scan.connect("clicked", lambda _: self._on_scan_tray())
-            toolbar.append(btn_scan)
-
-            btn_open_tray = make_gtk_icon_button(
-                "folder",
-                "Open Folder",
-                Gtk,
-                Gdk,
-                GLib,
-                accessible_label="Open Tray Folder",
-                tooltip="Open The Sims 4 Tray folder in your file manager",
-                shortcut="Ctrl+L",
-            )
-            btn_open_tray.connect("clicked", lambda _: self._on_open_tray_folder())
-            toolbar.append(btn_open_tray)
-
-            btn_prev_tray = make_gtk_icon_button(
-                "image",
-                "Preview (P)",
-                Gtk,
-                Gdk,
-                GLib,
-                accessible_label="Quick Preview Tray",
-                tooltip="Open Quick Preview Lightbox to flip through Tray items with arrow keys",
-                shortcut="P",
-            )
-            btn_prev_tray.connect("clicked", lambda _: self._open_quick_preview("tray"))
-            toolbar.append(btn_prev_tray)
-
-            btn_t_trash = Gtk.Button()
-            btn_t_trash.add_css_class("llamapkg-btn")
-            tt_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            tt_inner.append(make_gtk_image("trash", Gtk, Gdk, GLib, size=16))
-            self.btn_tray_trash_label = Gtk.Label(label="Trash")
-            tt_inner.append(self.btn_tray_trash_label)
-            btn_t_trash.set_child(tt_inner)
-            set_gtk_a11y(
-                btn_t_trash,
-                Gtk,
-                label="Open Trash and Recovery",
-                description="Open recoverable Trash to restore or permanently delete removed items",
-                shortcut="Ctrl+Shift+T",
-            )
-            btn_t_trash.connect("clicked", lambda _: self._on_open_trash())
-            toolbar.append(btn_t_trash)
+            self.btn_tray_trash_label = tray_more_lbls["Trash"]
+            toolbar.append(mb_tray_more)
             box.append(toolbar)
 
             scrolled = Gtk.ScrolledWindow()
@@ -4583,14 +4579,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             box.set_margin_top(10)
             box.set_margin_bottom(10)
 
-            toolbar_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            toolbar_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             toolbar_card.add_css_class("llamapkg-card")
-
-            bar1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            lbl_health = Gtk.Label(label="Health & Security:", xalign=0.0)
-            lbl_health.add_css_class("llamapkg-row-label")
-            lbl_health.set_size_request(135, -1)
-            bar1.append(lbl_health)
 
             btn_doc = make_gtk_icon_button(
                 "doctor",
@@ -4603,61 +4593,20 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 shortcut="Ctrl+Shift+D",
             )
             btn_doc.connect("clicked", lambda _: self._on_doctor(False))
-            bar1.append(btn_doc)
+            toolbar_card.append(btn_doc)
 
             btn_fix = make_gtk_icon_button(
                 "doctor",
-                "Auto-Fix Doctor Issues",
+                "Auto-Fix Issues",
                 Gtk,
                 Gdk,
                 GLib,
                 css_class="llamapkg-amber",
+                accessible_label="Auto-Fix Doctor Issues",
                 tooltip="Run Doctor and automatically clear stale cache, repair Resource.cfg, enable mods in Options.ini, and remove empty directories",
             )
             btn_fix.connect("clicked", lambda _: self._on_doctor(True))
-            bar1.append(btn_fix)
-
-            btn_security = make_gtk_icon_button(
-                "doctor",
-                "Security Scan...",
-                Gtk,
-                Gdk,
-                GLib,
-                css_class="llamapkg-danger",
-                tooltip="Run the 3-Layer Mod Security Scanner (executables/magic bytes, .ts4script AST/bytecode, optional ClamAV & VirusTotal)",
-            )
-            btn_security.connect("clicked", lambda _: self._on_security_scan())
-            bar1.append(btn_security)
-
-            btn_health = make_gtk_icon_button(
-                "warning",
-                "Broken CC Scanner...",
-                Gtk,
-                Gdk,
-                GLib,
-                css_class="llamapkg-amber",
-                tooltip="Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
-            )
-            btn_health.connect("clicked", lambda _: self._on_health_scan())
-            bar1.append(btn_health)
-
-            btn_cas = make_gtk_icon_button(
-                "warning",
-                "CAS Mesh & Packs...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
-            )
-            btn_cas.connect("clicked", lambda _: self._on_cas_cc_check())
-            bar1.append(btn_cas)
-            toolbar_card.append(bar1)
-
-            bar2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            lbl_conf = Gtk.Label(label="Conflicts & CC Tools:", xalign=0.0)
-            lbl_conf.add_css_class("llamapkg-row-label")
-            lbl_conf.set_size_request(135, -1)
-            bar2.append(lbl_conf)
+            toolbar_card.append(btn_fix)
 
             btn_conf = make_gtk_icon_button(
                 "conflicts",
@@ -4668,53 +4617,70 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 tooltip="Inspect DBPF 2.1 resource indexes across .package files to detect overlapping resource overrides",
             )
             btn_conf.connect("clicked", lambda _: self._on_conflicts())
-            bar2.append(btn_conf)
+            toolbar_card.append(btn_conf)
 
-            btn_priority = make_gtk_icon_button(
-                "conflicts",
-                "Load Order / Priorities...",
-                Gtk,
-                Gdk,
-                GLib,
-                css_class="llamapkg-primary",
-                tooltip="Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
-            )
-            btn_priority.connect("clicked", lambda _: self._on_priority_rules())
-            bar2.append(btn_priority)
-
-            btn_dups = make_gtk_icon_button(
+            mb_scanners, _ = self._make_menu_button(
                 "search",
-                "Find Duplicates...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Find exact SHA-256 duplicates and same-filename collisions, and move extras to Trash",
+                "Scanners",
+                [
+                    (
+                        "doctor",
+                        "3-Layer Security Scan...",
+                        self._on_security_scan,
+                        "Scan for executables/magic bytes, suspicious .ts4script code, and optional ClamAV/VirusTotal hashes",
+                    ),
+                    (
+                        "warning",
+                        "Broken CC Scanner...",
+                        self._on_health_scan,
+                        "Scan Mods/ for Sims 2/3 packages, 0-byte/corrupt .package files, broken .ts4script zips, and stray archives",
+                    ),
+                    (
+                        "warning",
+                        "CAS Mesh & Packs...",
+                        self._on_cas_cc_check,
+                        "Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
+                    ),
+                    None,
+                    (
+                        "search",
+                        "Find Duplicates...",
+                        self._on_find_duplicates,
+                        "Find exact SHA-256 duplicates and same-filename collisions, and move extras to Trash",
+                    ),
+                    (
+                        "conflicts",
+                        "High-Poly Mesh Scanner...",
+                        self._on_poly_scan,
+                        "Scan CAS (GEOM) & Build/Buy (MLOD) .package meshes for laggy high polygon counts",
+                    ),
+                ],
+                accessible_label="Health and Security Scanners",
+                tooltip="Open Security Scan, Broken CC Scanner, CAS Mesh & Packs, Duplicate Finder, or Poly Scanner",
             )
-            btn_dups.connect("clicked", lambda _: self._on_find_duplicates())
-            bar2.append(btn_dups)
+            toolbar_card.append(mb_scanners)
 
-            btn_poly = make_gtk_icon_button(
+            mb_cc_tools, _ = self._make_menu_button(
                 "conflicts",
-                "Poly Scanner...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Scan CAS (GEOM) & Build/Buy (MLOD) .package meshes for laggy high polygon counts",
+                "CC Tools",
+                [
+                    (
+                        "conflicts",
+                        "Load Order / Priorities...",
+                        self._on_priority_rules,
+                        "Manage Sims 4 Resource.cfg override priorities and resolve .package conflicts with one click",
+                    ),
+                    (
+                        "add",
+                        "CC Bundler (Merge / Unmerge)...",
+                        self._on_cc_bundler,
+                        "Reversibly merge pure-.package CC mods into one fast-loading DBPF 2.1 .package (or unmerge anytime)",
+                    ),
+                ],
+                accessible_label="Load Order and CC Optimization Tools",
+                tooltip="Manage Resource.cfg override priorities or reversibly merge CC packages",
             )
-            btn_poly.connect("clicked", lambda _: self._on_poly_scan())
-            bar2.append(btn_poly)
-
-            btn_bundler = make_gtk_icon_button(
-                "add",
-                "CC Bundler...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Reversibly merge pure-.package CC mods into one fast-loading DBPF 2.1 .package (or unmerge anytime)",
-            )
-            btn_bundler.connect("clicked", lambda _: self._on_cc_bundler())
-            bar2.append(btn_bundler)
-            toolbar_card.append(bar2)
+            toolbar_card.append(mb_cc_tools)
             box.append(toolbar_card)
 
             scrolled = Gtk.ScrolledWindow()
@@ -6460,6 +6426,11 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             pbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             pbar.add_css_class("llamapkg-card")
 
+            p_title = Gtk.Label(label="Mod Profiles", xalign=0.0)
+            p_title.add_css_class("llamapkg-brand-title")
+            p_title.set_hexpand(True)
+            pbar.append(p_title)
+
             btn_snap = make_gtk_icon_button(
                 "save",
                 "Save Profile...",
@@ -6473,56 +6444,57 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             btn_snap.connect("clicked", lambda _: self._on_save_profile_dialog())
             pbar.append(btn_snap)
 
-            btn_van = make_gtk_icon_button(
+            mb_prof, _ = self._make_menu_button(
                 "profiles",
-                "Save Empty Vanilla",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Save a zero-mods 'vanilla' profile for clean testing",
+                "Manage",
+                [
+                    (
+                        "profiles",
+                        "Save Empty Vanilla",
+                        lambda: (
+                            self.controller.save_profile(
+                                "vanilla", description="Zero mods", empty=True
+                            ),
+                            self._refresh_all(),
+                            self._set_status("Saved empty profile 'vanilla'."),
+                        ),
+                        "Save a zero-mods 'vanilla' profile for clean testing",
+                    ),
+                    None,
+                    (
+                        "downloads",
+                        "Export Lockfile...",
+                        self._on_export_lockfile,
+                        "Export your mod list, sources, and enabled states to a portable JSON lockfile",
+                    ),
+                    (
+                        "adopt",
+                        "Restore Lockfile...",
+                        self._on_restore_lockfile,
+                        "Preview and restore mods and enabled states from a portable JSON lockfile",
+                    ),
+                ],
+                accessible_label="Manage Profiles and Lockfiles",
+                tooltip="Save Empty Vanilla profile or export/restore a portable lockfile",
             )
-            btn_van.connect(
-                "clicked",
-                lambda _: (
-                    self.controller.save_profile("vanilla", description="Zero mods", empty=True),
-                    self._refresh_all(),
-                    self._set_status("Saved empty profile 'vanilla'."),
-                ),
-            )
-            pbar.append(btn_van)
+            pbar.append(mb_prof)
+            box.append(pbar)
 
-            btn_exp = make_gtk_icon_button(
-                "downloads",
-                "Export Lockfile...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Export your mod list, sources, and enabled states to a portable JSON lockfile",
-            )
-            btn_exp.connect("clicked", lambda _: self._on_export_lockfile())
-            pbar.append(btn_exp)
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_vexpand(True)
+            self.profiles_listbox = Gtk.ListBox()
+            self.profiles_listbox.add_css_class("llamapkg-list")
+            self.profiles_listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+            scrolled.set_child(self.profiles_listbox)
+            box.append(scrolled)
 
-            btn_rest = make_gtk_icon_button(
-                "adopt",
-                "Restore Lockfile...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Preview and restore mods and enabled states from a portable JSON lockfile",
-            )
-            btn_rest.connect("clicked", lambda _: self._on_restore_lockfile())
-            pbar.append(btn_rest)
-
-            btn_packs = make_gtk_icon_button(
-                "settings",
-                "Pack Disabler...",
-                Gtk,
-                Gdk,
-                GLib,
-                tooltip="Generate Steam Launch Options -disablepacks:... flag for Expansion/Game/Stuff Packs & Kits",
-            )
-            btn_packs.connect("clicked", lambda _: self._on_pack_disabler())
-            pbar.append(btn_packs)
+            # Dedicated Sims 4 Tools card
+            tools_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            tools_card.add_css_class("llamapkg-card")
+            t_lbl = Gtk.Label(label="Sims 4 Tools:", xalign=0.0)
+            t_lbl.add_css_class("llamapkg-brand-title")
+            t_lbl.set_margin_end(6)
+            tools_card.append(t_lbl)
 
             btn_saves = make_gtk_icon_button(
                 "save",
@@ -6534,11 +6506,11 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 shortcut="Ctrl+Shift+B",
             )
             btn_saves.connect("clicked", lambda _: self._on_saves_backup())
-            pbar.append(btn_saves)
+            tools_card.append(btn_saves)
 
             btn_patch = make_gtk_icon_button(
                 "warning",
-                "Patch Day...",
+                "Patch Day Safe Mode...",
                 Gtk,
                 Gdk,
                 GLib,
@@ -6547,16 +6519,19 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 shortcut="Ctrl+Shift+P",
             )
             btn_patch.connect("clicked", lambda _: self._on_patch_day())
-            pbar.append(btn_patch)
-            box.append(pbar)
+            tools_card.append(btn_patch)
 
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_vexpand(True)
-            self.profiles_listbox = Gtk.ListBox()
-            self.profiles_listbox.add_css_class("llamapkg-list")
-            self.profiles_listbox.set_selection_mode(Gtk.SelectionMode.NONE)
-            scrolled.set_child(self.profiles_listbox)
-            box.append(scrolled)
+            btn_packs = make_gtk_icon_button(
+                "settings",
+                "Pack Disabler...",
+                Gtk,
+                Gdk,
+                GLib,
+                tooltip="Generate Steam Launch Options -disablepacks:... flag for Expansion/Game/Stuff Packs & Kits",
+            )
+            btn_packs.connect("clicked", lambda _: self._on_pack_disabler())
+            tools_card.append(btn_packs)
+            box.append(tools_card)
 
             bisect_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             bisect_card.add_css_class("llamapkg-card")
@@ -6571,6 +6546,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             self.bisect_label.add_css_class("llamapkg-subtitle")
             bisect_card.append(self.bisect_label)
 
+            self.bisect_btns = {}
             bbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             for icon_name, label, css, action, tip in (
                 ("bisect", "Start 50/50 Bisect...", "llamapkg-primary", "start", "Choose categories or pinned mods to keep enabled and start a 50/50 binary search"),
@@ -6583,6 +6559,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     icon_name, label, Gtk, Gdk, GLib, css_class=css, tooltip=tip
                 )
                 btn.connect("clicked", lambda _, a=action: self._on_bisect(a))
+                self.bisect_btns[action] = btn
                 bbar.append(btn)
             bisect_card.append(bbar)
             box.append(bisect_card)
@@ -7353,6 +7330,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     self.profiles_listbox.append(rbox)
 
             state = self.controller.bisect_status()
+            active = state is not None
+            isolated = active and bool(state.culprit)
+            if self.bisect_btns:
+                self.bisect_btns["start"].set_visible(not active)
+                self.bisect_btns["good"].set_visible(active and not isolated)
+                self.bisect_btns["bad"].set_visible(active and not isolated)
+                self.bisect_btns["reset_dis"].set_visible(isolated)
+                self.bisect_btns["reset"].set_visible(active)
             if state is None:
                 self.bisect_label.set_label(
                     "Idle — start a 50/50 bisect to isolate broken mods after a Sims 4 patch."
