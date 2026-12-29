@@ -22,10 +22,15 @@ from llamapkg.providers.base import ProviderError
 from llamapkg.providers.web import (
     WebProvider,
     candidate_wordpress_feed_urls,
+    derive_dropbox_direct_url,
     derive_github_releases_manifest,
     derive_tumblr_rss_url,
+    detect_known_file_host,
     extract_html_feed_links,
+    extract_html_page_metadata,
+    parse_mts_url,
     parse_simfileshare_url,
+    parse_tsr_url,
     parse_web_url,
 )
 
@@ -613,6 +618,172 @@ class TestWebCLIEndToEnd(unittest.TestCase):
             html_upd = json.loads(out)["updates"][0]
             self.assertTrue(html_upd["requires_manual_download"])
             self.assertIn("browser handoff", html_upd["note"])
+
+    def test_mts_tsr_dropbox_and_file_hosts_support(self) -> None:
+        # 1. MTS URL parser & strict host checks
+        self.assertEqual(
+            parse_mts_url("https://modthesims.info/d/654321/cool-mod.html"),
+            ("654321", "https://modthesims.info/d/654321/"),
+        )
+        self.assertEqual(
+            parse_mts_url("https://www.modthesims.info/download.php?t=654321"),
+            ("654321", "https://modthesims.info/d/654321/"),
+        )
+        self.assertIsNone(parse_mts_url("https://evil-modthesims.info/d/654321/"))
+
+        t_mts = parse_web_url("https://modthesims.info/d/654321/cool-mod.html")
+        self.assertEqual(t_mts.site_kind, "mts")
+        self.assertEqual(t_mts.url, "https://modthesims.info/d/654321/")
+
+        # 2. TSR URL parser & strict host checks
+        self.assertEqual(
+            parse_tsr_url("https://www.thesimsresource.com/downloads/1654321"),
+            ("1654321", "https://www.thesimsresource.com/downloads/1654321"),
+        )
+        self.assertEqual(
+            parse_tsr_url(
+                "https://www.thesimsresource.com/downloads/details/category/sims4-hair/title/cozy/id/1654321/"
+            ),
+            ("1654321", "https://www.thesimsresource.com/downloads/1654321"),
+        )
+        self.assertIsNone(parse_tsr_url("https://evil-thesimsresource.com/downloads/1654321"))
+
+        t_tsr = parse_web_url("https://www.thesimsresource.com/downloads/1654321")
+        self.assertEqual(t_tsr.site_kind, "tsr")
+
+        # 3. Dropbox direct ?dl=1 conversion vs folder & known file hosts
+        self.assertEqual(
+            derive_dropbox_direct_url("https://www.dropbox.com/s/abc123/MyMod.zip?dl=0"),
+            ("file", "https://www.dropbox.com/s/abc123/MyMod.zip?dl=1"),
+        )
+        self.assertEqual(
+            derive_dropbox_direct_url("https://www.dropbox.com/scl/fi/xyz/MyMod.zip?rlkey=123&dl=0"),
+            ("file", "https://www.dropbox.com/scl/fi/xyz/MyMod.zip?rlkey=123&dl=1"),
+        )
+        dbx_folder = derive_dropbox_direct_url("https://www.dropbox.com/sh/abc123/folder")
+        self.assertIsNotNone(dbx_folder)
+        assert dbx_folder is not None
+        self.assertEqual(dbx_folder[0], "folder")
+        self.assertIsNone(derive_dropbox_direct_url("https://evil-dropbox.com/s/abc/Mod.zip"))
+
+        self.assertEqual(detect_known_file_host("https://www.loverslab.com/files/file/123-mod/"), "loverslab")
+        self.assertEqual(detect_known_file_host("https://drive.google.com/file/d/abc/view"), "google-drive")
+        self.assertEqual(detect_known_file_host("https://mega.nz/file/abc#key"), "mega")
+        self.assertEqual(detect_known_file_host("https://www.mediafire.com/file/abc/Mod.zip/file"), "mediafire")
+
+        t_dbx = parse_web_url("https://www.dropbox.com/s/abc123/MyMod.zip?dl=0")
+        self.assertEqual(t_dbx.site_kind, "dropbox-file")
+        self.assertTrue(t_dbx.is_direct_download)
+        self.assertEqual(t_dbx.auto_download_url, "https://www.dropbox.com/s/abc123/MyMod.zip?dl=1")
+
+        # 4. HTML page metadata extraction & MTS/TSR/Dropbox end-to-end flows
+        mts_html = b"""<html><head>
+<meta property="og:title" content="Better Autonomy Mod" />
+<meta property="og:description" content="Fixes Sims 4 autonomy queues for Patch 1.114." />
+<meta property="article:modified_time" content="2026-12-29T00:00:00Z" />
+</head><body>MTS</body></html>"""
+        tsr_html = b"""<html><head>
+<meta property="og:title" content="Velvet Curtain Set" />
+<meta property="og:image" content="https://cdn.thesimsresource.com/preview/1654321.jpg" />
+<meta property="og:description" content="12 swatches of velvet curtains." />
+</head><body>TSR</body></html>"""
+        pmeta = extract_html_page_metadata(mts_html.decode("utf-8"))
+        self.assertEqual(pmeta["title"], "Better Autonomy Mod")
+        self.assertEqual(pmeta["updated_at"], "2026-12-29T00:00:00Z")
+
+        dbx_v1 = _zip_bytes({"dbx.package": b"dbx-v1"})
+        dbx_v2 = _zip_bytes({"dbx.package": b"dbx-v2"})
+
+        def fake_urlopen(req, timeout=20):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            method = req.get_method() if hasattr(req, "get_method") else "GET"
+            if url == "https://modthesims.info/d/654321/":
+                return _FakeHTTPResponse(mts_html, headers={"Content-Type": "text/html"})
+            if url == "https://www.thesimsresource.com/downloads/1654321":
+                return _FakeHTTPResponse(tsr_html, headers={"Content-Type": "text/html"})
+            if url == "https://www.dropbox.com/s/abc123/MyMod.zip?dl=1":
+                hdrs = {
+                    "Content-Type": "application/zip",
+                    "Content-Disposition": 'attachment; filename="MyMod_v2.zip"',
+                    "ETag": '"dbx-v2"',
+                    "Content-Length": str(len(dbx_v2)),
+                }
+                return _FakeHTTPResponse(b"" if method == "HEAD" else dbx_v2, headers=hdrs)
+            if url == "https://www.mediafire.com/file/abc/Mod.zip/file":
+                return _FakeHTTPResponse(b"<html>MediaFire</html>", headers={"Content-Type": "text/html"})
+            raise urllib_error.HTTPError(url, 404, "Not Found", Message(), io.BytesIO(b""))
+
+        provider = WebProvider(WebConfig())
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            d_mts = provider.probe_url("https://modthesims.info/d/654321/")
+            self.assertIn("Better Autonomy Mod", d_mts.hint or "")
+            d_tsr = provider.probe_url("https://www.thesimsresource.com/downloads/1654321")
+            self.assertIn("Velvet Curtain Set", d_tsr.hint or "")
+            self.assertIn("thumbnail available", d_tsr.hint or "")
+            d_mf = provider.probe_url("https://www.mediafire.com/file/abc/Mod.zip/file")
+            self.assertIn("MediaFire", d_mf.hint or "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            env = {
+                "LLAMAPKG_CONFIG_DIR": str(root / "cfg"),
+                "LLAMAPKG_DATA_DIR": str(root / "data"),
+                "LLAMAPKG_CACHE_DIR": str(root / "cache"),
+                "LLAMAPKG_MODS_DIR": str(mods_dir),
+            }
+
+            # MTS mod tracks last-updated timestamp & changelog while staying browser-handoff safe
+            z_mts = root / "Autonomy_v1.zip"
+            z_mts.write_bytes(dbx_v1)
+            code, _, err = self._run_cli(
+                [
+                    "add",
+                    str(z_mts),
+                    "--name",
+                    "autonomy-mts",
+                    "--url",
+                    "https://modthesims.info/d/654321/",
+                    "--post-id",
+                    "2026-12-01T00:00:00Z",
+                ],
+                env,
+            )
+            self.assertEqual(code, 0, msg=err)
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "autonomy-mts", "--check-only", "--json"], env)
+            self.assertEqual(code, 0, msg=err)
+            mts_upd = json.loads(out)["updates"][0]
+            self.assertTrue(mts_upd["update_available"])
+            self.assertTrue(mts_upd["requires_manual_download"])
+            self.assertIn("Patch 1.114", mts_upd["changelog"] or "")
+
+            # Dropbox ?dl=0 auto-converts to ?dl=1 and updates directly!
+            z_dbx = root / "MyMod_v1.zip"
+            z_dbx.write_bytes(dbx_v1)
+            code, out, err = self._run_cli(
+                [
+                    "add",
+                    str(z_dbx),
+                    "--name",
+                    "dropbox-mod",
+                    "--url",
+                    "https://www.dropbox.com/s/abc123/MyMod.zip?dl=0",
+                    "--json",
+                ],
+                env,
+            )
+            self.assertEqual(code, 0, msg=err)
+            self.assertEqual(
+                json.loads(out)["mod"]["source_meta"]["download_url"],
+                "https://www.dropbox.com/s/abc123/MyMod.zip?dl=1",
+            )
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                code, out, err = self._run_cli(["update", "dropbox-mod"], env)
+            self.assertEqual(code, 0, msg=err)
+            self.assertEqual((mods_dir / "dropbox-mod" / "dbx.package").read_bytes(), b"dbx-v2")
 
 
 if __name__ == "__main__":

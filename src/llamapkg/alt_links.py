@@ -314,7 +314,7 @@ def check_alt_links_for_updates(
                         "message": chk.note or (latest_ver or "Up to date"),
                     }
                 )
-            elif prov in {"web", "github", "tumblr", "simfileshare"}:
+            elif prov in {"web", "github", "tumblr", "simfileshare", "mts", "tsr"}:
                 target = parse_web_url(url)
                 meta: dict[str, Any] = {"host": target.host}
                 if target.auto_download_url or target.is_direct_download:

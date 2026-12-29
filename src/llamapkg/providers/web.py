@@ -134,6 +134,164 @@ def derive_tumblr_rss_url(url: str) -> str | None:
     return f"https://{blog}.tumblr.com/rss"
 
 
+class _PageMetaHTMLParser(HTMLParser):
+    """Lightweight stdlib HTML parser for OpenGraph title/image/description and modified time."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meta: dict[str, str] = {}
+        self.title_parts: list[str] = []
+        self._in_title = False
+        self.time_values: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "").strip() for k, v in attrs}
+        if t == "title":
+            self._in_title = True
+        elif t == "meta":
+            key = (attr_map.get("property") or attr_map.get("name") or "").lower()
+            val = attr_map.get("content", "").strip()
+            if key in {
+                "og:title",
+                "og:description",
+                "og:image",
+                "article:modified_time",
+                "og:updated_time",
+                "last-modified",
+                "description",
+            } and val and key not in self.meta:
+                self.meta[key] = val
+        elif t == "time":
+            dt = attr_map.get("datetime", "").strip()
+            if dt:
+                self.time_values.append(dt)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "title":
+            self._in_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title and data.strip():
+            self.title_parts.append(data.strip())
+
+
+def extract_html_page_metadata(html_text: str) -> dict[str, str]:
+    """Extract safe public page metadata (title, description, thumbnail, updated_at) from HTML."""
+    parser = _PageMetaHTMLParser()
+    try:
+        parser.feed(html_text[:200_000])
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    title = parser.meta.get("og:title") or " ".join(parser.title_parts).strip()
+    if title:
+        out["title"] = title[:200]
+    desc = parser.meta.get("og:description") or parser.meta.get("description")
+    if desc:
+        cleaned = clean_changelog_text(desc, max_chars=400)
+        if cleaned:
+            out["description"] = cleaned
+    img = parser.meta.get("og:image")
+    if img and img.lower().startswith(("http://", "https://")):
+        out["thumbnail_url"] = img
+    updated = (
+        parser.meta.get("article:modified_time")
+        or parser.meta.get("og:updated_time")
+        or parser.meta.get("last-modified")
+        or (parser.time_values[0] if parser.time_values else None)
+    )
+    if updated:
+        out["updated_at"] = updated[:64]
+    return out
+
+
+def parse_mts_url(url: str) -> tuple[str, str] | None:
+    """Recognize Mod The Sims (`modthesims.info/d/<id>` or `download.php?t=<id>`) URLs.
+
+    Returns `(download_id, canonical_url)` or `None`.
+    """
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in {"modthesims.info", "www.modthesims.info"}:
+        return None
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) >= 2 and parts[0].lower() == "d" and parts[1].isdigit():
+        return parts[1], f"https://modthesims.info/d/{parts[1]}/"
+    qs = urllib_parse.parse_qs(parsed.query)
+    if parts and parts[0].lower() in {"download.php", "showthread.php"}:
+        tid = (qs.get("t") or [""])[0].strip()
+        if tid.isdigit():
+            return tid, f"https://modthesims.info/d/{tid}/"
+    return None
+
+
+def parse_tsr_url(url: str) -> tuple[str, str] | None:
+    """Recognize The Sims Resource (`thesimsresource.com/downloads/<id>` or `/id/<id>/`) URLs.
+
+    Returns `(item_id, canonical_url)` or `None`.
+    """
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in {"thesimsresource.com", "www.thesimsresource.com"}:
+        return None
+    parts = [p for p in parsed.path.split("/") if p]
+    # /downloads/<id>
+    if len(parts) >= 2 and parts[0].lower() == "downloads" and parts[1].isdigit():
+        return parts[1], f"https://www.thesimsresource.com/downloads/{parts[1]}"
+    # /downloads/details/.../id/<id>/ or /artists/.../id/<id>/
+    for i, seg in enumerate(parts):
+        if seg.lower() == "id" and i + 1 < len(parts) and parts[i + 1].isdigit():
+            return parts[i + 1], f"https://www.thesimsresource.com/downloads/{parts[i + 1]}"
+    return None
+
+
+def derive_dropbox_direct_url(url: str) -> tuple[str, str] | None:
+    """Recognize Dropbox shared links; convert public file links (`/s/`, `/scl/fi/`) to `dl=1`.
+
+    Returns `("file", direct_dl_url)` or `("folder", clean_url)`, or `None`.
+    """
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in {"dropbox.com", "www.dropbox.com"}:
+        return None
+    parts = [p for p in parsed.path.split("/") if p]
+    if not parts:
+        return None
+    is_folder = (parts[0].lower() == "sh") or (
+        len(parts) >= 2 and parts[0].lower() == "scl" and parts[1].lower() == "fo"
+    )
+    if is_folder:
+        clean = urllib_parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, ""))
+        return "folder", clean
+    is_file = (parts[0].lower() == "s") or (
+        len(parts) >= 2 and parts[0].lower() == "scl" and parts[1].lower() == "fi"
+    )
+    if not is_file:
+        return None
+    q_pairs = urllib_parse.parse_qsl(parsed.query, keep_blank_values=True)
+    filtered = [(k, v) for k, v in q_pairs if k.lower() not in {"dl", "raw"}]
+    filtered.append(("dl", "1"))
+    new_query = urllib_parse.urlencode(filtered)
+    direct = urllib_parse.urlunsplit(("https", "www.dropbox.com", parsed.path, new_query, ""))
+    return "file", direct
+
+
+def detect_known_file_host(url: str) -> str | None:
+    """Identify known browser-handoff Sims 4 mod/file hosts strictly by parsed hostname."""
+    parsed = urllib_parse.urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host == "loverslab.com" or host.endswith(".loverslab.com"):
+        return "loverslab"
+    if host == "drive.google.com":
+        return "google-drive"
+    if host in {"mega.nz", "www.mega.nz", "mega.co.nz"}:
+        return "mega"
+    if host == "mediafire.com" or host.endswith(".mediafire.com"):
+        return "mediafire"
+    return None
+
+
 def parse_simfileshare_url(url: str) -> tuple[str, str] | None:
     """Recognize SimFileShare `/download/<id>` and `/folder/<id>` URLs.
 
@@ -310,6 +468,34 @@ def parse_web_url(raw_url: str) -> WebTarget:
                 site_kind = "simfileshare-folder"
                 normalized = sfs_canon
                 source_id = sfs_canon
+        else:
+            mts = parse_mts_url(normalized)
+            if mts is not None:
+                site_kind = "mts"
+                normalized = mts[1]
+                source_id = mts[1]
+            else:
+                tsr = parse_tsr_url(normalized)
+                if tsr is not None:
+                    site_kind = "tsr"
+                    normalized = tsr[1]
+                    source_id = tsr[1]
+                else:
+                    dbx = derive_dropbox_direct_url(normalized)
+                    if dbx is not None:
+                        dbx_kind, dbx_url = dbx
+                        if dbx_kind == "file":
+                            site_kind = "dropbox-file"
+                            is_direct = True
+                            auto_download = dbx_url
+                            normalized = dbx_url
+                            source_id = dbx_url
+                        else:
+                            site_kind = "dropbox-folder"
+                    else:
+                        fh = detect_known_file_host(normalized)
+                        if fh is not None:
+                            site_kind = fh
 
     return WebTarget(
         url=normalized,
@@ -529,7 +715,21 @@ class WebProvider(ModProvider):
         target = parse_web_url(page_url)
         if target.auto_feed_url:
             return target.auto_feed_url
-        if target.is_direct_download or target.auto_manifest_url or target.site_kind == "simfileshare-folder":
+        if (
+            target.is_direct_download
+            or target.auto_manifest_url
+            or target.site_kind
+            in {
+                "simfileshare-folder",
+                "mts",
+                "tsr",
+                "dropbox-folder",
+                "loverslab",
+                "google-drive",
+                "mega",
+                "mediafire",
+            }
+        ):
             return None
 
         candidates: list[str] = []
@@ -639,6 +839,42 @@ class WebProvider(ModProvider):
                 diag.hint = (
                     "SimFileShare folder detected — use `llamapkg update --open` for browser "
                     "handoff and `import-downloads`."
+                )
+            elif target.site_kind == "mts":
+                html_text = raw.decode("utf-8", errors="replace") if raw else ""
+                pmeta = extract_html_page_metadata(html_text)
+                title = pmeta.get("title")
+                upd = pmeta.get("updated_at")
+                extra_info = " · ".join(x for x in (title, f"updated {upd}" if upd else None) if x)
+                diag.hint = (
+                    f"Mod The Sims download{f' ({extra_info})' if extra_info else ''} — "
+                    "tracks public metadata with `--open` browser handoff & `import-downloads`."
+                )
+            elif target.site_kind == "tsr":
+                html_text = raw.decode("utf-8", errors="replace") if raw else ""
+                pmeta = extract_html_page_metadata(html_text)
+                title = pmeta.get("title")
+                thumb = pmeta.get("thumbnail_url")
+                diag.hint = (
+                    f"The Sims Resource item{f' ({title})' if title else ''}"
+                    f"{' [thumbnail available]' if thumb else ''} — respects wait timers & VIP gates via `--open` browser handoff."
+                )
+            elif target.site_kind == "dropbox-file":
+                diag.hint = (
+                    f"Dropbox direct file link (`dl=1`){f' ({cd_name})' if cd_name else ''} — "
+                    "supports direct download & ETag tracking with browser fallback."
+                )
+            elif target.site_kind in {"dropbox-folder", "loverslab", "google-drive", "mega", "mediafire"}:
+                pretty = {
+                    "dropbox-folder": "Dropbox folder",
+                    "loverslab": "LoversLab",
+                    "google-drive": "Google Drive",
+                    "mega": "MEGA",
+                    "mediafire": "MediaFire",
+                }[target.site_kind]
+                diag.hint = (
+                    f"{pretty} link recognized — tracked as bookmark with `--open` browser handoff "
+                    "and `~/Downloads` pattern auto-import."
                 )
             elif not target.is_direct_download:
                 html_text = raw.decode("utf-8", errors="replace") if raw else ""
@@ -924,7 +1160,69 @@ class WebProvider(ModProvider):
                 note=note,
             )
 
-        # 4. Webpage bookmark-only tracking.
+        # 4. MTS / TSR public page metadata check (respects Cloudflare, sessions & wait timers)
+        if page_url:
+            page_target = parse_web_url(page_url)
+            if page_target.site_kind in {"mts", "tsr"}:
+                try:
+                    raw_html, _, _ = self._http_request(
+                        page_target.url,
+                        method="GET",
+                        accept="text/html, application/xhtml+xml;q=0.9, */*;q=0.1",
+                        read_body=True,
+                    )
+                    pmeta = extract_html_page_metadata(raw_html.decode("utf-8", errors="replace"))
+                    upd_marker = pmeta.get("updated_at")
+                    title = pmeta.get("title") or installed.name
+                    prev_marker = str(meta.get("page_updated_at") or installed.source_file_id or "")
+                    update_avail = bool(upd_marker and prev_marker and upd_marker != prev_marker)
+                    site_label = "Mod The Sims" if page_target.site_kind == "mts" else "The Sims Resource"
+                    note_parts = [f"{site_label}: {title}"]
+                    if upd_marker:
+                        note_parts.append(f"last updated {upd_marker}")
+                    if pmeta.get("thumbnail_url"):
+                        note_parts.append(f"thumb={pmeta['thumbnail_url']}")
+                    note_parts.append("use --open for browser handoff & import-downloads")
+                    return UpdateCheckResult(
+                        slug=installed.slug,
+                        provider=self.name,
+                        source_id=installed.source_id or "",
+                        installed_version=installed.version,
+                        installed_file_id=installed.source_file_id,
+                        update_available=update_avail,
+                        latest_file=RemoteFile(
+                            file_id=upd_marker or (installed.source_file_id or ""),
+                            display_name=title,
+                            file_name=str(file_pattern),
+                            file_date=upd_marker,
+                            download_url=None,
+                        ),
+                        manual_download_url=page_target.url,
+                        requires_manual_download=True,
+                        note=" · ".join(note_parts),
+                        changelog=pmeta.get("description"),
+                    )
+                except ProviderError as exc:
+                    # Respect Cloudflare / anti-bot / network failures transparently as browser handoff
+                    return UpdateCheckResult(
+                        slug=installed.slug,
+                        provider=self.name,
+                        source_id=installed.source_id or "",
+                        installed_version=installed.version,
+                        installed_file_id=installed.source_file_id,
+                        update_available=False,
+                        latest_file=RemoteFile(
+                            file_id=installed.source_file_id or "",
+                            display_name=installed.name,
+                            file_name=str(file_pattern),
+                            download_url=None,
+                        ),
+                        manual_download_url=page_target.url,
+                        requires_manual_download=True,
+                        note=f"{exc} — use `llamapkg update {installed.slug} --open` for browser handoff.",
+                    )
+
+        # 5. Webpage bookmark-only tracking.
         return UpdateCheckResult(
             slug=installed.slug,
             provider=self.name,

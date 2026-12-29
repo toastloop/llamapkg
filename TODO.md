@@ -35,9 +35,9 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 - [x] **SimFileShare (`simfileshare.net`):** Recognize `/download/<id>` and `/folder/<id>` URLs, inspect `Content-Disposition` & ETag headers for updates and direct downloads where allowed, with automatic `--open` browser handoff fallback.
 
 ### 4. Mod The Sims (MTS), The Sims Resource (TSR) & File Hosts
-- [ ] **Mod The Sims (`modthesims.info/d/<id>`):** URL parser, public last-updated/changelog metadata tracking, and `--open` browser handoff + `~/Downloads` auto-import (respects Cloudflare & session downloads).
-- [ ] **The Sims Resource (`thesimsresource.com/downloads/<id>`):** URL bookmarking, item metadata/thumbnail preview, and `--open` browser handoff + `~/Downloads` auto-import (respects wait timers & VIP gates).
-- [ ] **LoversLab, Google Drive, Dropbox, Mega & MediaFire:** Clean URL bookmarking, filename-pattern `~/Downloads` auto-import, optional direct `?dl=1` for public Dropbox links, and `--open` browser handoff.
+- [x] **Mod The Sims (`modthesims.info/d/<id>`):** URL parser, public last-updated/changelog metadata tracking, and `--open` browser handoff + `~/Downloads` auto-import (respects Cloudflare & session downloads).
+- [x] **The Sims Resource (`thesimsresource.com/downloads/<id>`):** URL bookmarking, item metadata/thumbnail preview, and `--open` browser handoff + `~/Downloads` auto-import (respects wait timers & VIP gates).
+- [x] **LoversLab, Google Drive, Dropbox, Mega & MediaFire:** Clean URL bookmarking, filename-pattern `~/Downloads` auto-import, optional direct `?dl=1` for public Dropbox links, and `--open` browser handoff.
 
 ---
 
