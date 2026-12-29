@@ -45,8 +45,12 @@
   </branding>
   <screenshots>
     <screenshot type="default">
-      <caption>LlamaPkg — cross-platform package manager for The Sims 4 mods, Tray items, and saves</caption>
-      <image>https://raw.githubusercontent.com/toastloop/llamapkg/main/assets/social-preview.png</image>
+      <caption>Visual Card Grid library with source badges, categories, and one-click mod toggles</caption>
+      <image>https://raw.githubusercontent.com/toastloop/llamapkg/main/assets/screenshots/mods-grid.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Doctor diagnostics, 3-Layer Security Scanner, DBPF conflict checker, and CC Bundler</caption>
+      <image>https://raw.githubusercontent.com/toastloop/llamapkg/main/assets/screenshots/doctor-diagnostics.png</image>
     </screenshot>
   </screenshots>
   <categories>
