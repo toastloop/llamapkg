@@ -306,6 +306,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 btn.set_active(True)
             elif self.stack is not None:
                 self.stack.set_visible_child_name(page_key)
+                if page_key == "logs":
+                    self._on_load_logs()
 
         def _shortcut_focus_search(self) -> None:
             cur = self.stack.get_visible_child_name() if self.stack else "mods"
@@ -463,6 +465,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 if btn.get_active() and self.stack is not None:
                     self.stack.set_visible_child_name(page_key)
                     self._set_status(f"Switched to {label_text} view.")
+                    if page_key == "logs":
+                        self._on_load_logs()
 
             return _cb
 
@@ -6421,6 +6425,8 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     self._render_log_result(self.controller.inspect_log(self._log_entries[idx].path))
                 except Exception as exc:
                     self._set_status(f"Error: {exc}")
+            elif not self._log_entries:
+                self._render_log_result(None)
 
         def _on_browse_log_file(self) -> None:
             dialog = Gtk.FileDialog(title="Select Sims 4 Exception or Crash Log")

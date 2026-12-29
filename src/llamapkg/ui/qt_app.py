@@ -6014,6 +6014,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(
             f"Switched to {tab_label} tab (Tab {index + 1} of {self.tabs.count()})."
         )
+        if index == 3:
+            self._on_inspect_logs()
 
     def _bind_shortcut(self, seq: str, handler: Callable[[], None]) -> None:
         sc = QtGui.QShortcut(QtGui.QKeySequence(seq), self)

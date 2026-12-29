@@ -779,10 +779,11 @@ class TestQt6OffscreenGUI(unittest.TestCase):
                     "<root><report><desyncdata>RuntimeError: second ui error</desyncdata></report></root>",
                     encoding="utf-8",
                 )
-                win._on_inspect_logs()
+                win.logs_output.clear()
+                win.tabs.setCurrentIndex(3)
                 self.assertEqual(win.log_file_combo.count(), 2)
-                win.log_file_combo.setCurrentIndex(0)
                 text0 = win.logs_output.toPlainText()
+                self.assertIn("Report #1:", text0)
                 win.log_file_combo.setCurrentIndex(1)
                 text1 = win.logs_output.toPlainText()
                 self.assertNotEqual(text0, text1)
