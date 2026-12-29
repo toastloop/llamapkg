@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - Fixed uploaded cover photos being lost when editing or renaming a mod (#6), preserved `load_priority` across slug renames, prevented Qt6 `EditModDialog` from triggering `Clear` on `Enter`, and persisted updated `deploy_mode` on `enable()`.
+- Fixed multiple Qt6 & GTK4 GUI bugs found during automated headless audit: GTK4 Quick Preview Lightbox crash on Mods (`_selected_dropdown_str`), `update_and_link_mod()` wiping existing categories when omitted, invalid Qt6 `QCheckBox:focus::indicator` QSS drawing focus borders on all unfocused checkboxes, invisible checkboxes inside Qt6 `QTableWidget`/`QListWidget` dialogs (`PackDisablerDialog`, `BisectStartDialog`, `CCBundlerDialog`, `DuplicatesDialog`, `HealthScanDialog`, `TrayCCInspectorDialog`), lingering empty-state labels and stretched cards in Qt6 Mods/Tray Card Grids, unescaped `&` button mnemonics (`CAS Mesh & Packs...`, `Inspect CC & Export...`, `Scan & Preview`), and cramped layouts in `EditModDialog`, `ShortcutsHelpDialog`, and `TrayInfoDialog`.
 - Fixed all 6 GitHub CodeQL alerts (Patreon ReDoS regex, strict hostname check, non-leaking secret masking, and CI workflow permissions).
 
 ## [0.1.0] - 2026-12-28

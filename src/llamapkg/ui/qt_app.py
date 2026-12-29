@@ -562,7 +562,7 @@ class ShortcutsHelpDialog(QtWidgets.QDialog):
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Keyboard Shortcuts & Accessibility — {__app_name__}")
-        self.resize(740, 560)
+        self.resize(940, 580)
         set_qt_a11y(
             self,
             name="Keyboard Shortcuts and Accessibility Help",
@@ -654,7 +654,7 @@ class EditModDialog(QtWidgets.QDialog):
         self.saved_mod: Any = None
 
         self.setWindowTitle(f"Edit & Link — {mod.name}")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(640)
 
         root = QtWidgets.QVBoxLayout(self)
         root.setSpacing(12)
@@ -714,6 +714,10 @@ class EditModDialog(QtWidgets.QDialog):
         self._clear_cover_requested = False
         self.cover_status_label = QtWidgets.QLabel(self._describe_cover())
         self.cover_status_label.setObjectName("BannerSubtitle")
+        self.cover_status_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
         cover_row.addWidget(self.cover_status_label, 1)
         btn_pick_cover = _make_btn(
             "Choose Image...",
@@ -2522,6 +2526,7 @@ class TrayInfoDialog(QtWidgets.QDialog):
         self.files_table = QtWidgets.QTableWidget(len(self.inspection.files), 4)
         self.files_table.setItemDelegate(_NoFocusDelegate(self.files_table))
         self.files_table.setAlternatingRowColors(True)
+        self.files_table.setWordWrap(False)
         self.files_table.verticalHeader().setVisible(False)
         self.files_table.verticalHeader().setDefaultSectionSize(30)
         self.files_table.setHorizontalHeaderLabels(["Type", "Filename", "Size", "Status"])
@@ -2577,7 +2582,7 @@ class TrayInfoDialog(QtWidgets.QDialog):
         bar.addWidget(btn_open_dir)
 
         btn_cc_exp = _make_btn(
-            "Inspect CC & Export...",
+            "Inspect CC && Export...",
             "conflicts",
             variant="primary",
             description="Scan Mods/ for Custom Content .package files used by this Tray item and export a shareable ZIP",
@@ -2859,7 +2864,7 @@ class CurseForgeMatchDialog(QtWidgets.QDialog):
         opts.addWidget(self.apply_cats_cb)
         opts.addStretch(1)
         self.btn_scan = _make_btn(
-            "Scan & Preview",
+            "Scan && Preview",
             "search",
             description="Fingerprint local mod files and preview matching CurseForge projects",
             shortcut="F5",
@@ -6324,10 +6329,19 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self._update_mods_batch_bar()
 
     def _rebuild_mods_grid(self, mods: list[Any]) -> None:
+        prev_rows = self.mods_grid_layout.rowCount()
+        prev_cols = self.mods_grid_layout.columnCount()
         while self.mods_grid_layout.count():
             child = self.mods_grid_layout.takeAt(0)
-            if child.widget() is not None:
-                child.widget().deleteLater()
+            w = child.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        for r in range(prev_rows + 2):
+            self.mods_grid_layout.setRowStretch(r, 0)
+        for c in range(max(prev_cols, 4)):
+            self.mods_grid_layout.setColumnStretch(c, 0)
         self._grid_cards.clear()
         self._grid_order = [m.slug for m in mods]
 
@@ -6350,6 +6364,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self._selected_grid_slugs = {self._selected_grid_slug}
 
         cols = max(2, min(4, max(1, (self.width() - 80) // 250)))
+        for c in range(cols):
+            self.mods_grid_layout.setColumnStretch(c, 1)
         for idx, mod in enumerate(mods):
             cover_path = self.controller.get_mod_cover_path(mod.slug)
             card = _ModCardWidget(
@@ -6958,10 +6974,19 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         self._update_tray_detail()
 
     def _rebuild_tray_grid(self, items: list[Any]) -> None:
+        prev_rows = self.tray_grid_layout.rowCount()
+        prev_cols = self.tray_grid_layout.columnCount()
         while self.tray_grid_layout.count():
             child = self.tray_grid_layout.takeAt(0)
-            if child.widget() is not None:
-                child.widget().deleteLater()
+            w = child.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        for r in range(prev_rows + 2):
+            self.tray_grid_layout.setRowStretch(r, 0)
+        for c in range(max(prev_cols, 4)):
+            self.tray_grid_layout.setColumnStretch(c, 0)
         self._tray_grid_cards.clear()
         self._tray_grid_order = [i.slug for i in items]
 
@@ -6984,6 +7009,8 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             self._selected_tray_grid_slugs = {self._selected_tray_grid_slug}
 
         cols = max(2, min(4, max(1, (self.width() - 80) // 250)))
+        for c in range(cols):
+            self.tray_grid_layout.setColumnStretch(c, 1)
         for idx, item in enumerate(items):
             cover_path = self.controller.get_tray_cover_path(item.slug)
             card = _TrayCardWidget(
@@ -7265,7 +7292,7 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
         bar.addWidget(btn_bundler)
 
         btn_cas_check = _make_btn(
-            "CAS Mesh & Packs...",
+            "CAS Mesh && Packs...",
             "warning",
             description="Scan CASP .package files for recolors missing their custom GEOM mesh and disabled/missing required packs",
         )

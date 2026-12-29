@@ -1039,6 +1039,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             except Exception:
                 pass
 
+        def _selected_dropdown_str(
+            self, dropdown: Any, choices: list[str], default: str = "all"
+        ) -> str:
+            if dropdown is None:
+                return default
+            idx = dropdown.get_selected()
+            return choices[idx] if 0 <= idx < len(choices) else default
+
         def _refresh_mods(self) -> None:
             while True:
                 row = self.mods_listbox.get_row_at_index(0)
@@ -1046,8 +1054,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     break
                 self.mods_listbox.remove(row)
 
-            cat_idx = self.cat_dropdown.get_selected()
-            cat = self._cat_choices[cat_idx] if 0 <= cat_idx < len(self._cat_choices) else "all"
+            cat = self._selected_dropdown_str(self.cat_dropdown, self._cat_choices, "all")
             if self.btn_en_all_label is not None and self.btn_dis_all_label is not None:
                 if cat == "all":
                     self.btn_en_all_label.set_label("Enable All")
@@ -1055,8 +1062,7 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                 else:
                     self.btn_en_all_label.set_label(f"Enable {cat}")
                     self.btn_dis_all_label.set_label(f"Disable {cat}")
-            st_idx = self.state_dropdown.get_selected()
-            state = self._state_choices[st_idx] if 0 <= st_idx < len(self._state_choices) else "all"
+            state = self._selected_dropdown_str(self.state_dropdown, self._state_choices, "all")
 
             mods = self.controller.list_mods(
                 search=self.search_entry.get_text(),

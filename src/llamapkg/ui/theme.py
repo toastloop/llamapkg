@@ -323,6 +323,28 @@ QListWidget::item:selected, QListWidget::item:selected:active, QListWidget::item
     color: {p['text_primary']};
 }}
 
+QAbstractItemView::indicator {{
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid {p['border_strong']};
+    background-color: {p['bg_input']};
+}}
+
+QAbstractItemView::indicator:hover {{
+    border-color: {p['emerald_light']};
+}}
+
+QAbstractItemView::indicator:checked {{
+    background-color: {p['emerald']};
+    border-color: {p['emerald_light']};
+}}
+
+QAbstractItemView::indicator:disabled {{
+    background-color: {p['bg_window']};
+    border-color: {p['border']};
+}}
+
 QHeaderView {{
     background-color: {p['bg_header']};
     border: none;
@@ -417,6 +439,8 @@ QCheckBox {{
     spacing: 6px;
     color: {p['text_primary']};
     padding: 2px 4px;
+    border: 1px solid transparent;
+    border-radius: 5px;
 }}
 
 QCheckBox:focus {{
@@ -436,7 +460,7 @@ QCheckBox::indicator:hover {{
     border-color: {p['emerald_light']};
 }}
 
-QCheckBox:focus::indicator {{
+QCheckBox::indicator:focus {{
     border: 2px solid {p['focus_ring']};
 }}
 

@@ -1576,5 +1576,191 @@ class TestMultiSelectAndBatchActions(unittest.TestCase):
                 app.processEvents()
 
 
+class TestGuiAuditRegressions(unittest.TestCase):
+    def test_ast_private_self_attributes_exist_in_qt_and_gtk_frontends(self) -> None:
+        import ast
+
+        repo_root = Path(__file__).resolve().parent.parent
+        for rel in ("src/llamapkg/ui/qt_app.py", "src/llamapkg/ui/gtk_app.py"):
+            src = (repo_root / rel).read_text(encoding="utf-8")
+            tree = ast.parse(src, rel)
+            missing: list[str] = []
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                defined: set[str] = set()
+                for sub in ast.walk(node):
+                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        defined.add(sub.name)
+                    elif isinstance(sub, ast.Assign):
+                        for t in sub.targets:
+                            if (
+                                isinstance(t, ast.Attribute)
+                                and isinstance(t.value, ast.Name)
+                                and t.value.id == "self"
+                            ):
+                                defined.add(t.attr)
+                    elif isinstance(sub, (ast.AnnAssign, ast.AugAssign)):
+                        t = sub.target
+                        if (
+                            isinstance(t, ast.Attribute)
+                            and isinstance(t.value, ast.Name)
+                            and t.value.id == "self"
+                        ):
+                            defined.add(t.attr)
+                for sub in ast.walk(node):
+                    if (
+                        isinstance(sub, ast.Attribute)
+                        and isinstance(sub.value, ast.Name)
+                        and sub.value.id == "self"
+                        and isinstance(sub.ctx, ast.Load)
+                        and sub.attr.startswith("_")
+                        and not sub.attr.startswith("__")
+                        and sub.attr not in defined
+                    ):
+                        missing.append(f"{rel}:{sub.lineno} {node.name}.self.{sub.attr}")
+            self.assertEqual(missing, [], msg=f"Undefined self.<attr> references: {missing}")
+
+    def test_qt_stylesheet_has_valid_checkbox_and_item_view_indicators(self) -> None:
+        qss = build_qt_stylesheet()
+        # Pseudo-state must come after ::indicator (QCheckBox:focus::indicator breaks Qt6 QSS)
+        self.assertNotIn("QCheckBox:focus::indicator", qss)
+        self.assertIn("QCheckBox::indicator:focus", qss)
+        # Table/list checkable indicators must be explicitly styled for dark backgrounds
+        self.assertIn("QAbstractItemView::indicator", qss)
+        self.assertIn("QAbstractItemView::indicator:checked", qss)
+
+    def test_update_and_link_mod_preserves_categories_when_omitted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = AppPaths(
+                config_dir=root / "cfg",
+                data_dir=root / "data",
+                cache_dir=root / "cache",
+            )
+            mods_dir = root / "The Sims 4" / "Mods"
+            mods_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            ctrl = LlamaPkgController(
+                paths=paths, config=AppConfig(mods_dir=mods_dir), explicit_mods_dir=mods_dir
+            )
+            pkg = root / "mccc.package"
+            pkg.write_bytes(b"pkg")
+            ctrl.add_mod(pkg, slug="mccc", category="utility,gameplay")
+
+            # Omitting both category and categories must preserve existing categories
+            updated = ctrl.update_and_link_mod("mccc", notes="Important note")
+            self.assertEqual(updated.categories, ["gameplay", "utility"])
+            self.assertEqual(updated.notes, "Important note")
+
+            # Passing explicit categories=[] clears categories intentionally
+            cleared = ctrl.update_and_link_mod("mccc", categories=[])
+            self.assertEqual(cleared.categories, [])
+
+    @unittest.skipUnless(probe_gui_toolkits().qt_available, "PyQt6 not installed")
+    def test_qt6_gui_audit_layout_mnemonics_and_grid_rebuild(self) -> None:
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6 import QtWidgets  # type: ignore[import-not-found]
+        from llamapkg.ui.qt_app import (
+            CurseForgeMatchDialog,
+            EditModDialog,
+            LlamaPkgQtWindow,
+            ShortcutsHelpDialog,
+            TrayInfoDialog,
+        )
+
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = AppPaths(
+                config_dir=root / "cfg",
+                data_dir=root / "data",
+                cache_dir=root / "cache",
+            )
+            mods_dir = root / "The Sims 4" / "Mods"
+            tray_dir = root / "The Sims 4" / "Tray"
+            mods_dir.mkdir(parents=True)
+            tray_dir.mkdir(parents=True)
+            (mods_dir / "Resource.cfg").write_text(STANDARD_RESOURCE_CFG, encoding="utf-8")
+            (tray_dir / "0x00000001!0x0011223344556677.trayitem").write_bytes(b"item")
+
+            ctrl = LlamaPkgController(
+                paths=paths,
+                config=AppConfig(mods_dir=mods_dir, tray_dir=tray_dir),
+                explicit_mods_dir=mods_dir,
+            )
+            pkg = root / "hair.package"
+            pkg.write_bytes(b"pkg")
+            ctrl.add_mod(pkg, slug="hair", category="cas")
+
+            win = LlamaPkgQtWindow(ctrl)
+            try:
+                win.resize(1280, 820)
+                win.show()
+                app.processEvents()
+
+                # Tray grid starts empty (placeholder label visible), then scanning must immediately
+                # remove the empty placeholder without ghost labels lingering behind cards.
+                win.tabs.setCurrentIndex(1)
+                app.processEvents()
+                win._on_scan_tray()
+                app.processEvents()
+                lingering_empty = [
+                    lbl.text()
+                    for lbl in win.tray_grid_container.findChildren(QtWidgets.QLabel)
+                    if "No Tray items tracked yet" in lbl.text()
+                ]
+                self.assertEqual(lingering_empty, [])
+
+                # Check no unescaped single '&' mnemonics on key buttons
+                win.tabs.setCurrentIndex(2)
+                app.processEvents()
+                for btn in win.findChildren(QtWidgets.QPushButton):
+                    txt = btn.text()
+                    if "&" in txt:
+                        self.assertNotRegex(
+                            txt,
+                            r"(?<!&)&(?!&)",
+                            msg=f"Unescaped single '&' mnemonic in button {txt!r}",
+                        )
+
+                # EditModDialog must be wide enough that Choose Image... is not cramped
+                edit_dlg = EditModDialog(ctrl, "hair", win)
+                edit_dlg.show()
+                app.processEvents()
+                for btn in edit_dlg.findChildren(QtWidgets.QPushButton):
+                    if btn.isVisible() and btn.text():
+                        self.assertGreaterEqual(
+                            btn.width() + 4,
+                            btn.sizeHint().width(),
+                            msg=f"EditModDialog button cramped: {btn.text()!r}",
+                        )
+                edit_dlg.close()
+
+                # Dialogs with previously broken single '&' mnemonics now escape '&&'
+                tray_slug = ctrl.list_tray_items()[0].slug
+                for dlg in (
+                    TrayInfoDialog(ctrl, tray_slug, win),
+                    CurseForgeMatchDialog(ctrl, win, auto_scan=False),
+                    ShortcutsHelpDialog(win),
+                ):
+                    dlg.show()
+                    app.processEvents()
+                    for btn in dlg.findChildren(QtWidgets.QPushButton):
+                        txt = btn.text()
+                        if "&" in txt:
+                            self.assertNotRegex(
+                                txt,
+                                r"(?<!&)&(?!&)",
+                                msg=f"Unescaped '&' in {type(dlg).__name__}: {txt!r}",
+                            )
+                    dlg.close()
+            finally:
+                win.close()
+                app.processEvents()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -807,11 +807,12 @@ class LlamaPkgController:
         elif target_name != existing.name:
             self.db.update_mod_details(active_slug, name=target_name)
 
-        norm_cats = (
-            parse_categories(categories)
-            if categories is not None
-            else parse_categories(category)
-        )
+        if categories is not None:
+            norm_cats = parse_categories(categories)
+        elif category is not None:
+            norm_cats = parse_categories(category)
+        else:
+            norm_cats = list(existing.categories)
         self.db.update_mod_details(
             active_slug,
             name=target_name,
