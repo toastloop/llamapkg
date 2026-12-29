@@ -89,7 +89,7 @@ jobs:
           rm -f dist-standard/SHA256SUMS.txt
 
       - name: Upload standard package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-standard
           path: dist-standard/*
@@ -122,7 +122,7 @@ jobs:
           rm -f dist-flatpak/SHA256SUMS.txt
 
       - name: Upload Flatpak artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-flatpak
           path: dist-flatpak/*.flatpak
@@ -155,7 +155,7 @@ jobs:
             "dist-snap/llamapkg_${{ inputs.version }}_amd64.snap"
 
       - name: Upload Snap artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-snap
           path: dist-snap/*.snap
@@ -192,7 +192,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-windows
           path: dist-windows/*
@@ -235,7 +235,7 @@ jobs:
           ./build-macos/dist/LlamaPkg.app/Contents/MacOS/LlamaPkg --version
 
       - name: Upload macOS universal2 DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-macos
           path: dist-macos/*.dmg
