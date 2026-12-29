@@ -1,8 +1,8 @@
 class Llamapkg < Formula
   desc "Unofficial Linux-native package manager for The Sims 4 mods, Tray items, and saves"
   homepage "https://github.com/toastloop/llamapkg"
-  url "https://github.com/toastloop/llamapkg/releases/download/v0.3.0/llamapkg-0.3.0-linux-any.tar.gz"
-  version "0.3.0"
+  url "https://github.com/toastloop/llamapkg/releases/download/v0.4.0/llamapkg-0.4.0-linux-any.tar.gz"
+  version "0.4.0"
   # Update sha256 from SHA256SUMS.txt on each release:
   # sha256 "<SHA256_OF_llamapkg-0.1.0-linux-any.tar.gz>"
   license "MIT"

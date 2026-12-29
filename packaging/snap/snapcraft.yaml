@@ -1,6 +1,6 @@
 name: llamapkg
 base: core24
-version: '0.3.0'
+version: '0.4.0'
 summary: Linux-native package manager for The Sims 4 mods, Tray items, and saves
 description: |
   LlamaPkg is an unofficial, fan-made, Linux-native package manager for

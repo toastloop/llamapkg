@@ -75,6 +75,18 @@
   </supports>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.4.0" date="2026-12-29">
+      <description>
+        <p>
+          Major feature release adding the Patch Compatibility Status Checker (community broken-mod
+          feeds), pure-Python CAS CC Batch Fixer with automatic rollback backups, Save-Linked
+          Profiles and Launch Presets, automatic Pre-Update Version Rollback, Right-Click Context
+          Menus, Light/Dark/System/High-Contrast Theme Switcher, Live Downloads Watcher banner,
+          Library Insights and Storage Breakdown, shareable creator-friendly .llamapack Mod
+          Collections, opt-in Self-Update notifications, and gettext i18n localization scaffolding.
+        </p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-29">
       <description>
         <p>
