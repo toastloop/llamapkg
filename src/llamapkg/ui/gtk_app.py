@@ -13,6 +13,8 @@ from typing import Any
 from llamapkg import __app_id__, __app_name__, __version__
 from llamapkg.archives import parse_categories
 from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS
+from llamapkg.packs import parse_pack_codes
+from llamapkg.profiles import ProfileSpec
 from llamapkg.ui import probe_gui_toolkits
 from llamapkg.ui.a11y import GUI_SHORTCUT_SECTIONS, announce_gtk, set_gtk_a11y
 from llamapkg.ui.controller import LlamaPkgController, format_size_bytes
@@ -7905,25 +7907,67 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     rbox.set_margin_top(6)
                     rbox.set_margin_bottom(6)
                     rbox.append(make_gtk_image("profiles", Gtk, Gdk, GLib, size=18))
+
+                    info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                    info_box.set_hexpand(True)
                     lbl = Gtk.Label(
                         label=f"{prof.name}  ({len(prof.enabled_mods)} mods)",
                         xalign=0.0,
                     )
-                    lbl.set_hexpand(True)
-                    rbox.append(lbl)
+                    info_box.append(lbl)
+                    sub_parts = prof.preset_badges()
+                    if prof.description:
+                        sub_parts.append(prof.description)
+                    if sub_parts:
+                        sub_lbl = Gtk.Label(label=" · ".join(sub_parts), xalign=0.0)
+                        sub_lbl.add_css_class("llamapkg-subtitle")
+                        sub_lbl.set_wrap(True)
+                        info_box.append(sub_lbl)
+                    rbox.append(info_box)
+
+                    btn_play = make_gtk_icon_button(
+                        "play",
+                        "Play",
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        css_class="llamapkg-primary",
+                        icon_size=14,
+                        accessible_label=f"Launch Sims 4 with profile {prof.name}",
+                        tooltip=f"Switch to '{prof.name}', apply its Save & Pack preset, and launch The Sims 4",
+                    )
+                    btn_play.connect("clicked", lambda _, n=prof.name: self._on_play_profile(n))
+                    rbox.append(btn_play)
+
                     btn_use = make_gtk_icon_button(
                         "check",
                         "Use",
                         Gtk,
                         Gdk,
                         GLib,
-                        css_class="llamapkg-primary",
                         icon_size=14,
                         accessible_label=f"Switch to profile {prof.name}",
-                        tooltip=f"Apply profile '{prof.name}' ({len(prof.enabled_mods)} mods)",
+                        tooltip=f"Apply profile '{prof.name}' ({len(prof.enabled_mods)} mods) without launching",
                     )
                     btn_use.connect("clicked", lambda _, n=prof.name: self._on_use_profile(n))
                     rbox.append(btn_use)
+
+                    btn_edit = make_gtk_icon_button(
+                        "edit",
+                        "",
+                        Gtk,
+                        Gdk,
+                        GLib,
+                        icon_size=14,
+                        accessible_label=f"Edit launch preset for {prof.name}",
+                        tooltip=f"Edit linked Save slot, Pack Disabler preset, and launch options for '{prof.name}'",
+                    )
+                    btn_edit.connect(
+                        "clicked",
+                        lambda _, p=prof: self._on_save_profile_dialog(edit_profile=p),
+                    )
+                    rbox.append(btn_edit)
+
                     btn_del = make_gtk_icon_button(
                         "trash",
                         "",
@@ -7970,6 +8014,14 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             except Exception as exc:
                 self._set_status(f"Error: {exc}")
 
+        def _on_play_profile(self, name: str) -> None:
+            try:
+                res = self.controller.launch_profile(name)
+                self._refresh_all()
+                self._set_status(res.message)
+            except Exception as exc:
+                self._set_status(f"Error: {exc}")
+
         def _on_del_profile(self, name: str) -> None:
             try:
                 self.controller.delete_profile(name)
@@ -7978,27 +8030,118 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
             except Exception as exc:
                 self._set_status(f"Error: {exc}")
 
-        def _on_save_profile_dialog(self) -> None:
+        def _on_save_profile_dialog(self, edit_profile: ProfileSpec | None = None) -> None:
+            is_edit = edit_profile is not None
             dlg = Gtk.Window(
-                title=f"Save Mod Profile — {__app_name__}",
+                title=(
+                    f"Edit Launch Preset — {edit_profile.name}"
+                    if edit_profile is not None
+                    else f"Save Mod Profile & Launch Preset — {__app_name__}"
+                ),
                 transient_for=self.window,
                 modal=True,
             )
-            dlg.set_default_size(420, 180)
-            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            dlg.set_default_size(500, 420)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             outer.set_margin_start(16)
             outer.set_margin_end(16)
             outer.set_margin_top(14)
             outer.set_margin_bottom(14)
 
             name_entry = Gtk.Entry()
-            name_entry.set_placeholder_text("Profile name (e.g. pre-patch, realism, building)")
+            name_entry.set_placeholder_text("Profile name (e.g. legacy, medieval, build-mode)")
+            if edit_profile is not None:
+                name_entry.set_text(edit_profile.name)
+                name_entry.set_editable(False)
+                name_entry.set_sensitive(False)
             desc_entry = Gtk.Entry()
             desc_entry.set_placeholder_text("Optional short description")
+            if edit_profile is not None and edit_profile.description:
+                desc_entry.set_text(edit_profile.description)
             outer.append(Gtk.Label(label="Profile Name:", xalign=0.0))
             outer.append(name_entry)
             outer.append(Gtk.Label(label="Description (optional):", xalign=0.0))
             outer.append(desc_entry)
+
+            # Linked Save Slot dropdown
+            slot_values: list[str] = [""]
+            slot_labels: list[str] = ["(None — not linked to a save slot)"]
+            seen_slots: set[str] = set()
+            for slot in self.controller.list_save_slots():
+                slot_values.append(slot.filename)
+                slot_labels.append(
+                    f"{slot.filename} ({format_size_bytes(slot.size_bytes)}, {slot.modified_at[:10]})"
+                )
+                seen_slots.add(slot.filename)
+            if (
+                edit_profile is not None
+                and edit_profile.linked_save_slot
+                and edit_profile.linked_save_slot not in seen_slots
+            ):
+                slot_values.append(edit_profile.linked_save_slot)
+                slot_labels.append(f"{edit_profile.linked_save_slot} (not currently in saves/)")
+
+            save_dd = Gtk.DropDown.new_from_strings(slot_labels)
+            if edit_profile is not None and edit_profile.linked_save_slot in slot_values:
+                save_dd.set_selected(slot_values.index(edit_profile.linked_save_slot))
+            outer.append(Gtk.Label(label="Linked Sims 4 Save Slot:", xalign=0.0))
+            outer.append(save_dd)
+
+            save_label_entry = Gtk.Entry()
+            save_label_entry.set_placeholder_text("Optional save label (e.g. Legacy Save, Medieval World)")
+            if edit_profile is not None and edit_profile.linked_save_label:
+                save_label_entry.set_text(edit_profile.linked_save_label)
+            outer.append(Gtk.Label(label="Save Label (optional):", xalign=0.0))
+            outer.append(save_label_entry)
+
+            # Pack Disabler Preset
+            cur_disabled = self.controller.get_disabled_packs()
+            cur_hint = (
+                f" ({len(cur_disabled)} disabled)"
+                if cur_disabled
+                else " (0 disabled)"
+            )
+            pack_modes = ["inherit", "all", "current", "custom"]
+            pack_labels = [
+                "Inherit Global Pack Disabler",
+                "All Packs Enabled (ignore global)",
+                f"Use Current Disabled Packs{cur_hint}",
+                "Custom Pack Codes...",
+            ]
+            pack_dd = Gtk.DropDown.new_from_strings(pack_labels)
+            packs_entry = Gtk.Entry()
+            packs_entry.set_placeholder_text("Comma-separated pack codes (e.g. EP09, GP09, SP18)")
+            if edit_profile is not None:
+                if edit_profile.disabled_packs is None:
+                    pack_dd.set_selected(0)
+                elif not edit_profile.disabled_packs:
+                    pack_dd.set_selected(1)
+                else:
+                    pack_dd.set_selected(3)
+                    packs_entry.set_text(", ".join(edit_profile.disabled_packs))
+
+            def _sync_packs(*_: Any) -> None:
+                idx = pack_dd.get_selected()
+                mode = pack_modes[idx] if 0 <= idx < len(pack_modes) else "inherit"
+                packs_entry.set_sensitive(mode == "custom")
+
+            pack_dd.connect("notify::selected", _sync_packs)
+            _sync_packs()
+            outer.append(Gtk.Label(label="Pack Disabler Preset:", xalign=0.0))
+            outer.append(pack_dd)
+            outer.append(packs_entry)
+
+            chk_cache = Gtk.CheckButton(label="Clear stale localthumbcache.package on launch")
+            chk_cache.set_active(
+                edit_profile.clear_cache_on_launch if edit_profile is not None else True
+            )
+            outer.append(chk_cache)
+
+            chk_backup = Gtk.CheckButton(label="Automatically back up The Sims 4/saves/ before launch")
+            chk_backup.set_active(
+                edit_profile.backup_save_on_launch if edit_profile is not None else False
+            )
+            outer.append(chk_backup)
 
             err_lbl = Gtk.Label(xalign=0.0)
             err_lbl.add_css_class("llamapkg-subtitle")
@@ -8014,12 +8157,12 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
 
             btn_ok = make_gtk_icon_button(
                 "save",
-                "Save Profile",
+                "Save Preset" if is_edit else "Save Profile",
                 Gtk,
                 Gdk,
                 GLib,
                 css_class="llamapkg-primary",
-                tooltip="Save the currently enabled mods under this profile name",
+                tooltip="Save the profile and its Save & Pack launch preset settings",
             )
             self._attach_esc_close(dlg)
 
@@ -8029,13 +8172,54 @@ def run_gtk_gui(controller: LlamaPkgController) -> int:
                     err_lbl.set_label("Enter a profile name.")
                     return
                 try:
-                    spec = self.controller.save_profile(
-                        raw_name,
-                        description=desc_entry.get_text().strip() or None,
+                    slot_idx = save_dd.get_selected()
+                    save_slot = (
+                        slot_values[slot_idx]
+                        if 0 <= slot_idx < len(slot_values) and slot_values[slot_idx]
+                        else None
                     )
+                    save_label = save_label_entry.get_text().strip() or None
+                    p_idx = pack_dd.get_selected()
+                    p_mode = pack_modes[p_idx] if 0 <= p_idx < len(pack_modes) else "inherit"
+                    if p_mode == "inherit":
+                        packs: list[str] | None = None
+                    elif p_mode == "all":
+                        packs = []
+                    elif p_mode == "current":
+                        packs = self.controller.get_disabled_packs()
+                    else:
+                        raw_codes = packs_entry.get_text().strip()
+                        packs = parse_pack_codes(raw_codes) if raw_codes else []
+
+                    desc = desc_entry.get_text().strip() or None
+                    clear_cache = bool(chk_cache.get_active())
+                    backup_save = bool(chk_backup.get_active())
+
+                    if edit_profile is not None:
+                        spec = self.controller.update_profile_preset(
+                            edit_profile.name,
+                            description=desc,
+                            linked_save_slot=save_slot,
+                            linked_save_label=save_label,
+                            disabled_packs=packs,
+                            clear_cache_on_launch=clear_cache,
+                            backup_save_on_launch=backup_save,
+                        )
+                        status_msg = f"Updated launch preset for profile {spec.name!r}."
+                    else:
+                        spec = self.controller.save_profile(
+                            raw_name,
+                            description=desc,
+                            linked_save_slot=save_slot,
+                            linked_save_label=save_label,
+                            disabled_packs=packs,
+                            clear_cache_on_launch=clear_cache,
+                            backup_save_on_launch=backup_save,
+                        )
+                        status_msg = f"Saved profile {spec.name!r} ({len(spec.enabled_mods)} mods)."
                     dlg.close()
                     self._refresh_all()
-                    self._set_status(f"Saved profile {spec.name!r} ({len(spec.enabled_mods)} mods).")
+                    self._set_status(status_msg)
                 except Exception as exc:
                     err_lbl.set_label(f"Error: {exc}")
 

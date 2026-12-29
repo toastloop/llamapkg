@@ -18,47 +18,151 @@ from llamapkg.bisect import load_bisect_state
 from llamapkg.config import AppConfig, AppPaths
 from llamapkg.db import Database, utc_now_iso
 from llamapkg.installer import LlamaPkgError, ModManager
+from llamapkg.launcher import LaunchResult, launch_sims4
 from llamapkg.models import DEFAULT_LOAD_PRIORITY, ModRecord
+from llamapkg.packs import load_disabled_packs, parse_pack_codes
+from llamapkg.saves import SaveBackupRecord, create_save_backup, list_save_slots
 
-PROFILE_SCHEMA_VERSION = 1
+PROFILE_SCHEMA_VERSION = 2
 LOCKFILE_SCHEMA_VERSION = 1
+
+_UNSET: Any = object()
 
 
 class ProfileError(LlamaPkgError):
     """Raised when a profile or lockfile operation fails."""
 
 
+def _normalize_save_slot(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    if not cleaned:
+        return None
+    return Path(cleaned).name
+
+
+def _normalize_profile_packs(raw: Any) -> list[str] | None:
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        if not raw.strip():
+            return []
+        return parse_pack_codes(raw)
+    if isinstance(raw, (list, tuple, set)):
+        items = [str(x).strip() for x in raw if str(x).strip()]
+        return parse_pack_codes(items) if items else []
+    raise ProfileError(f"Invalid disabled_packs value: {raw!r}")
+
+
 @dataclass(slots=True)
 class ProfileSpec:
-    """A named loadout recording which installed mod slugs should be enabled."""
+    """A named loadout recording enabled mod slugs plus optional Save & Pack launch preset settings."""
 
     name: str
     enabled_mods: list[str]
     created_at: str
     updated_at: str
     description: str | None = None
+    linked_save_slot: str | None = None
+    linked_save_label: str | None = None
+    disabled_packs: list[str] | None = None
+    clear_cache_on_launch: bool = True
+    backup_save_on_launch: bool = False
     schema_version: int = PROFILE_SCHEMA_VERSION
 
+    @property
+    def save_display_name(self) -> str | None:
+        if not self.linked_save_slot:
+            return None
+        if self.linked_save_label:
+            return f"{self.linked_save_label} ({self.linked_save_slot})"
+        return self.linked_save_slot
+
+    def preset_badges(self) -> list[str]:
+        """Short human-readable badges describing save/pack/launch preset links."""
+        badges: list[str] = []
+        if self.linked_save_slot:
+            badges.append(f"Save: {self.save_display_name}")
+        if self.disabled_packs is not None:
+            if not self.disabled_packs:
+                badges.append("Packs: All Enabled")
+            else:
+                preview = ", ".join(self.disabled_packs[:3])
+                more = f" +{len(self.disabled_packs) - 3}" if len(self.disabled_packs) > 3 else ""
+                badges.append(f"Packs: -{len(self.disabled_packs)} ({preview}{more})")
+        if self.backup_save_on_launch:
+            badges.append("Auto-Backup Saves")
+        if not self.clear_cache_on_launch:
+            badges.append("Keep Cache")
+        return badges
+
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": self.schema_version,
             "name": self.name,
             "description": self.description,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "enabled_mods": list(self.enabled_mods),
+            "linked_save_slot": self.linked_save_slot,
+            "linked_save_label": self.linked_save_label,
+            "disabled_packs": list(self.disabled_packs) if self.disabled_packs is not None else None,
+            "clear_cache_on_launch": bool(self.clear_cache_on_launch),
+            "backup_save_on_launch": bool(self.backup_save_on_launch),
         }
+        return payload
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> ProfileSpec:
+        raw_packs = raw.get("disabled_packs")
+        packs: list[str] | None = None
+        if raw_packs is not None:
+            try:
+                packs = _normalize_profile_packs(raw_packs)
+            except (ValueError, ProfileError):
+                packs = None
+        raw_label = raw.get("linked_save_label")
+        label = str(raw_label).strip() or None if raw_label else None
         return cls(
-            schema_version=int(raw.get("schema_version", PROFILE_SCHEMA_VERSION)),
+            schema_version=int(raw.get("schema_version", 1)),
             name=str(raw["name"]),
-            description=raw.get("description") or None,
+            description=str(raw["description"]).strip() or None if raw.get("description") else None,
             created_at=str(raw.get("created_at") or utc_now_iso()),
             updated_at=str(raw.get("updated_at") or utc_now_iso()),
             enabled_mods=sorted({str(s) for s in (raw.get("enabled_mods") or [])}),
+            linked_save_slot=_normalize_save_slot(raw.get("linked_save_slot")),
+            linked_save_label=label,
+            disabled_packs=packs,
+            clear_cache_on_launch=bool(raw.get("clear_cache_on_launch", True)),
+            backup_save_on_launch=bool(raw.get("backup_save_on_launch", False)),
         )
+
+
+@dataclass(slots=True)
+class ProfileLaunchResult:
+    """Outcome of a one-shot save-linked profile switch + optional save backup + Sims 4 launch."""
+
+    profile: ProfileSpec
+    applied: ProfileApplyResult
+    launch: LaunchResult
+    effective_disabled_packs: list[str] = field(default_factory=list)
+    packs_source: str = "global"  # "profile" | "global" | "disabled"
+    save_slot_exists: bool | None = None
+    backup_record: SaveBackupRecord | None = None
+    message: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "profile": self.profile.to_dict(),
+            "applied": self.applied.to_dict(),
+            "launch": self.launch.to_dict(),
+            "effective_disabled_packs": list(self.effective_disabled_packs),
+            "packs_source": self.packs_source,
+            "save_slot_exists": self.save_slot_exists,
+            "backup_record": self.backup_record.to_dict() if self.backup_record else None,
+            "message": self.message,
+        }
 
 
 @dataclass(slots=True)
@@ -260,20 +364,25 @@ def save_profile(
     description: str | None = None,
     empty: bool = False,
     enabled_mods: list[str] | None = None,
+    linked_save_slot: Any = _UNSET,
+    linked_save_label: Any = _UNSET,
+    disabled_packs: Any = _UNSET,
+    clear_cache_on_launch: bool | None = None,
+    backup_save_on_launch: bool | None = None,
 ) -> ProfileSpec:
-    """Save the currently enabled mod set (or an explicit/empty set) as a named profile."""
+    """Save the currently enabled mod set (or an explicit/empty set) and optional launch preset as a named profile."""
     slug = normalize_slug(name)
     target = _profile_path(paths, slug)
     now = utc_now_iso()
-    created_at = now
-    existing_desc: str | None = None
+    prev: ProfileSpec | None = None
     if target.is_file():
         try:
             prev = load_profile(paths, slug)
-            created_at = prev.created_at
-            existing_desc = prev.description
         except ProfileError:
-            pass
+            prev = None
+
+    created_at = prev.created_at if prev is not None else now
+    existing_desc = prev.description if prev is not None else None
 
     if enabled_mods is not None:
         resolved_mods = sorted({normalize_slug(s) for s in enabled_mods if str(s).strip()})
@@ -281,14 +390,116 @@ def save_profile(
         resolved_mods = []
     else:
         resolved_mods = sorted(m.slug for m in db.list_mods(enabled=True))
+
+    if linked_save_slot is _UNSET:
+        resolved_save_slot = prev.linked_save_slot if prev is not None else None
+    else:
+        resolved_save_slot = _normalize_save_slot(linked_save_slot)
+
+    if linked_save_label is _UNSET:
+        resolved_save_label = prev.linked_save_label if prev is not None else None
+    else:
+        resolved_save_label = str(linked_save_label).strip() or None if linked_save_label else None
+    if not resolved_save_slot:
+        resolved_save_label = None
+
+    if disabled_packs is _UNSET:
+        resolved_packs = prev.disabled_packs if prev is not None else None
+    else:
+        try:
+            resolved_packs = _normalize_profile_packs(disabled_packs)
+        except ValueError as exc:
+            raise ProfileError(str(exc)) from exc
+
+    resolved_clear_cache = (
+        bool(clear_cache_on_launch)
+        if clear_cache_on_launch is not None
+        else (prev.clear_cache_on_launch if prev is not None else True)
+    )
+    resolved_backup = (
+        bool(backup_save_on_launch)
+        if backup_save_on_launch is not None
+        else (prev.backup_save_on_launch if prev is not None else False)
+    )
+
     spec = ProfileSpec(
         name=slug,
         enabled_mods=resolved_mods,
         created_at=created_at,
         updated_at=now,
         description=description if description is not None else existing_desc,
+        linked_save_slot=resolved_save_slot,
+        linked_save_label=resolved_save_label,
+        disabled_packs=resolved_packs,
+        clear_cache_on_launch=resolved_clear_cache,
+        backup_save_on_launch=resolved_backup,
+        schema_version=PROFILE_SCHEMA_VERSION,
     )
     _atomic_write_json(target, spec.to_dict())
+    return spec
+
+
+def update_profile_preset(
+    *,
+    paths: AppPaths,
+    name: str,
+    description: Any = _UNSET,
+    linked_save_slot: Any = _UNSET,
+    linked_save_label: Any = _UNSET,
+    disabled_packs: Any = _UNSET,
+    clear_cache_on_launch: bool | None = None,
+    backup_save_on_launch: bool | None = None,
+) -> ProfileSpec:
+    """Update save-link, pack-disabler, and launch options on an existing profile without altering its mods."""
+    prev = load_profile(paths, name)
+    resolved_desc = (
+        prev.description
+        if description is _UNSET
+        else (str(description).strip() or None if description else None)
+    )
+    resolved_save_slot = (
+        prev.linked_save_slot
+        if linked_save_slot is _UNSET
+        else _normalize_save_slot(linked_save_slot)
+    )
+    resolved_save_label = (
+        prev.linked_save_label
+        if linked_save_label is _UNSET
+        else (str(linked_save_label).strip() or None if linked_save_label else None)
+    )
+    if not resolved_save_slot:
+        resolved_save_label = None
+
+    if disabled_packs is _UNSET:
+        resolved_packs = prev.disabled_packs
+    else:
+        try:
+            resolved_packs = _normalize_profile_packs(disabled_packs)
+        except ValueError as exc:
+            raise ProfileError(str(exc)) from exc
+
+    spec = ProfileSpec(
+        name=prev.name,
+        enabled_mods=list(prev.enabled_mods),
+        created_at=prev.created_at,
+        updated_at=utc_now_iso(),
+        description=resolved_desc,
+        linked_save_slot=resolved_save_slot,
+        linked_save_label=resolved_save_label,
+        disabled_packs=resolved_packs,
+        clear_cache_on_launch=(
+            bool(clear_cache_on_launch)
+            if clear_cache_on_launch is not None
+            else prev.clear_cache_on_launch
+        ),
+        backup_save_on_launch=(
+            bool(backup_save_on_launch)
+            if backup_save_on_launch is not None
+            else prev.backup_save_on_launch
+        ),
+        schema_version=PROFILE_SCHEMA_VERSION,
+    )
+    _atomic_write_json(_profile_path(paths, prev.name), spec.to_dict())
     return spec
 
 
@@ -361,6 +572,130 @@ def use_profile(
         disabled_now=disabled_now,
         missing_mods=missing,
         cache_cleared=cache_cleared,
+    )
+
+
+def launch_with_profile(
+    *,
+    paths: AppPaths,
+    config: AppConfig,
+    db: Database,
+    mods_dir: Path,
+    name: str,
+    game_data_dir: Path | None = None,
+    clear_cache: bool | None = None,
+    force_clear_cache: bool = False,
+    apply_disabled_packs: bool = True,
+    backup_save: bool | None = None,
+    extra_args: list[str] | None = None,
+    force: bool = False,
+    dry_run: bool = False,
+) -> ProfileLaunchResult:
+    """Switch to a saved profile, apply its Pack Disabler & Save preset, and launch The Sims 4."""
+    if load_bisect_state(paths) is not None:
+        raise ProfileError(
+            "Cannot launch a profile while a 50/50 bisect session is active. "
+            "Run `llamapkg bisect reset` first."
+        )
+
+    spec = load_profile(paths, name)
+    gdir = game_data_dir or (mods_dir.parent if mods_dir.name.lower() == "mods" else None)
+
+    effective_clear_cache = spec.clear_cache_on_launch if clear_cache is None else bool(clear_cache)
+    effective_backup = spec.backup_save_on_launch if backup_save is None else bool(backup_save)
+
+    if not apply_disabled_packs:
+        effective_packs: list[str] = []
+        packs_source = "disabled"
+    elif spec.disabled_packs is not None:
+        effective_packs = list(spec.disabled_packs)
+        packs_source = "profile"
+    else:
+        effective_packs = load_disabled_packs(paths)
+        packs_source = "global"
+
+    saves_dir = gdir / "saves" if gdir is not None else None
+    save_slot_exists: bool | None = None
+    if spec.linked_save_slot and saves_dir is not None:
+        save_slot_exists = (saves_dir / spec.linked_save_slot).is_file()
+
+    if dry_run:
+        desired = {s.lower() for s in spec.enabled_mods}
+        installed = db.list_mods()
+        installed_by_lower = {m.slug.lower(): m for m in installed}
+        missing = [s for s in spec.enabled_mods if s.lower() not in installed_by_lower]
+        enabled_now = [m.slug for m in installed if m.slug.lower() in desired and not m.enabled]
+        disabled_now = [m.slug for m in installed if m.slug.lower() not in desired and m.enabled]
+        applied = ProfileApplyResult(
+            profile=spec,
+            enabled_now=enabled_now,
+            disabled_now=disabled_now,
+            missing_mods=missing,
+            cache_cleared=False,
+        )
+    else:
+        applied = use_profile(
+            paths=paths,
+            config=config,
+            db=db,
+            mods_dir=mods_dir,
+            name=spec.name,
+            game_data_dir=gdir,
+            clear_cache=effective_clear_cache,
+            force=force,
+        )
+
+    backup_record: SaveBackupRecord | None = None
+    if effective_backup and not dry_run and saves_dir is not None and saves_dir.is_dir():
+        if list_save_slots(saves_dir):
+            backup_record = create_save_backup(
+                saves_dir,
+                paths=paths,
+                label=f"pre-launch-{spec.name}",
+            )
+
+    launch = launch_sims4(
+        paths=paths,
+        mods_dir=mods_dir,
+        game_data_dir=gdir,
+        clear_stale_cache=effective_clear_cache,
+        force_clear_cache=force_clear_cache,
+        apply_disabled_packs=apply_disabled_packs,
+        disabled_packs_override=effective_packs,
+        extra_args=extra_args,
+        dry_run=dry_run,
+    )
+
+    notes: list[str] = []
+    if spec.linked_save_slot:
+        save_tag = spec.save_display_name or spec.linked_save_slot
+        if save_slot_exists is False:
+            notes.append(f"linked save {save_tag} not found in saves/")
+        else:
+            notes.append(f"save {save_tag}")
+    if backup_record is not None:
+        notes.append(f"backed up saves ({backup_record.backup_id})")
+    elif effective_backup and dry_run:
+        notes.append("would back up saves")
+    if applied.missing_mods:
+        notes.append(f"{len(applied.missing_mods)} missing mod(s)")
+
+    prefix = f"Dry-run profile {spec.name!r}" if dry_run else f"Profile {spec.name!r}"
+    extra_str = f" [{'; '.join(notes)}]" if notes else ""
+    message = (
+        f"{prefix} (+{len(applied.enabled_now)}/-{len(applied.disabled_now)} mods){extra_str}: "
+        f"{launch.message}"
+    )
+
+    return ProfileLaunchResult(
+        profile=spec,
+        applied=applied,
+        launch=launch,
+        effective_disabled_packs=effective_packs,
+        packs_source=packs_source,
+        save_slot_exists=save_slot_exists,
+        backup_record=backup_record,
+        message=message,
     )
 
 

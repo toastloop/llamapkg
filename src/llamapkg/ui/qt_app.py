@@ -13,6 +13,8 @@ from typing import Any
 from llamapkg import __app_id__, __app_name__, __version__
 from llamapkg.archives import parse_categories
 from llamapkg.config import VALID_DEPLOY_MODES, VALID_GUI_TOOLKITS
+from llamapkg.packs import parse_pack_codes
+from llamapkg.profiles import ProfileSpec
 from llamapkg.ui import probe_gui_toolkits
 from llamapkg.ui.a11y import GUI_SHORTCUT_SECTIONS, set_qt_a11y, strip_mnemonic
 from llamapkg.ui.controller import LlamaPkgController, format_size_bytes
@@ -619,6 +621,254 @@ class BatchProfileDialog(QtWidgets.QDialog):
             self.saved_profile = self.controller.batch_save_to_profile(
                 self.slugs, name, mode=mode
             )
+            self.accept()
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
+
+
+class ProfilePresetDialog(QtWidgets.QDialog):
+    """Modal dialog to create a mod profile or edit its Save-Linked Launch Preset."""
+
+    def __init__(
+        self,
+        controller: LlamaPkgController,
+        parent: QtWidgets.QWidget | None = None,
+        *,
+        edit_profile: ProfileSpec | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.edit_profile = edit_profile
+        self.saved_profile: ProfileSpec | None = None
+        is_edit = edit_profile is not None
+
+        title = (
+            f"Edit Launch Preset — {edit_profile.name}"
+            if edit_profile is not None
+            else f"Save Mod Profile & Launch Preset — {__app_name__}"
+        )
+        self.setWindowTitle(title)
+        self.resize(540, 390)
+        set_qt_a11y(
+            self,
+            name="Save or Edit Profile Launch Preset",
+            description="Configure a profile name, linked Sims 4 save slot, pack disabler preset, and launch options",
+        )
+
+        root = QtWidgets.QVBoxLayout(self)
+        root.setSpacing(10)
+
+        intro_text = (
+            "Tie a Sims 4 Save slot, Pack Disabler override, and launch options to this profile so "
+            "one click switches mods, applies -disablepacks, clears stale cache, and launches the game."
+            if is_edit
+            else "Save your currently enabled mods as a reusable profile, optionally linked to a specific "
+            "Sims 4 Save slot and Pack Disabler preset."
+        )
+        intro = QtWidgets.QLabel(intro_text)
+        intro.setObjectName("BannerSubtitle")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        form = QtWidgets.QFormLayout()
+        form.setSpacing(8)
+
+        self.name_edit = QtWidgets.QLineEdit()
+        self.name_edit.setPlaceholderText("Profile name (e.g. legacy, medieval, build-mode)")
+        if edit_profile is not None:
+            self.name_edit.setText(edit_profile.name)
+            self.name_edit.setReadOnly(True)
+        set_qt_a11y(
+            self.name_edit,
+            name="Profile name",
+            description="Name of the mod profile",
+        )
+        form.addRow("Profile Name:", self.name_edit)
+
+        self.desc_edit = QtWidgets.QLineEdit()
+        self.desc_edit.setPlaceholderText("Optional short description")
+        if edit_profile is not None and edit_profile.description:
+            self.desc_edit.setText(edit_profile.description)
+        set_qt_a11y(
+            self.desc_edit,
+            name="Profile description",
+            description="Optional short description for this profile",
+        )
+        form.addRow("Description:", self.desc_edit)
+
+        self.save_slot_combo = QtWidgets.QComboBox()
+        self.save_slot_combo.addItem("(None — not linked to a save slot)", "")
+        discovered_slots = controller.list_save_slots()
+        seen_slots: set[str] = set()
+        for slot in discovered_slots:
+            size_txt = format_size_bytes(slot.size_bytes)
+            date_txt = slot.modified_at[:10]
+            self.save_slot_combo.addItem(f"{slot.filename}  ({size_txt}, {date_txt})", slot.filename)
+            seen_slots.add(slot.filename)
+        if (
+            edit_profile is not None
+            and edit_profile.linked_save_slot
+            and edit_profile.linked_save_slot not in seen_slots
+        ):
+            self.save_slot_combo.addItem(
+                f"{edit_profile.linked_save_slot}  (not currently in saves/)",
+                edit_profile.linked_save_slot,
+            )
+        if edit_profile is not None and edit_profile.linked_save_slot:
+            idx = self.save_slot_combo.findData(edit_profile.linked_save_slot)
+            if idx >= 0:
+                self.save_slot_combo.setCurrentIndex(idx)
+        set_qt_a11y(
+            self.save_slot_combo,
+            name="Linked Sims 4 save slot",
+            description="Optional Sims 4 save file associated with this mod profile",
+        )
+        form.addRow("Linked Save Slot:", self.save_slot_combo)
+
+        self.save_label_edit = QtWidgets.QLineEdit()
+        self.save_label_edit.setPlaceholderText("Optional save label (e.g. Legacy Save, Medieval World)")
+        if edit_profile is not None and edit_profile.linked_save_label:
+            self.save_label_edit.setText(edit_profile.linked_save_label)
+        set_qt_a11y(
+            self.save_label_edit,
+            name="Linked save label",
+            description="Optional friendly display name for the linked save slot",
+        )
+        form.addRow("Save Label:", self.save_label_edit)
+
+        current_disabled = controller.get_disabled_packs()
+        cur_summary = (
+            f" ({len(current_disabled)} disabled: {', '.join(current_disabled[:3])}"
+            f"{'…' if len(current_disabled) > 3 else ''})"
+            if current_disabled
+            else " (currently 0 disabled)"
+        )
+        self.packs_mode_combo = QtWidgets.QComboBox()
+        self.packs_mode_combo.addItem("Inherit Global Pack Disabler", "inherit")
+        self.packs_mode_combo.addItem("All Packs Enabled (ignore global)", "all")
+        self.packs_mode_combo.addItem(f"Use Current Disabled Packs{cur_summary}", "current")
+        self.packs_mode_combo.addItem("Custom Pack Codes...", "custom")
+        set_qt_a11y(
+            self.packs_mode_combo,
+            name="Pack Disabler preset mode",
+            description="Choose whether this profile inherits global disabled packs or overrides -disablepacks on launch",
+        )
+        form.addRow("Pack Disabler Preset:", self.packs_mode_combo)
+
+        self.packs_custom_edit = QtWidgets.QLineEdit()
+        self.packs_custom_edit.setPlaceholderText("Comma-separated pack codes (e.g. EP09, GP09, SP18)")
+        set_qt_a11y(
+            self.packs_custom_edit,
+            name="Custom disabled pack codes",
+            description="Comma-separated Sims 4 pack codes to disable when launching this profile",
+        )
+        form.addRow("Custom Pack Codes:", self.packs_custom_edit)
+
+        if edit_profile is not None:
+            if edit_profile.disabled_packs is None:
+                self.packs_mode_combo.setCurrentIndex(0)
+            elif not edit_profile.disabled_packs:
+                self.packs_mode_combo.setCurrentIndex(1)
+            else:
+                self.packs_mode_combo.setCurrentIndex(3)
+                self.packs_custom_edit.setText(", ".join(edit_profile.disabled_packs))
+
+        self.packs_mode_combo.currentIndexChanged.connect(self._sync_pack_inputs)
+        self._sync_pack_inputs()
+
+        self.chk_clear_cache = QtWidgets.QCheckBox("Clear stale localthumbcache.package on launch")
+        self.chk_clear_cache.setChecked(
+            edit_profile.clear_cache_on_launch if edit_profile is not None else True
+        )
+        set_qt_a11y(
+            self.chk_clear_cache,
+            name="Clear stale cache on launch",
+            description="Delete stale localthumbcache.package when launching this profile",
+        )
+        form.addRow("", self.chk_clear_cache)
+
+        self.chk_backup_save = QtWidgets.QCheckBox("Automatically back up The Sims 4/saves/ before launch")
+        self.chk_backup_save.setChecked(
+            edit_profile.backup_save_on_launch if edit_profile is not None else False
+        )
+        set_qt_a11y(
+            self.chk_backup_save,
+            name="Auto-backup saves before launch",
+            description="Create a compressed saves backup snapshot before launching The Sims 4 with this profile",
+        )
+        form.addRow("", self.chk_backup_save)
+
+        root.addLayout(form)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.addStretch(1)
+        btn_cancel = _make_plain_btn(
+            "Cancel", description="Cancel and close the profile dialog", shortcut="Esc"
+        )
+        btn_cancel.clicked.connect(self.reject)
+        bar.addWidget(btn_cancel)
+
+        self.btn_save = _make_btn(
+            "Save Preset" if is_edit else "Save Profile",
+            "save",
+            variant="primary",
+            description="Save the profile and its Save & Pack launch preset settings",
+        )
+        self.btn_save.setDefault(True)
+        self.btn_save.clicked.connect(self._on_save)
+        bar.addWidget(self.btn_save)
+        root.addLayout(bar)
+
+    def _sync_pack_inputs(self) -> None:
+        mode = str(self.packs_mode_combo.currentData() or "inherit")
+        self.packs_custom_edit.setEnabled(mode == "custom")
+
+    def _resolve_disabled_packs(self) -> list[str] | None:
+        mode = str(self.packs_mode_combo.currentData() or "inherit")
+        if mode == "inherit":
+            return None
+        if mode == "all":
+            return []
+        if mode == "current":
+            return self.controller.get_disabled_packs()
+        raw = self.packs_custom_edit.text().strip()
+        if not raw:
+            return []
+        return parse_pack_codes(raw)
+
+    def _on_save(self) -> None:
+        raw_name = self.name_edit.text().strip()
+        if not raw_name:
+            QtWidgets.QMessageBox.warning(self, __app_name__, "Enter a profile name.")
+            return
+        try:
+            packs = self._resolve_disabled_packs()
+            desc = self.desc_edit.text().strip() or None
+            save_slot = str(self.save_slot_combo.currentData() or "").strip() or None
+            save_label = self.save_label_edit.text().strip() or None
+            clear_cache = self.chk_clear_cache.isChecked()
+            backup_save = self.chk_backup_save.isChecked()
+
+            if self.edit_profile is not None:
+                self.saved_profile = self.controller.update_profile_preset(
+                    self.edit_profile.name,
+                    description=desc,
+                    linked_save_slot=save_slot,
+                    linked_save_label=save_label,
+                    disabled_packs=packs,
+                    clear_cache_on_launch=clear_cache,
+                    backup_save_on_launch=backup_save,
+                )
+            else:
+                self.saved_profile = self.controller.save_profile(
+                    raw_name,
+                    description=desc,
+                    linked_save_slot=save_slot,
+                    linked_save_label=save_label,
+                    disabled_packs=packs,
+                    clear_cache_on_launch=clear_cache,
+                    backup_save_on_launch=backup_save,
+                )
             self.accept()
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self, __app_name__, str(exc))
@@ -8777,16 +9027,24 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             "Save Profile...",
             "save",
             variant="primary",
-            description="Save the currently enabled set of mods as a named reusable profile",
+            description="Save the currently enabled set of mods and optional Save & Pack launch preset as a named profile",
             shortcut="Ctrl+S",
         )
         btn_save.clicked.connect(self._on_save_profile)
         pbar.addWidget(btn_save)
 
+        btn_play_prof = _make_btn(
+            "Play Selected",
+            "play",
+            description="Switch to the selected profile, apply its Save & Pack preset, and launch The Sims 4",
+        )
+        btn_play_prof.clicked.connect(self._on_play_profile)
+        pbar.addWidget(btn_play_prof)
+
         btn_use = _make_btn(
             "Switch to Selected",
             "check",
-            description="Apply the selected profile by enabling its mods and disabling all others",
+            description="Apply the selected profile by enabling its mods and disabling all others without launching",
         )
         btn_use.clicked.connect(self._on_use_profile)
         pbar.addWidget(btn_use)
@@ -8796,7 +9054,14 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             "profiles",
             page,
             accessible_name="Manage Profiles and Lockfiles",
-            description="Save Empty Vanilla profile, delete selected profile, or export/restore a portable lockfile",
+            description="Edit launch preset, save Empty Vanilla profile, delete selected profile, or export/restore a portable lockfile",
+        )
+        _add_menu_action(
+            prof_menu,
+            "Edit Launch Preset...",
+            "edit",
+            self._on_edit_profile_preset,
+            tooltip="Link a Sims 4 Save slot, Pack Disabler override, or auto-backup option to the selected profile",
         )
         _add_menu_action(
             prof_menu,
@@ -8922,12 +9187,20 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
     def _refresh_profiles_and_bisect(self) -> None:
         self.profiles_list.clear()
         for prof in self.controller.list_profiles():
+            badges = prof.preset_badges()
+            badge_str = f" · {' · '.join(badges)}" if badges else ""
             desc = f" — {prof.description}" if prof.description else ""
             item = QtWidgets.QListWidgetItem(
                 make_qt_icon("profiles", QtGui),
-                f"{prof.name} ({len(prof.enabled_mods)} mods){desc}",
+                f"{prof.name} ({len(prof.enabled_mods)} mods){badge_str}{desc}",
             )
             item.setData(QtCore.Qt.ItemDataRole.UserRole, prof.name)
+            tip_parts = [f"{prof.name} ({len(prof.enabled_mods)} enabled mod(s))"]
+            if badges:
+                tip_parts.extend(badges)
+            if prof.description:
+                tip_parts.append(prof.description)
+            item.setToolTip("\n".join(tip_parts))
             self.profiles_list.addItem(item)
 
         state = self.controller.bisect_status()
@@ -8955,13 +9228,41 @@ class LlamaPkgQtWindow(QtWidgets.QMainWindow):
             )
 
     def _on_save_profile(self) -> None:
-        name, ok = QtWidgets.QInputDialog.getText(self, "Save Profile", "Profile name:")
-        if not ok or not name.strip():
+        dlg = ProfilePresetDialog(self.controller, self)
+        if dlg.exec() == QtWidgets.QDialog.DialogCode.Accepted and dlg.saved_profile is not None:
+            spec = dlg.saved_profile
+            self.refresh_all()
+            self.statusBar().showMessage(
+                f"Saved profile {spec.name!r} ({len(spec.enabled_mods)} mod(s))."
+            )
+
+    def _on_edit_profile_preset(self) -> None:
+        name = self._selected_profile_name()
+        if not name:
+            self.statusBar().showMessage("Select a profile first to edit its launch preset.")
             return
         try:
-            spec = self.controller.save_profile(name.strip())
+            prof = self.controller.get_profile(name)
+        except Exception as exc:
+            self._show_error(str(exc))
+            return
+        dlg = ProfilePresetDialog(self.controller, self, edit_profile=prof)
+        if dlg.exec() == QtWidgets.QDialog.DialogCode.Accepted and dlg.saved_profile is not None:
+            spec = dlg.saved_profile
             self.refresh_all()
-            self.statusBar().showMessage(f"Saved profile {spec.name!r}.")
+            self.statusBar().showMessage(f"Updated launch preset for profile {spec.name!r}.")
+
+    def _on_play_profile(self) -> None:
+        name = self._selected_profile_name()
+        if not name:
+            self.statusBar().showMessage("Select a profile first to launch.")
+            return
+        try:
+            res = self.controller.launch_profile(name)
+            self.refresh_all()
+            self.statusBar().showMessage(res.message)
+            if not res.launch.launched:
+                QtWidgets.QMessageBox.warning(self, __app_name__, res.message)
         except Exception as exc:
             self._show_error(str(exc))
 

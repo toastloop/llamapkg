@@ -154,6 +154,7 @@ def launch_sims4(
     clear_stale_cache: bool = True,
     force_clear_cache: bool = False,
     apply_disabled_packs: bool = True,
+    disabled_packs_override: list[str] | None = None,
     extra_args: list[str] | None = None,
     dry_run: bool = False,
 ) -> LaunchResult:
@@ -163,7 +164,12 @@ def launch_sims4(
 
     flag = ""
     if apply_disabled_packs:
-        flag = build_disable_packs_flag(load_disabled_packs(paths))
+        effective_packs = (
+            disabled_packs_override
+            if disabled_packs_override is not None
+            else load_disabled_packs(paths)
+        )
+        flag = build_disable_packs_flag(effective_packs)
 
     launcher_kind, cmd = build_sims4_launch_command(
         disable_packs_flag=flag,

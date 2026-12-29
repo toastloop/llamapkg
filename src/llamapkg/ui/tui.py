@@ -448,7 +448,7 @@ class LlamaPkgTUI:
         if self.tab == 5 and self.showing_saves:
             return " [b]BackupNow [Enter/R]Restore [d]Delete [o]OpenSaves [S/Esc]BackToProfiles [?]Help [q]Quit"
         if self.tab == 5:
-            return " [Enter]Use [s]Save [v]Vanilla [d]Del [E]Export [L]Restore [P]Packs [S]Saves [X]PatchDay [?]Help"
+            return " [Enter]Use [p]PlayPreset [e]EditPreset [s]Save [v]Vanilla [d]Del [P]Packs [S]Saves [X]PatchDay [?]Help"
         if self.tab == 6:
             return " [Enter/Space]Edit/Cycle [D]Auto-Detect [t]TestAPI [w]ProbeURL [O]ModsDir [T]TrayDir [?]Help"
         return " [Enter/R]Restore [d]PurgePermanently [E]EmptyTrash [1-8]Tabs [?]Help [q]Quit"
@@ -1096,13 +1096,17 @@ class LlamaPkgTUI:
             else:
                 details.append("Bisect idle — press [B] to start 50/50 bisect (keeps 'library' mods enabled)")
             details.append(
-                "Profiles/Lockfile: [Enter] use  [s] save  [v] vanilla  [d] delete  [E] export  [L] restore"
+                "Profiles/Presets: [Enter] use  [p] play preset  [e] edit save/packs  [s] save  [v] vanilla  [d] delete  [E] export  [L] restore"
             )
 
             for prof in profiles:
+                badges = prof.preset_badges()
+                meta = " · ".join(badges)
+                tail = f"  [{meta}]" if meta else ""
+                desc = f"  {prof.description}" if prof.description else ""
                 rows.append(
                     (
-                        f"Profile: {prof.name:20.20s} ({len(prof.enabled_mods)} mods)  {prof.description or ''}",
+                        f"Profile: {prof.name:18.18s} ({len(prof.enabled_mods)} mods){tail}{desc}",
                         0,
                     )
                 )
@@ -2278,6 +2282,41 @@ class LlamaPkgTUI:
                     f"Switched to profile {res.profile.name!r} "
                     f"(+{len(res.enabled_now)} / -{len(res.disabled_now)})."
                 )
+            elif ch == ord("p") and profiles and self.selected < len(profiles):
+                launch_res = self.controller.launch_profile(profiles[self.selected].name)
+                self.status_message = launch_res.message
+            elif ch == ord("e") and profiles and self.selected < len(profiles):
+                prof = profiles[self.selected]
+                slot_in = self._prompt_line(
+                    stdscr,
+                    f"Linked save slot for {prof.name} (blank=keep, '-'=clear): ",
+                    prof.linked_save_slot or "",
+                )
+                packs_in = self._prompt_line(
+                    stdscr,
+                    "Disabled packs (blank=keep, 'inherit', 'all', or EP09,GP09): ",
+                    ", ".join(prof.disabled_packs) if prof.disabled_packs else "",
+                )
+                kwargs: dict[str, Any] = {}
+                if slot_in is not None:
+                    val = slot_in.strip()
+                    if val == "-":
+                        kwargs["linked_save_slot"] = None
+                    elif val:
+                        kwargs["linked_save_slot"] = val
+                if packs_in is not None:
+                    pval = packs_in.strip()
+                    low = pval.lower()
+                    if low == "inherit":
+                        kwargs["disabled_packs"] = None
+                    elif low == "all":
+                        kwargs["disabled_packs"] = []
+                    elif pval:
+                        kwargs["disabled_packs"] = pval
+                if kwargs:
+                    updated = self.controller.update_profile_preset(prof.name, **kwargs)
+                    summary = ", ".join(updated.preset_badges()) or "default launch preset"
+                    self.status_message = f"Updated preset for {updated.name!r}: {summary}."
             elif ch == ord("s"):
                 name = self._prompt_line(stdscr, "Save current enabled mods as profile: ")
                 if name and name.strip():

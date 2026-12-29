@@ -96,11 +96,13 @@ from llamapkg.priority import (
 from llamapkg.profiles import (
     build_lockfile,
     delete_profile,
+    launch_with_profile,
     list_profiles,
     load_profile,
     read_lockfile,
     render_lockfile_markdown,
     save_profile,
+    update_profile_preset,
     use_profile,
     write_lockfile,
 )
@@ -924,12 +926,29 @@ def _cmd_profile(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
     db = Database(paths.db_file)
 
     if action == "save":
+        kwargs: dict[str, Any] = {}
+        if getattr(args, "save_slot", None) is not None:
+            kwargs["linked_save_slot"] = args.save_slot
+        if getattr(args, "save_label", None) is not None:
+            kwargs["linked_save_label"] = args.save_label
+        if getattr(args, "all_packs", False):
+            kwargs["disabled_packs"] = []
+        elif getattr(args, "use_current_packs", False):
+            kwargs["disabled_packs"] = load_disabled_packs(paths)
+        elif getattr(args, "disable_packs", None) is not None:
+            kwargs["disabled_packs"] = parse_pack_codes(args.disable_packs)
+        if getattr(args, "no_clear_cache", False):
+            kwargs["clear_cache_on_launch"] = False
+        if getattr(args, "backup_on_launch", False):
+            kwargs["backup_save_on_launch"] = True
+
         spec = save_profile(
             paths=paths,
             db=db,
             name=args.name,
             description=args.description,
             empty=args.empty,
+            **kwargs,
         )
         if _use_json(args):
             _print_json(spec.to_dict())
@@ -937,6 +956,51 @@ def _cmd_profile(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
         print(f"Saved profile {spec.name!r} ({len(spec.enabled_mods)} enabled mod(s))")
         if spec.description:
             print(f"  description: {spec.description}")
+        for badge in spec.preset_badges():
+            print(f"  {badge}")
+        return 0
+
+    if action == "link":
+        kwargs = {}
+        if getattr(args, "description", None) is not None:
+            kwargs["description"] = args.description
+        if getattr(args, "clear_save_slot", False):
+            kwargs["linked_save_slot"] = None
+            kwargs["linked_save_label"] = None
+        elif getattr(args, "save_slot", None) is not None:
+            kwargs["linked_save_slot"] = args.save_slot
+        if getattr(args, "clear_save_label", False):
+            kwargs["linked_save_label"] = None
+        elif getattr(args, "save_label", None) is not None:
+            kwargs["linked_save_label"] = args.save_label
+        if getattr(args, "inherit_packs", False):
+            kwargs["disabled_packs"] = None
+        elif getattr(args, "all_packs", False):
+            kwargs["disabled_packs"] = []
+        elif getattr(args, "use_current_packs", False):
+            kwargs["disabled_packs"] = load_disabled_packs(paths)
+        elif getattr(args, "disable_packs", None) is not None:
+            kwargs["disabled_packs"] = parse_pack_codes(args.disable_packs)
+        if getattr(args, "no_clear_cache", False):
+            kwargs["clear_cache_on_launch"] = False
+        elif getattr(args, "clear_cache_on_launch", False):
+            kwargs["clear_cache_on_launch"] = True
+        if getattr(args, "no_backup_on_launch", False):
+            kwargs["backup_save_on_launch"] = False
+        elif getattr(args, "backup_on_launch", False):
+            kwargs["backup_save_on_launch"] = True
+
+        spec = update_profile_preset(paths=paths, name=args.name, **kwargs)
+        if _use_json(args):
+            _print_json(spec.to_dict())
+            return 0
+        print(f"Updated launch preset for profile {spec.name!r} ({len(spec.enabled_mods)} enabled mod(s))")
+        badges = spec.preset_badges()
+        if badges:
+            for badge in badges:
+                print(f"  {badge}")
+        else:
+            print("  (Using default launch settings: no linked save, inherit global Pack Disabler)")
         return 0
 
     if action == "list":
@@ -958,15 +1022,18 @@ def _cmd_profile(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
         if not profiles:
             print("No saved profiles. Create one with `llamapkg profile save <name>`.")
             return 0
-        header = f"{'PROFILE':22s} {'MODS':>5s} {'STATUS':8s} {'UPDATED':20s} DESCRIPTION"
+        header = f"{'PROFILE':22s} {'MODS':>5s} {'STATUS':8s} {'UPDATED':20s} PRESET / DESCRIPTION"
         print(header)
         print("-" * len(header))
         for p in profiles:
             active_str = "active" if p.enabled_mods == current_enabled else ""
-            desc = p.description or ""
+            parts = p.preset_badges()
+            if p.description:
+                parts.append(p.description)
+            summary = " · ".join(parts)
             print(
                 f"{p.name:22s} {len(p.enabled_mods):5d} {active_str:8s} "
-                f"{p.updated_at[:19]:20s} {desc}"
+                f"{p.updated_at[:19]:20s} {summary}"
             )
         return 0
 
@@ -977,15 +1044,59 @@ def _cmd_profile(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -
         if _use_json(args):
             _print_json({**spec.to_dict(), "missing_mods": missing})
             return 0
-        print(f"Profile:     {spec.name}")
+        print(f"Profile:       {spec.name}")
         if spec.description:
-            print(f"Description: {spec.description}")
-        print(f"Updated:     {spec.updated_at}")
+            print(f"Description:   {spec.description}")
+        print(f"Updated:       {spec.updated_at}")
+        if spec.linked_save_slot:
+            print(f"Linked Save:   {spec.save_display_name}")
+        if spec.disabled_packs is None:
+            print("Pack Disabler: inherit global")
+        elif not spec.disabled_packs:
+            print("Pack Disabler: all packs enabled")
+        else:
+            print(f"Pack Disabler: {build_disable_packs_flag(spec.disabled_packs)}")
+        print(
+            f"Launch Flags:  clear_cache={spec.clear_cache_on_launch}, "
+            f"backup_save={spec.backup_save_on_launch}"
+        )
         print(f"Enabled mods ({len(spec.enabled_mods)}):")
         for slug in spec.enabled_mods:
             tag = " [missing]" if slug in missing else ""
             print(f"  - {slug}{tag}")
         return 0
+
+    if action == "play":
+        mods_dir, game_data_dir, _ = resolve_mods_dir(
+            config, explicit_mods_dir=_explicit_mods_dir(args)
+        )
+        res = launch_with_profile(
+            paths=paths,
+            config=config,
+            db=db,
+            mods_dir=mods_dir,
+            name=args.name,
+            game_data_dir=game_data_dir,
+            clear_cache=False if getattr(args, "no_clear_cache", False) else None,
+            force_clear_cache=bool(getattr(args, "clear_cache", False)),
+            apply_disabled_packs=not bool(getattr(args, "no_disable_packs", False)),
+            backup_save=False if getattr(args, "no_backup", False) else None,
+            extra_args=list(args.extra_arg) if getattr(args, "extra_arg", None) else None,
+            force=bool(getattr(args, "force", False)),
+            dry_run=bool(getattr(args, "dry_run", False)),
+        )
+        if _use_json(args):
+            _print_json(res.to_dict())
+            return 0 if (res.launch.launched or res.launch.dry_run) and res.launch.command else 1
+        print(res.message)
+        if res.launch.command:
+            print(f"  Command: {' '.join(res.launch.command)}")
+        if res.applied.missing_mods:
+            print(
+                f"  [warn] {len(res.applied.missing_mods)} mod(s) in profile are not installed: "
+                + ", ".join(res.applied.missing_mods)
+            )
+        return 0 if (res.launch.launched or res.launch.dry_run) and res.launch.command else 1
 
     if action == "delete":
         deleted = delete_profile(paths, args.name)
@@ -3765,19 +3876,47 @@ def _cmd_saves(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> 
 
 
 def _cmd_play(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
-    mods_dir: Path | None = None
-    game_data_dir: Path | None = None
-    try:
+    profile_name = getattr(args, "profile", None)
+    if profile_name:
+        db = Database(paths.db_file)
         mods_dir, game_data_dir, _ = resolve_mods_dir(
+            config, explicit_mods_dir=_explicit_mods_dir(args)
+        )
+        res = launch_with_profile(
+            paths=paths,
+            config=config,
+            db=db,
+            mods_dir=mods_dir,
+            name=profile_name,
+            game_data_dir=game_data_dir,
+            clear_cache=False if bool(args.no_auto_cache) else None,
+            force_clear_cache=bool(args.clear_cache),
+            apply_disabled_packs=not bool(args.no_disable_packs),
+            backup_save=False if bool(getattr(args, "no_backup", False)) else None,
+            extra_args=list(args.extra_arg) if args.extra_arg else None,
+            dry_run=bool(args.dry_run),
+        )
+        if _use_json(args):
+            _print_json(res.to_dict())
+            return 0 if (res.launch.launched or res.launch.dry_run) and res.launch.command else 1
+        print(res.message)
+        if res.launch.command:
+            print(f"  Command: {' '.join(res.launch.command)}")
+        return 0 if (res.launch.launched or res.launch.dry_run) and res.launch.command else 1
+
+    mods_dir_opt: Path | None = None
+    game_data_dir_opt: Path | None = None
+    try:
+        mods_dir_opt, game_data_dir_opt, _ = resolve_mods_dir(
             config, explicit_mods_dir=_explicit_mods_dir(args)
         )
     except FileNotFoundError:
         pass
 
-    res = launch_sims4(
+    res_launch = launch_sims4(
         paths=paths,
-        mods_dir=mods_dir,
-        game_data_dir=game_data_dir,
+        mods_dir=mods_dir_opt,
+        game_data_dir=game_data_dir_opt,
         clear_stale_cache=not bool(args.no_auto_cache),
         force_clear_cache=bool(args.clear_cache),
         apply_disabled_packs=not bool(args.no_disable_packs),
@@ -3785,13 +3924,13 @@ def _cmd_play(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> i
         dry_run=bool(args.dry_run),
     )
     if _use_json(args):
-        _print_json(res.to_dict())
-        return 0 if (res.launched or res.dry_run) and res.command else 1
+        _print_json(res_launch.to_dict())
+        return 0 if (res_launch.launched or res_launch.dry_run) and res_launch.command else 1
 
-    print(res.message)
-    if res.command:
-        print(f"  Command: {' '.join(res.command)}")
-    return 0 if (res.launched or res.dry_run) and res.command else 1
+    print(res_launch.message)
+    if res_launch.command:
+        print(f"  Command: {' '.join(res_launch.command)}")
+    return 0 if (res_launch.launched or res_launch.dry_run) and res_launch.command else 1
 
 
 def _cmd_meta(args: argparse.Namespace, paths: AppPaths, config: AppConfig) -> int:
@@ -4869,20 +5008,89 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prof_sub = p_profile.add_subparsers(dest="profile_action", required=True)
 
-    p_p_save = prof_sub.add_parser("save", parents=[common], help="Save current enabled mods as a profile.")
-    p_p_save.add_argument("name", help="Profile name (e.g. pre-patch, vanilla, realism).")
+    p_p_save = prof_sub.add_parser(
+        "save",
+        parents=[common],
+        help="Save current enabled mods (plus optional Save & Pack preset) as a profile.",
+    )
+    p_p_save.add_argument("name", help="Profile name (e.g. legacy, medieval, vanilla, realism).")
     p_p_save.add_argument("--description", help="Optional short description.")
     p_p_save.add_argument(
         "--empty",
         action="store_true",
         help="Create an empty (zero-mod / vanilla) profile without disabling mods first.",
     )
+    p_p_save.add_argument(
+        "--save-slot",
+        help="Link this profile to a Sims 4 save slot (e.g. Slot_00000002.save).",
+    )
+    p_p_save.add_argument(
+        "--save-label",
+        help="Optional friendly label for the linked save (e.g. 'Legacy Save').",
+    )
+    p_p_save.add_argument(
+        "--disable-packs",
+        help="Profile-specific pack codes to disable on launch (e.g. EP09,GP09).",
+    )
+    p_p_save.add_argument(
+        "--use-current-packs",
+        action="store_true",
+        help="Snapshot your current global Pack Disabler selection into this profile.",
+    )
+    p_p_save.add_argument(
+        "--all-packs",
+        action="store_true",
+        help="Always launch this profile with all packs enabled (ignore global disabled packs).",
+    )
+    p_p_save.add_argument(
+        "--backup-on-launch",
+        action="store_true",
+        help="Automatically back up The Sims 4/saves/ before launching this profile.",
+    )
+    p_p_save.add_argument(
+        "--no-clear-cache",
+        action="store_true",
+        help="Keep localthumbcache.package when launching this profile.",
+    )
     p_p_save.set_defaults(handler=_cmd_profile)
+
+    p_p_link = prof_sub.add_parser(
+        "link",
+        parents=[common],
+        help="Configure or update Save-slot, Pack Disabler, and launch preset options on an existing profile.",
+    )
+    p_p_link.add_argument("name", help="Existing profile name.")
+    p_p_link.add_argument("--description", help="Update profile description.")
+    p_p_link.add_argument("--save-slot", help="Link to a Sims 4 save slot (e.g. Slot_00000002.save).")
+    p_p_link.add_argument("--clear-save-slot", action="store_true", help="Unlink the associated save slot.")
+    p_p_link.add_argument("--save-label", help="Friendly label for the linked save.")
+    p_p_link.add_argument("--clear-save-label", action="store_true", help="Clear the linked save label.")
+    p_p_link.add_argument("--disable-packs", help="Profile-specific disabled pack codes (e.g. EP09,GP09).")
+    p_p_link.add_argument(
+        "--use-current-packs",
+        action="store_true",
+        help="Copy current global Pack Disabler codes into this profile.",
+    )
+    p_p_link.add_argument(
+        "--all-packs",
+        action="store_true",
+        help="Override global Pack Disabler to enable all packs for this profile.",
+    )
+    p_p_link.add_argument(
+        "--inherit-packs",
+        action="store_true",
+        help="Clear profile pack override and inherit global Pack Disabler.",
+    )
+    p_p_link.add_argument("--backup-on-launch", action="store_true", help="Enable automatic pre-launch saves backup.")
+    p_p_link.add_argument("--no-backup-on-launch", action="store_true", help="Disable automatic pre-launch saves backup.")
+    p_p_link.add_argument("--clear-cache-on-launch", action="store_true", help="Clear stale cache on launch (default).")
+    p_p_link.add_argument("--no-clear-cache", action="store_true", help="Skip clearing stale cache on launch.")
+    p_p_link.set_defaults(handler=_cmd_profile)
 
     p_p_list = prof_sub.add_parser("list", parents=[common], help="List saved profiles.")
     p_p_list.set_defaults(handler=_cmd_profile)
 
-    p_p_show = prof_sub.add_parser("show", parents=[common], help="Show mods included in a profile.")
+    p_p_show = prof_sub.add_parser("show", parents=[common], help="Show mods and launch preset for a profile.")
     p_p_show.add_argument("name", help="Profile name.")
     p_p_show.set_defaults(handler=_cmd_profile)
 
@@ -4895,6 +5103,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_p_use.add_argument("--force", action="store_true", help="Overwrite unmanaged files in Mods/.")
     p_p_use.set_defaults(handler=_cmd_profile)
+
+    p_p_play = prof_sub.add_parser(
+        "play",
+        parents=[common],
+        help="Switch to a saved profile, apply its Save & Pack preset, and launch The Sims 4.",
+    )
+    p_p_play.add_argument("name", help="Profile name to switch to and launch.")
+    p_p_play.add_argument("--clear-cache", action="store_true", help="Force-clear all Sims 4 cache files.")
+    p_p_play.add_argument("--no-clear-cache", action="store_true", help="Skip clearing stale cache.")
+    p_p_play.add_argument("--no-backup", action="store_true", help="Skip automatic pre-launch saves backup.")
+    p_p_play.add_argument("--no-disable-packs", action="store_true", help="Launch with all packs enabled.")
+    p_p_play.add_argument("--extra-arg", action="append", help="Additional launch argument (repeatable).")
+    p_p_play.add_argument("--force", action="store_true", help="Overwrite unmanaged files in Mods/.")
+    p_p_play.add_argument("--dry-run", action="store_true", help="Preview profile switch and launch command only.")
+    p_p_play.set_defaults(handler=_cmd_profile)
 
     p_p_del = prof_sub.add_parser("delete", parents=[common], help="Delete a saved profile.")
     p_p_del.add_argument("name", help="Profile name.")
@@ -5656,7 +5879,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_play = sub.add_parser(
         "play",
         parents=[common],
-        help="Launch The Sims 4 via Steam with saved `-disablepacks:...` and automatic stale cache cleanup.",
+        help="Launch The Sims 4 via Steam (optionally switching to a Save-Linked Profile & Launch Preset).",
+    )
+    p_play.add_argument(
+        "--profile",
+        help="Switch to a saved profile and apply its Save & Pack launch preset before starting.",
     )
     p_play.add_argument(
         "--clear-cache",
@@ -5672,6 +5899,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-disable-packs",
         action="store_true",
         help="Launch with all installed packs enabled (ignore saved `-disablepacks:...`).",
+    )
+    p_play.add_argument(
+        "--no-backup",
+        action="store_true",
+        help="Skip automatic pre-launch saves backup when launching with `--profile`.",
     )
     p_play.add_argument(
         "--extra-arg",

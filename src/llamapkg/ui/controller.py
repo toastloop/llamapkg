@@ -125,14 +125,17 @@ from llamapkg.priority import (
 from llamapkg.profiles import (
     ProfileApplyResult,
     ProfileError,
+    ProfileLaunchResult,
     ProfileSpec,
     build_lockfile,
     delete_profile,
+    launch_with_profile,
     list_profiles,
     load_profile,
     read_lockfile,
     render_lockfile_markdown,
     save_profile,
+    update_profile_preset,
     use_profile,
     write_lockfile,
 )
@@ -1668,14 +1671,66 @@ class LlamaPkgController:
     def list_profiles(self) -> list[ProfileSpec]:
         return list_profiles(self.paths)
 
-    def save_profile(self, name: str, *, description: str | None = None, empty: bool = False) -> ProfileSpec:
+    def get_profile(self, name: str) -> ProfileSpec:
+        return load_profile(self.paths, name)
+
+    def save_profile(
+        self,
+        name: str,
+        *,
+        description: str | None = None,
+        empty: bool = False,
+        linked_save_slot: Any = ...,
+        linked_save_label: Any = ...,
+        disabled_packs: Any = ...,
+        clear_cache_on_launch: bool | None = None,
+        backup_save_on_launch: bool | None = None,
+    ) -> ProfileSpec:
+        kwargs: dict[str, Any] = {}
+        if linked_save_slot is not ...:
+            kwargs["linked_save_slot"] = linked_save_slot
+        if linked_save_label is not ...:
+            kwargs["linked_save_label"] = linked_save_label
+        if disabled_packs is not ...:
+            kwargs["disabled_packs"] = disabled_packs
+        if clear_cache_on_launch is not None:
+            kwargs["clear_cache_on_launch"] = clear_cache_on_launch
+        if backup_save_on_launch is not None:
+            kwargs["backup_save_on_launch"] = backup_save_on_launch
         return save_profile(
             paths=self.paths,
             db=self.db,
             name=name,
             description=description,
             empty=empty,
+            **kwargs,
         )
+
+    def update_profile_preset(
+        self,
+        name: str,
+        *,
+        description: Any = ...,
+        linked_save_slot: Any = ...,
+        linked_save_label: Any = ...,
+        disabled_packs: Any = ...,
+        clear_cache_on_launch: bool | None = None,
+        backup_save_on_launch: bool | None = None,
+    ) -> ProfileSpec:
+        kwargs: dict[str, Any] = {}
+        if description is not ...:
+            kwargs["description"] = description
+        if linked_save_slot is not ...:
+            kwargs["linked_save_slot"] = linked_save_slot
+        if linked_save_label is not ...:
+            kwargs["linked_save_label"] = linked_save_label
+        if disabled_packs is not ...:
+            kwargs["disabled_packs"] = disabled_packs
+        if clear_cache_on_launch is not None:
+            kwargs["clear_cache_on_launch"] = clear_cache_on_launch
+        if backup_save_on_launch is not None:
+            kwargs["backup_save_on_launch"] = backup_save_on_launch
+        return update_profile_preset(paths=self.paths, name=name, **kwargs)
 
     def use_profile(self, name: str) -> ProfileApplyResult:
         mods_dir = self._require_mods_dir()
@@ -1687,6 +1742,35 @@ class LlamaPkgController:
             name=name,
             game_data_dir=self.game_data_dir,
         )
+
+    def launch_profile(
+        self,
+        name: str,
+        *,
+        clear_cache: bool | None = None,
+        force_clear_cache: bool = False,
+        apply_disabled_packs: bool = True,
+        backup_save: bool | None = None,
+        dry_run: bool = False,
+    ) -> ProfileLaunchResult:
+        """Switch to a saved profile, apply its Save & Pack launch preset, and launch The Sims 4."""
+        mods_dir = self._require_mods_dir()
+        res = launch_with_profile(
+            paths=self.paths,
+            config=self.config,
+            db=self.db,
+            mods_dir=mods_dir,
+            name=name,
+            game_data_dir=self.game_data_dir,
+            clear_cache=clear_cache,
+            force_clear_cache=force_clear_cache,
+            apply_disabled_packs=apply_disabled_packs,
+            backup_save=backup_save,
+            dry_run=dry_run,
+        )
+        if not dry_run and (res.applied.cache_cleared or res.launch.cache_cleared_files):
+            self._thumbcache_index = None
+        return res
 
     def delete_profile(self, name: str) -> str:
         return delete_profile(self.paths, name)
