@@ -1,6 +1,6 @@
 # Maintainer: toastloop <toastloop@users.noreply.github.com>
 pkgname=llamapkg
-pkgver=0.2.2
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Package manager for The Sims 4 mods, Tray items, and saves"
 arch=('any')

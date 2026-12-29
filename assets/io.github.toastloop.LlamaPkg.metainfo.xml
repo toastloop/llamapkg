@@ -75,6 +75,17 @@
   </supports>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.0" date="2026-12-29">
+      <description>
+        <p>
+          Streamlined GTK4 and Qt6 UI with grouped dropdown menus, contextual 50/50 Bisect controls,
+          a unified Active Folders &amp; Locations Settings card, and auto-loading LastException logs;
+          added VirusTotal API testing/configuration and trusted-mod exclusions for the 3-Layer
+          Security Scanner; achieved REUSE 3.3 licensing compliance and enforced PEP 8 and OSSF
+          secure coding checks across the codebase.
+        </p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-29">
       <description>
         <p>Upgraded Flatpak runtime to GNOME 51, added real GTK4/libadwaita AppStream screenshots, and aligned Flatpak, AppStream, and Arch AUR packaging with Flathub and AUR submission guidelines.</p>

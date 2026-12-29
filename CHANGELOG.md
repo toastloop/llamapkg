@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Added
 - **VirusTotal API Settings & Connection Test:** Added **Test VirusTotal** button, **VirusTotal Base URL**, and **Timeout (seconds)** settings in Qt6, GTK4, and `llamapkg api check virustotal` (matching CurseForge, Patreon, and itch.io blocks).
 - **Security Scanner Exclusions (Allowlist):** Exclude trusted known-good mods (such as Better Exceptions) from the 3-Layer Mod Security Scanner via `llamapkg security --exclude <slug>` / `--unexclude` / `--list-excluded`, Settings (`Excluded Mods`), or 1-click **Trust / Exclude** directly inside the Qt6 & GTK4 Security Scan dialogs (respected by Doctor and the install guard).
