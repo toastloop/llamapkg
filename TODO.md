@@ -45,7 +45,7 @@ Tracking known bugs, planned features, Sims 4 mod hosting integrations, and dist
 
 > See [`packaging/DISTRIBUTION.md`](packaging/DISTRIBUTION.md) for the 1-time external setup checklist. Every versioned tag now automatically generates SHA-256-verified Homebrew, AUR (`PKGBUILD` + `.SRCINFO`), and Flathub manifests plus Sigstore build provenance attestations.
 
-- [ ] **PyPI (`pipx install llamapkg`):** CI Trusted Publishing job ready — register `toastloop/llamapkg` on `pypi.org` and set GitHub Actions variable `ENABLE_PYPI_PUBLISH=true`.
+- [x] **PyPI (`pipx install llamapkg`):** Live on [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/) with automated Trusted Publishing (`ENABLE_PYPI_PUBLISH=true`) + PEP 740 attestations.
 - [ ] **Flathub:** AppStream metainfo (`<branding>`, `<screenshots>`) & automated Flathub manifest generator ready — open the 1-time submission PR on `flathub/flathub`.
 - [ ] **AUR (`llamapkg` / `llamapkg-bin`):** Automated `PKGBUILD` + `.SRCINFO` generation ready — push initial commits to `aur.archlinux.org`.
 - [x] **Homebrew Tap:** Live at [`toastloop/homebrew-tap`](https://github.com/toastloop/homebrew-tap) (`brew install toastloop/tap/llamapkg`); optionally add `HOMEBREW_TAP_TOKEN` + `ENABLE_HOMEBREW_TAP_PUBLISH=true` for zero-touch release updates.

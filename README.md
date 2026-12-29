@@ -42,6 +42,7 @@
   - **macOS (Universal — Apple Silicon & Intel):** `.dmg` (`LlamaPkg.app`)
   - Verify downloads with `sha256sum -c SHA256SUMS.txt`
 - **Nightly Builds (testers):** Automated rolling pre-release from `main` at **[Nightly Pre-release](https://github.com/toastloop/llamapkg/releases/tag/nightly)**
+- **PyPI:** `pipx install llamapkg` (or `pip install "llamapkg[qt]"` / `"llamapkg[gtk]"`) on [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/)
 - **Nix / NixOS:** `nix run github:toastloop/llamapkg` (GTK4) · `#llamapkg-qt` (Qt6) · `#llamapkg-cli`
 - **Homebrew / Linuxbrew:** `brew install toastloop/tap/llamapkg` ([`toastloop/homebrew-tap`](https://github.com/toastloop/homebrew-tap))
 

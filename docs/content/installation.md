@@ -22,7 +22,15 @@ Download prebuilt packages from GitHub Releases or run directly from source with
 
 > **Unsigned Windows & macOS builds:** Community releases are currently unsigned. On Windows SmartScreen click **More info → Run anyway**; on macOS right-click `LlamaPkg.app` → **Open** (or run `xattr -cr /Applications/LlamaPkg.app`) on first launch.
 
-## Nix / NixOS & Homebrew
+## PyPI, Nix / NixOS & Homebrew
+
+### PyPI (`pipx` / `pip`)
+
+```bash
+pipx install llamapkg                 # Zero-dependency CLI + curses TUI
+pip install "llamapkg[qt]"            # With Qt6 GUI (KDE / Windows / macOS)
+pip install "llamapkg[gtk]"           # With GTK4 / libadwaita GUI (GNOME / Fedora / Arch)
+```
 
 ### Nix / NixOS Flake
 

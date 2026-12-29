@@ -25,9 +25,9 @@ All remote integrations respect creator paywalls, login walls, distribution flag
 
 Every versioned release automatically builds SHA-256-verified manifests (`store-manifests` artifact) and signs free **Sigstore build provenance attestations** (`gh attestation verify`).
 
+- **PyPI (Available):** Install anywhere with `pipx install llamapkg` (or `pip install "llamapkg[qt]"` / `"llamapkg[gtk]"`) via [pypi.org/project/llamapkg](https://pypi.org/project/llamapkg/) with automated Trusted Publishing & PEP 740 digital attestations.
 - **Homebrew Tap (Available):** Install on Bazzite / Universal Blue / Linuxbrew with `brew install toastloop/tap/llamapkg` (`toastloop/homebrew-tap`).
 - **Flathub (Ready for Submission):** Publish LlamaPkg directly to Flathub so Steam Deck (SteamOS) and Bazzite users can install and auto-update from **Discover / GNOME Software** (Flathub AppStream metainfo & manifest generator ready).
-- **PyPI (`pipx install llamapkg` — Ready):** Automated Trusted Publishing workflow ready for Python wheels and sdists on every versioned tag.
 - **AUR (`llamapkg` & `llamapkg-bin` — Ready):** Automated `PKGBUILD` + `.SRCINFO` generator ready for Arch, CachyOS, EndeavourOS, and Manjaro users.
 
 ## Ongoing Polish
