@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GUI, TUI &amp; Accessibility — LlamaPkg Docs</title>
+  <meta name="description" content="Qt6, GTK4/libadwaita, and curses TUI, Card Grid View, Lightbox, Vim shortcuts, and Orca screen-reader support." />
+  <meta property="og:title" content="GUI, TUI &amp; Accessibility — LlamaPkg Docs" />
+  <meta property="og:description" content="Qt6, GTK4/libadwaita, and curses TUI, Card Grid View, Lightbox, Vim shortcuts, and Orca screen-reader support." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="active">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="gui-tui-accessibility">GUI, TUI &amp; Accessibility</h1>
+<p>LlamaPkg ships three full-featured frontends backed by the same controller (<code>LlamaPkgController</code>):</p>
+<ul><li><strong>Qt6 GUI</strong> (<code>PyQt6</code> / <code>PySide6</code>) — Default on KDE/LXQt, Windows, and macOS.</li><li><strong>GTK4 / libadwaita GUI</strong> (<code>PyGObject</code>) — Default on GNOME, Fedora, and Flatpak.</li><li><strong>Curses TUI</strong> — Zero third-party dependencies on Linux &amp; macOS (great over SSH or on Steam Deck; on Windows, install <code>windows-curses</code> or use <code>llamapkg gui</code>).</li></ul>
+<h2 id="launching-switching-toolkits">Launching &amp; Switching Toolkits</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Auto-selects the best GUI toolkit for your OS / desktop environment
+llamapkg gui
+
+# Force a toolkit for one run or persist it in config.toml
+llamapkg gui --toolkit qt
+llamapkg gui --toolkit gtk
+llamapkg config set ui.toolkit qt
+llamapkg gui --check-toolkits
+
+# Launch the zero-dependency terminal UI
+llamapkg tui</code></pre></div>
+<h2 id="visual-library-features-qt6-gtk4">Visual Library Features (Qt6 &amp; GTK4)</h2>
+<ul><li><strong>Card Grid View (Default) &amp; Compact Table View (<code>Ctrl+G</code>):</strong> Both Mods and Tray pages open in Card Grid View with auto-extracted <code>.package</code>, <code>localthumbcache.package</code>, and Tray embedded thumbnails, or custom cover photos (WebP/AVIF covers auto-normalize for GTK4).</li><li><strong>Quick Preview Lightbox (<code>P</code>):</strong> Open a large preview of any mod or Tray item and cycle smoothly with <code>Left</code> / <code>Right</code> arrow keys.</li><li><strong>Multi-Select &amp; Batch Actions:</strong> Check multiple mods or Tray items across Card Grid or Table view to batch-enable, batch-disable, batch-edit categories, or move to Recoverable Trash in one click.</li><li><strong>Drag-and-Drop &amp; Add Folder:</strong> Drop <code>.zip</code>, <code>.7z</code>, <code>.rar</code>, <code>.package</code>, <code>.ts4script</code>, or unpacked folders directly onto the window.</li><li><strong>Open Folder Shortcuts:</strong> Dedicated buttons open <code>Mods/</code> and <code>Tray/</code> directly in your system file manager.</li></ul>
+<h2 id="keyboard-shortcuts-accessibility">Keyboard Shortcuts &amp; Accessibility</h2>
+<p>LlamaPkg is built for full keyboard operation, <strong>WCAG 2.1 AA</strong> contrast, visible focus rings, and screen-reader compatibility (<strong>AT-SPI2 / Orca</strong> on Linux, UIA on Windows, VoiceOver on macOS).</p>
+<h3 id="qt6-gtk4-shortcuts">Qt6 &amp; GTK4 Shortcuts</h3>
+<div class="table-wrap"><table><thead><tr><th>Shortcut</th><th>Action</th></tr></thead><tbody><tr><td><code>F1</code> or <code>Ctrl+?</code></td><td>Open interactive Keyboard Shortcuts reference</td></tr><tr><td><code>Ctrl+1</code> – <code>Ctrl+6</code></td><td>Switch tabs (Mods, Tray, Doctor &amp; Conflicts, Logs, Profiles &amp; Bisect, Settings)</td></tr><tr><td><code>Ctrl+F</code></td><td>Focus live search bar (searches names, slugs, categories, sources, and inner filenames)</td></tr><tr><td><code>Ctrl+G</code></td><td>Toggle between Card Grid View and Compact Table/List View</td></tr><tr><td><code>P</code></td><td>Open Quick Preview Lightbox</td></tr><tr><td><code>Ctrl+Return</code> / <code>F9</code></td><td>Clear stale cache and launch <em>The Sims 4</em></td></tr><tr><td><code>Esc</code></td><td>Close active dialog or overlay</td></tr></tbody></table></div>
+<h3 id="curses-tui-llamapkg-tui">Curses TUI (<code>llamapkg tui</code>)</h3>
+<ul><li>Press <strong><code>?</code></strong> or <strong><code>F1</code></strong> for the full TUI shortcuts overlay.</li><li><strong>Tabs:</strong> <code>1</code>–<code>8</code>, <code>Tab</code> / <code>Shift+Tab</code>, or Vim <strong><code>h</code></strong> / <strong><code>l</code></strong> (<code>Left</code> / <code>Right</code>).</li><li><strong>List navigation:</strong> Vim <strong><code>j</code></strong> / <strong><code>k</code></strong> (<code>Down</code> / <code>Up</code>), <code>Home</code> / <code>End</code>, <code>PageUp</code> / <code>PageDown</code>.</li><li><strong>Search &amp; Filter:</strong> Press <strong><code>/</code></strong> to filter; press <strong><code>Ctrl+L</code></strong>, <strong><code>Esc</code></strong>, or <strong><code>Ctrl+U</code></strong> to clear the active filter.</li><li><strong>Screen-reader mode:</strong> Set <code>LLAMAPKG_SCREEN_READER=1</code> to keep the hardware cursor on the focused row for Orca, Speakup, or BRLTTY.</li></ul>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../installation/">&larr; Installation</a>
+      <a href="../cli-reference/">CLI Reference &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#launching-switching-toolkits">Launching &amp; Switching Toolkits</a></li><li class="toc-h2"><a href="#visual-library-features-qt6-gtk4">Visual Library Features (Qt6 &amp; GTK4)</a></li><li class="toc-h2"><a href="#keyboard-shortcuts-accessibility">Keyboard Shortcuts &amp; Accessibility</a></li><li class="toc-h3"><a href="#qt6-gtk4-shortcuts">Qt6 &amp; GTK4 Shortcuts</a></li><li class="toc-h3"><a href="#curses-tui-llamapkg-tui">Curses TUI (llamapkg tui)</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

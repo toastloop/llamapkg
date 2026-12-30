@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CLI Reference — LlamaPkg Docs</title>
+  <meta name="description" content="Complete commands for adopting, toggling, categories, Tray CC exporting, Recoverable Trash, profiles &amp; lockfiles." />
+  <meta property="og:title" content="CLI Reference — LlamaPkg Docs" />
+  <meta property="og:description" content="Complete commands for adopting, toggling, categories, Tray CC exporting, Recoverable Trash, profiles &amp; lockfiles." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="active">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="cli-reference">CLI Reference</h1>
+<p>Every inspection command supports <code>--json</code> for scripting and automation.</p>
+<h2 id="setup-adopting-managing-mods">Setup, Adopting &amp; Managing Mods</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Auto-locate Steam/Proton, Flatpak Steam, Heroic, Lutris, Bottles, or native Windows/macOS Mods/
+llamapkg detect
+
+# Preview and adopt existing unmanaged mods already sitting in Mods/
+llamapkg adopt --dry-run
+llamapkg adopt
+llamapkg adopt --group-loose loose-cc
+
+# Add local archives (.zip, .7z, .rar), unpacked folders, .package, or .ts4script
+llamapkg add ./MCCC.zip --name MCCC -c utility,gameplay
+llamapkg add ~/Downloads/UnpackedCCFolder --no-duplicates
+
+# Toggle mods cleanly (use --cascade to disable dependent mods automatically)
+llamapkg disable mccc --cascade
+llamapkg enable mccc
+llamapkg disable --category gameplay
+llamapkg enable --all
+
+# Rename, categorize, add personal notes, declare dependencies, and manage alternate links
+llamapkg rename mccc --name &quot;MC Command Center&quot; --slug mc-command-center
+llamapkg category set utility,ui ui-cheats
+llamapkg category add gameplay ui-cheats
+llamapkg category remove ui ui-cheats
+llamapkg meta rpo --require xml-injector --note &quot;Update after major EA patches&quot;
+llamapkg meta mccc --add-link &quot;Creator Site=https://deaderpool-mccc.com/&quot;
+llamapkg open-page mccc --alt &quot;Creator Site&quot;
+
+# Scan installed mods or an archive for executables &amp; suspicious .ts4script payloads
+llamapkg security
+llamapkg security ~/Downloads/NewMod.zip --virustotal
+
+# List, search (including inner filenames), and inspect mod files/hashes/poly counts
+llamapkg list -c utility
+llamapkg list --search &quot;tuning_name.package&quot;
+llamapkg info mccc</code></pre></div>
+<h2 id="opening-folders-in-your-file-manager">Opening Folders in Your File Manager</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg open              # Mods/ (default)
+llamapkg open tray         # Tray/
+llamapkg open saves        # saves/
+llamapkg open game         # The Sims 4/ user data folder
+llamapkg open staging      # LlamaPkg staging directory
+llamapkg open config       # LlamaPkg config directory</code></pre></div>
+<h2 id="tray-manager-cc-exporter">Tray Manager &amp; CC Exporter</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Install lots, rooms, or households flat into The Sims 4/Tray/
+llamapkg tray add ~/Downloads/CozyCottage.zip --name cozy-cottage
+llamapkg tray scan                                # Discover creations saved in-game in Tray/
+llamapkg tray list
+llamapkg tray cc cozy-cottage                     # List all CC .package files used by a Lot/Sim
+llamapkg tray export cozy-cottage share.zip       # Export Tray files + used CC into one ZIP
+llamapkg tray remove cozy-cottage</code></pre></div>
+<h2 id="recoverable-trash-undo-delete">Recoverable Trash (Undo Delete)</h2>
+<p>Deleted mods, Tray items, and trashed duplicate/broken files go to Recoverable Trash first so accidental deletions are reversible:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg trash list
+llamapkg trash restore &lt;trash_id&gt;
+llamapkg trash purge &lt;trash_id&gt;
+llamapkg trash empty --yes</code></pre></div>
+<h2 id="profiles-curated-modlists-portable-lockfiles">Profiles, Curated Modlists &amp; Portable Lockfiles</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Save &amp; switch named mod profiles
+llamapkg profile save pre-patch --description &quot;Full modlist before EA patch&quot;
+llamapkg profile save vanilla --empty
+llamapkg profile list
+llamapkg profile use pre-patch
+llamapkg profile delete vanilla
+
+# Export secret-free JSON lockfiles or shareable Markdown modlists
+llamapkg export -o sims4-mods-lock.json
+llamapkg export --category gameplay --format markdown --title &quot;My Gameplay Setup&quot; -o modlist.md
+
+# Restore a lockfile on another machine
+llamapkg restore sims4-mods-lock.json --dry-run
+llamapkg restore sims4-mods-lock.json --open</code></pre></div>
+<h2 id="configuration-shell-completion">Configuration &amp; Shell Completion</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg config show
+llamapkg config set mods_dir &quot;/path/to/The Sims 4/Mods&quot;
+llamapkg config set tray_dir &quot;/path/to/The Sims 4/Tray&quot;
+llamapkg config set deploy_mode copy     # symlink | hardlink | copy
+llamapkg config set ui.toolkit qt        # auto | qt | gtk
+
+# Enable shell tab-completion (bash, zsh, or fish)
+eval &quot;$(llamapkg completion bash)&quot;</code></pre></div>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../gui-tui-accessibility/">&larr; GUI, TUI &amp; A11y</a>
+      <a href="../providers/">Providers &amp; Updates &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#setup-adopting-managing-mods">Setup, Adopting &amp; Managing Mods</a></li><li class="toc-h2"><a href="#opening-folders-in-your-file-manager">Opening Folders in Your File Manager</a></li><li class="toc-h2"><a href="#tray-manager-cc-exporter">Tray Manager &amp; CC Exporter</a></li><li class="toc-h2"><a href="#recoverable-trash-undo-delete">Recoverable Trash (Undo Delete)</a></li><li class="toc-h2"><a href="#profiles-curated-modlists-portable-lockfiles">Profiles, Curated Modlists &amp; Portable Lockfiles</a></li><li class="toc-h2"><a href="#configuration-shell-completion">Configuration &amp; Shell Completion</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

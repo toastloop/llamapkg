@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CurseForge, Patreon, itch.io &amp; Web Tracking — LlamaPkg Docs</title>
+  <meta name="description" content="CurseForge API v1, Patreon, itch.io, GitHub/WordPress/Tumblr/SimFileShare/MTS/TSR/Dropbox, alternate links &amp; handoff." />
+  <meta property="og:title" content="CurseForge, Patreon, itch.io &amp; Web Tracking — LlamaPkg Docs" />
+  <meta property="og:description" content="CurseForge API v1, Patreon, itch.io, GitHub/WordPress/Tumblr/SimFileShare/MTS/TSR/Dropbox, alternate links &amp; handoff." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="active">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="curseforge-patreon-itchio-web-tracking">CurseForge, Patreon, itch.io &amp; Web Tracking</h1>
+<p>LlamaPkg tracks updates across <strong>CurseForge Core API v1</strong>, <strong>Patreon</strong>, <strong>itch.io</strong>, <strong>GitHub Releases</strong>, <strong>Tumblr</strong>, <strong>SimFileShare</strong>, <strong>Mod The Sims (MTS)</strong>, <strong>The Sims Resource (TSR)</strong>, <strong>Dropbox / File Hosts</strong>, and <strong>standalone creator websites</strong>. Every integration respects creator distribution flags (<code>allowModDistribution=false</code>), wait timers, paywalls, and anti-bot protections via transparent browser handoff (<code>--open</code> + hash/pattern <code>~/Downloads</code> import).</p>
+<h2 id="curseforge-core-api-v1">CurseForge Core API v1</h2>
+<blockquote class="callout"><p><strong>Single-quote bcrypt keys:</strong> CurseForge API keys start with <code>$2a$10$...</code>. Always wrap your key in <strong>single quotes</strong> in Bash/Zsh so the shell doesn&#x27;t expand <code>$2a</code> or <code>$10</code>!</p></blockquote>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">export CURSEFORGE_API_KEY=&#x27;$2a$10$...&#x27;
+# Or persist securely (stored chmod 600 on POSIX):
+llamapkg config set curseforge.api_key &#x27;$2a$10$...&#x27;
+
+# Verify connectivity and inspect full HTTP diagnostics
+llamapkg api check</code></pre></div>
+<h3 id="auto-match-existing-mods-murmurhash2">Auto-Match Existing Mods (MurmurHash2)</h3>
+<p>Compute CurseForge&#x27;s whitespace-stripped MurmurHash2 fingerprints on existing local or adopted mods and link them automatically:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg match-curseforge --dry-run
+llamapkg match-curseforge</code></pre></div>
+<h3 id="search-install-preview-changelogs-update">Search, Install, Preview Changelogs &amp; Update</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg search &quot;Better BuildBuy&quot;
+llamapkg install &lt;mod_id&gt; --open          # Auto-downloads if allowed, or opens browser + watches ~/Downloads
+llamapkg update --check-only --changelog  # Preview release notes before updating
+llamapkg update --open                    # Apply direct updates &amp; hand off manual downloads
+llamapkg import-downloads                 # One-shot hash-verified import from ~/Downloads</code></pre></div>
+<h2 id="patreon-tracking">Patreon Tracking</h2>
+<p>Track Patreon mods by creator URL, optional RSS/Atom feed, or optional Patreon OAuth2 v2 token:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg add ~/Downloads/Lumpinou_RPO_v2.95.zip --name rpo \
+  --patreon-url &quot;https://www.patreon.com/c/lumpinou&quot; \
+  --post-filter &quot;RPO&quot;
+
+llamapkg api check patreon</code></pre></div>
+<h2 id="itchio-tracking">itch.io Tracking</h2>
+<p>Track Sims 4 mods and CC hosted on itch.io with <strong>zero authentication</strong> via public <code>/data.json</code> (title, author, cover, game ID) and <code>/devlog.rss</code> (new releases &amp; changelogs), or optionally configure <code>ITCH_API_KEY</code> (<code>chmod 600</code>) for direct API upload listings and downloads:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Zero-auth public tracking + browser handoff
+llamapkg add ~/Downloads/CozyMod_v1.2.zip --name cozy-mod \
+  --itch-url &quot;https://creator.itch.io/cozy-mod&quot;
+
+# Optional authenticated API key for direct uploads/downloads
+export ITCH_API_KEY=&#x27;your-itch-api-key&#x27;
+llamapkg config set itch.api_key &#x27;your-itch-api-key&#x27;
+llamapkg api check itch</code></pre></div>
+<h2 id="multi-source-alternate-links">Multi-Source / Alternate Links</h2>
+<p>Attach secondary URLs (such as a creator&#x27;s own website, Patreon, or docs page) alongside a mod&#x27;s primary CurseForge or provider link for 1-click access and optional early-hotfix checks:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg meta mccc --add-link &quot;Creator Site=https://deaderpool-mccc.com/&quot;
+llamapkg meta mccc --add-link &quot;Patreon=https://www.patreon.com/mccc_deaderpool&quot;
+llamapkg open-page mccc --alt &quot;Creator Site&quot;
+llamapkg update --check-only --check-alt</code></pre></div>
+<h2 id="custom-websites-github-releases-tumblr-simfileshare-mts-tsr-file-hosts">Custom Websites, GitHub Releases, Tumblr, SimFileShare, MTS, TSR &amp; File Hosts</h2>
+<p>LlamaPkg&#x27;s <code>web</code> provider automatically recognizes popular Sims 4 hosting sites—no manual API URLs needed:</p>
+<ul><li><strong>GitHub Repos (<code>github.com/&lt;owner&gt;/&lt;repo&gt;</code>):</strong> Automatically tracks the GitHub Releases API, pulling release changelogs and direct <code>.zip</code>/<code>.ts4script</code> assets.</li><li><strong>WordPress &amp; Creator Blogs:</strong> Automatically probes <code>&lt;link rel=&quot;alternate&quot;&gt;</code> and <code>/feed/</code> RSS endpoints (Deaderpool, LittleMsSam, TwistedMexi, Lot51, etc.).</li><li><strong>Tumblr (<code>*.tumblr.com</code>):</strong> Automatically derives public blog &amp; tag RSS feeds (<code>/rss</code>, <code>/tagged/&lt;tag&gt;/rss</code>) + <code>--open</code> browser handoff.</li><li><strong>SimFileShare (<code>simfileshare.net/download/&lt;id&gt;</code> &amp; <code>/folder/&lt;id&gt;</code>):</strong> Inspects <code>ETag</code> &amp; <code>Content-Disposition</code> for direct updates where allowed, with automatic <code>--open</code> browser fallback.</li><li><strong>Mod The Sims (<code>modthesims.info/d/&lt;id&gt;</code>) &amp; The Sims Resource (<code>thesimsresource.com/downloads/&lt;id&gt;</code>):</strong> Extracts public page metadata (title, last-updated date, thumbnail preview) and uses respectful <code>--open</code> browser handoff + <code>~/Downloads</code> auto-import.</li><li><strong>Dropbox, LoversLab, Google Drive, MEGA &amp; MediaFire:</strong> Rewrites public Dropbox file links to direct <code>?dl=1</code> downloads; bookmarks folders and other file hosts with filename-pattern <code>~/Downloads</code> auto-import and <code>--open</code> browser handoff.</li></ul>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Direct archive URL or bare GitHub repo
+llamapkg install &quot;https://creator.example/downloads/MyMod_v1.0.zip&quot; --name my-mod
+llamapkg add ~/Downloads/MyMod.zip --name my-mod --url &quot;https://github.com/owner/repo&quot;
+
+# Creator website, Tumblr, SimFileShare, MTS, TSR, or Dropbox link
+llamapkg add ~/Downloads/McCmdCenter.zip --name mccc \
+  --url &quot;https://deaderpool-mccc.com/downloads.html&quot; \
+  --file-pattern &quot;*McCmdCenter*&quot;
+llamapkg add ~/Downloads/HairCC.package --name hair-cc \
+  --url &quot;https://simblreen.tumblr.com/tagged/ts4cc&quot;
+
+# Probe any URL transparently (shows detected feed/API/host, ETag, Cloudflare status)
+llamapkg api check web --url &quot;https://modthesims.info/d/654321/&quot;</code></pre></div>
+<h2 id="transparent-api-diagnostics">Transparent API Diagnostics</h2>
+<p>When a remote request fails, <code>llamapkg api check</code> reports the exact HTTP method and endpoint, status code and latency, masked request headers, full response headers (<code>server</code>, <code>cf-ray</code>, <code>cf-mitigated</code>, <code>retry-after</code>), body snippet, and a targeted diagnosis (distinguishing Cloudflare/WAF <code>403</code> challenges from shell-expanded API keys).</p>
+<h2 id="desktop-notifications-background-timers">Desktop Notifications &amp; Background Timers</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Send native desktop notifications (Linux notify-send, macOS osascript, Windows PowerShell)
+llamapkg update --check-only --notify
+
+# Optional Linux systemd --user background timer for daily update &amp; EA patch checks
+llamapkg notify install --on-calendar daily
+llamapkg notify status
+llamapkg notify test
+llamapkg notify uninstall</code></pre></div>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../cli-reference/">&larr; CLI Reference</a>
+      <a href="../diagnostics-patch-day/">Diagnostics &amp; Security &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#curseforge-core-api-v1">CurseForge Core API v1</a></li><li class="toc-h3"><a href="#auto-match-existing-mods-murmurhash2">Auto-Match Existing Mods (MurmurHash2)</a></li><li class="toc-h3"><a href="#search-install-preview-changelogs-update">Search, Install, Preview Changelogs &amp; Update</a></li><li class="toc-h2"><a href="#patreon-tracking">Patreon Tracking</a></li><li class="toc-h2"><a href="#itchio-tracking">itch.io Tracking</a></li><li class="toc-h2"><a href="#multi-source-alternate-links">Multi-Source / Alternate Links</a></li><li class="toc-h2"><a href="#custom-websites-github-releases-tumblr-simfileshare-mts-tsr-file-hosts">Custom Websites, GitHub Releases, Tumblr, SimFileShare, MTS, TSR &amp; File Hosts</a></li><li class="toc-h2"><a href="#transparent-api-diagnostics">Transparent API Diagnostics</a></li><li class="toc-h2"><a href="#desktop-notifications-background-timers">Desktop Notifications &amp; Background Timers</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Installation &amp; Packaging — LlamaPkg Docs</title>
+  <meta name="description" content="Prebuilt Linux, Windows &amp; macOS releases, NixOS flake, Homebrew, Steam Deck Flatpak, and building locally." />
+  <meta property="og:title" content="Installation &amp; Packaging — LlamaPkg Docs" />
+  <meta property="og:description" content="Prebuilt Linux, Windows &amp; macOS releases, NixOS flake, Homebrew, Steam Deck Flatpak, and building locally." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="active">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="installation-packaging">Installation &amp; Packaging</h1>
+<p>Download prebuilt packages from GitHub Releases or run directly from source with zero core dependencies.</p>
+<h2 id="prebuilt-releases-recommended">Prebuilt Releases (Recommended)</h2>
+<ul><li><strong>Stable Release (most users):</strong> Download from the <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Latest Stable Release</a>.</li><li><strong>Nightly Build (testers / bleeding edge):</strong> Automated rolling builds from <code>main</code> are published at the <a href="https://github.com/toastloop/llamapkg/releases/tag/nightly" target="_blank" rel="noopener noreferrer">Nightly Pre-release</a>.</li><li>Verify any download with <code>sha256sum -c SHA256SUMS.txt</code>.</li></ul>
+<div class="table-wrap"><table><thead><tr><th>Platform / Distro</th><th>Artifact</th><th>Install Command</th></tr></thead><tbody><tr><td>Debian / Ubuntu / Mint / Pop!_OS</td><td><code>llamapkg_&lt;ver&gt;-1_all.deb</code></td><td><code>sudo apt install ./llamapkg_&lt;ver&gt;-1_all.deb</code></td></tr><tr><td>Fedora / Nobara / RHEL / openSUSE</td><td><code>llamapkg-&lt;ver&gt;-1.noarch.rpm</code></td><td><code>sudo dnf install ./llamapkg-&lt;ver&gt;-1.noarch.rpm</code></td></tr><tr><td>Arch / EndeavourOS / CachyOS / Manjaro</td><td><code>llamapkg-&lt;ver&gt;-1-any.pkg.tar.zst</code></td><td><code>sudo pacman -U ./llamapkg-&lt;ver&gt;-1-any.pkg.tar.zst</code></td></tr><tr><td>Steam Deck (SteamOS) / Bazzite / Flatpak</td><td><code>LlamaPkg-&lt;ver&gt;-x86_64.flatpak</code></td><td><code>flatpak install --user ./LlamaPkg-&lt;ver&gt;-x86_64.flatpak</code></td></tr><tr><td>Universal Linux (AppImage)</td><td><code>LlamaPkg-&lt;ver&gt;-x86_64.AppImage</code></td><td><code>chmod +x LlamaPkg-*.AppImage &amp;&amp; ./LlamaPkg-*.AppImage</code></td></tr><tr><td>Ubuntu Snap</td><td><code>llamapkg_&lt;ver&gt;_amd64.snap</code></td><td><code>sudo snap install --dangerous ./llamapkg_&lt;ver&gt;_amd64.snap</code></td></tr><tr><td>Portable Linux Tarball</td><td><code>llamapkg-&lt;ver&gt;-linux-any.tar.gz</code></td><td>Extract &amp; run <code>./install.sh --user</code> (or <code>sudo ./install.sh</code>)</td></tr><tr><td>Windows 10 / 11 (x64)</td><td><code>LlamaPkg-&lt;ver&gt;-windows-x64-setup.exe</code> / <code>.zip</code></td><td>Run installer or unzip &amp; run <code>LlamaPkg.exe</code></td></tr><tr><td>macOS (Apple Silicon &amp; Intel)</td><td><code>LlamaPkg-&lt;ver&gt;-macos-universal.dmg</code></td><td>Open <code>.dmg</code> and drag <code>LlamaPkg.app</code> to <code>Applications</code></td></tr></tbody></table></div>
+<blockquote class="callout"><p><strong>Unsigned Windows &amp; macOS builds:</strong> Community releases are currently unsigned. On Windows SmartScreen click <strong>More info → Run anyway</strong>; on macOS right-click <code>LlamaPkg.app</code> → <strong>Open</strong> (or run <code>xattr -cr /Applications/LlamaPkg.app</code>) on first launch.</p></blockquote>
+<h2 id="pypi-nix-nixos-homebrew">PyPI, Nix / NixOS &amp; Homebrew</h2>
+<h3 id="pypi-pipx-pip">PyPI (<code>pipx</code> / <code>pip</code>)</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">pipx install llamapkg                 # Zero-dependency CLI + curses TUI
+pip install &quot;llamapkg[qt]&quot;            # With Qt6 GUI (KDE / Windows / macOS)
+pip install &quot;llamapkg[gtk]&quot;           # With GTK4 / libadwaita GUI (GNOME / Fedora / Arch)</code></pre></div>
+<h3 id="nix-nixos-flake">Nix / NixOS Flake</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">nix run github:toastloop/llamapkg                # Default (GTK4/libadwaita GUI + CLI/TUI)
+nix run github:toastloop/llamapkg#llamapkg-qt    # Qt6 GUI + CLI/TUI
+nix run github:toastloop/llamapkg#llamapkg-cli   # Minimal CLI + TUI only
+nix develop github:toastloop/llamapkg            # Full test &amp; packaging dev shell</code></pre></div>
+<h3 id="homebrew-linuxbrew-bazzite-universal-blue">Homebrew / Linuxbrew (Bazzite / Universal Blue)</h3>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">brew install toastloop/tap/llamapkg</code></pre></div>
+<h2 id="run-from-source-zero-core-dependencies">Run From Source (Zero Core Dependencies)</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">git clone https://github.com/toastloop/llamapkg.git
+cd llamapkg
+
+# Run directly from checkout
+./bin/llamapkg --help
+
+# Editable install (CLI + zero-dependency TUI)
+pip install -e .
+
+# Optional Qt6 GUI (KDE / LXQt / Windows / macOS)
+pip install -e &quot;.[qt]&quot;
+# Debian/Ubuntu: sudo apt install python3-pyqt6 qt6-svg-plugins
+
+# Optional GTK4 / libadwaita GUI (GNOME / Fedora / Arch)
+pip install -e &quot;.[gtk]&quot;
+# Debian/Ubuntu: sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1</code></pre></div>
+<h2 id="linux-desktop-app-launcher-steam-deck-flatpak">Linux Desktop App Launcher &amp; Steam Deck Flatpak</h2>
+<p>Register LlamaPkg in your desktop application menu with its stylized Llama + Plumbob SVG icon:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg desktop install
+llamapkg desktop status</code></pre></div>
+<p>If your Steam library lives on a <strong>Steam Deck microSD card</strong> when using Flatpak, grant access once:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">flatpak override --user --filesystem=/run/media/mmcblk0p1 io.github.toastloop.LlamaPkg</code></pre></div>
+<h2 id="building-packages-locally">Building Packages Locally</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Linux multi-format packager (tar.gz, deb, rpm, pkg.tar.zst, appimage, flatpak, snap)
+./packaging/build-packages.sh --check-tools
+./packaging/build-packages.sh
+
+# Windows x64 (.exe + .zip)
+.\packaging\windows\build-windows.ps1
+
+# macOS universal2 (.dmg)
+./packaging/macos/build-macos.sh --target-arch universal2</code></pre></div>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../">&larr; Overview</a>
+      <a href="../gui-tui-accessibility/">GUI, TUI &amp; A11y &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#prebuilt-releases-recommended">Prebuilt Releases (Recommended)</a></li><li class="toc-h2"><a href="#pypi-nix-nixos-homebrew">PyPI, Nix / NixOS &amp; Homebrew</a></li><li class="toc-h3"><a href="#pypi-pipx-pip">PyPI (pipx / pip)</a></li><li class="toc-h3"><a href="#nix-nixos-flake">Nix / NixOS Flake</a></li><li class="toc-h3"><a href="#homebrew-linuxbrew-bazzite-universal-blue">Homebrew / Linuxbrew (Bazzite / Universal Blue)</a></li><li class="toc-h2"><a href="#run-from-source-zero-core-dependencies">Run From Source (Zero Core Dependencies)</a></li><li class="toc-h2"><a href="#linux-desktop-app-launcher-steam-deck-flatpak">Linux Desktop App Launcher &amp; Steam Deck Flatpak</a></li><li class="toc-h2"><a href="#building-packages-locally">Building Packages Locally</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

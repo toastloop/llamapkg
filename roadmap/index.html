@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roadmap &amp; Planned Features — LlamaPkg Docs</title>
+  <meta name="description" content="Upcoming Sims 4 power-user tools, ecosystem ideas, store channels, and supported mod hosts." />
+  <meta property="og:title" content="Roadmap &amp; Planned Features — LlamaPkg Docs" />
+  <meta property="og:description" content="Upcoming Sims 4 power-user tools, ecosystem ideas, store channels, and supported mod hosts." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="active">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="roadmap-planned-features">Roadmap &amp; Planned Features</h1>
+<p>LlamaPkg is actively developed. Everything from our <code>v0.4.0</code> milestone has shipped! Here is what is planned next for <code>v0.5.x</code> and beyond—ideas, pull requests, and <a href="translations.md">translations</a> via <a href="https://github.com/toastloop/llamapkg/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> or <a href="https://github.com/toastloop/llamapkg/discussions" target="_blank" rel="noopener noreferrer">Discussions</a> are always welcome!</p>
+<h2 id="planned-features-v05x">Planned Features (<code>v0.5.x</code>+)</h2>
+<h3 id="deep-sims-4-cc-tooling">Deep Sims 4 &amp; CC Tooling</h3>
+<ul><li><strong>Save File Inspector &amp; Household Browser (<code>Slot_*.save</code>):</strong> Read household names, worlds/lots, played time, and last-saved timestamps directly from Sims 4 <code>.save</code> headers so Save-Linked Profiles and Saves Backup show friendly names (e.g., <em>Goth Legacy — Willow Creek</em>) instead of raw <code>Slot_00000002.save</code> filenames.</li><li><strong>CAS &amp; Build/Buy Swatch Gallery &amp; Orphan Recolor Detector:</strong> Visually browse <code>.package</code> swatches (<code>#RRGGBB</code> colors, names, age/gender tags) and automatically flag orphaned recolors whose base mesh is missing or disabled.</li><li><strong>Build/Buy CC Batch Fixer (<code>OBJD</code> / <code>COBJ</code>):</strong> Extend the pure-Python CAS Batch Fixer pattern to Build/Buy objects (fix catalog categories, room tags, clutter slots, and broken pricing/environment stats with automatic rollback backups).</li><li><strong>Tuning Override Diff &amp; Deep Conflict Inspector:</strong> Inspect conflicting Sims 4 XML tuning resources inside DBPF conflict pairs with a clean side-by-side diff and smarter load-priority recommendations.</li><li><strong>Mods Subfolder &amp; Creator Organizer:</strong> Organize deployed <code>Mods/</code> cleanly by creator or category (<code>Mods/&lt;Creator&gt;/...</code>) while automatically enforcing <code>.ts4script</code> depth ≤ 1 and <code>Resource.cfg</code> depth ≤ 5.</li></ul>
+<h3 id="automation-sync-multi-device">Automation, Sync &amp; Multi-Device</h3>
+<ul><li><strong>Full UI <code>gettext</code> Localization &amp; Community Translations:</strong> Wrap every Qt6, GTK4, TUI, and CLI string in <code>gettext</code>, automate <code>.pot</code> extraction &amp; coverage reporting, and grow community translations—see the <a href="translations.md">Translations &amp; Localization Guide</a> to help!</li><li><strong>Cross-Device Sync (Desktop ↔ Steam Deck):</strong> Sync profiles, notes, categories, compat feeds, and <code>.llamapack</code> collections safely across Linux desktops and Steam Deck via Syncthing, Nextcloud, Dropbox, or Git without mixing OS paths or locking SQLite.</li><li><strong>Smart Auto-Tagging &amp; Creator Detection:</strong> Automatically infer creator names and categories (<code>cas</code>, <code>build-buy</code>, <code>gameplay</code>, <code>library</code>, <code>ui</code>) from provider metadata and <code>.package</code> resource types (<code>CASP</code>, <code>COBJ</code>, <code>ITUN</code>) on import or Adopt.</li><li><strong>Scheduled Patch-Aware Update Digest:</strong> Pair background update checks with Patch Compatibility feeds to notify which updates are safe vs. broken after a Sims 4 patch.</li></ul>
+<h3 id="ux-steam-deck-polish">UX &amp; Steam Deck Polish</h3>
+<ul><li><strong>Steam Deck Game Mode / Controller Layout:</strong> Touch- and gamepad-friendly sizing and quick Profile/Play launcher view tuned for <code>1280×800</code> handheld screens.</li><li><strong>Compound Smart Filters &amp; Saved Views:</strong> Combine multi-condition filters (e.g., <em>Enabled + Script Mods + Patch Mismatch</em> or <em>CAS CC &gt; 50 MB + Uncategorized</em>) and save custom views for 1-click access.</li><li><strong>Mod Dependency Graph Visualizer:</strong> Visual tree/graph of library dependencies (<code>xml-injector</code>, <code>lot51-core-library</code>, etc.) showing exactly which mods depend on a library before disabling or removing it.</li></ul>
+<p>---</p>
+<h2 id="recently-shipped-v040">Recently Shipped (<code>v0.4.0</code>)</h2>
+<ul><li><strong>Patch Compatibility Status Checker:</strong> Cross-reference installed mods against community status JSON feeds or local <code>.json</code> files (<code>BROKEN</code> / <code>UPDATE</code> / <code>UPDATED</code> / <code>COMPATIBLE</code> badges, Doctor, Patch Day Safe Mode, TUI <code>K</code>, <code>llamapkg compat</code>).</li><li><strong>CAS CC Batch Fixer (Sims 4 Studio-lite):</strong> Pure-Python DBPF 2.1 / CASP inspector &amp; lossless batch fixer with automatic rollback backups (<code>disallow_random</code>, <code>allow_random</code>, <code>enable_all_genders</code>, <code>enable_teen_to_elder</code>, <code>strip_deprecated</code>).</li><li><strong>Save-Linked Profiles &amp; Launch Presets:</strong> Tie a Mod Profile, Pack Disabler override (<code>-disablepacks:...</code>), and optional pre-launch saves backup to a Sims 4 Save slot for 1-click launching (<code>llamapkg play --profile &lt;name&gt;</code>).</li><li><strong>Pre-Update Version Rollback:</strong> Automatically snapshots the prior version of every mod during updates (keeping up to 3 versions per mod) for reversible 1-click rollback (<code>llamapkg rollback</code>, Mod Info, <code>Updates ▾</code>).</li><li><strong>Everyday UX &amp; Sharing:</strong> Right-Click Context Menus (Qt6 &amp; GTK4), Light/Dark/System/High-Contrast Theme Switcher, Live <code>~/Downloads</code> Watcher Banner, Library Insights &amp; Storage Breakdown (<code>llamapkg insights</code>), Shareable <code>.llamapack</code> Mod Collections (<code>llamapkg collection</code>), Opt-In Self-Update Checker (<code>llamapkg self-update</code>), and <code>gettext</code> i18n scaffolding.</li></ul>
+<p>---</p>
+<h2 id="distribution-store-channels">Distribution &amp; Store Channels</h2>
+<p>Every versioned release automatically builds SHA-256-verified manifests (<code>store-manifests</code> artifact) and signs free <strong>Sigstore build provenance attestations</strong> (<code>gh attestation verify</code>).</p>
+<div class="table-wrap"><table><thead><tr><th>Channel</th><th>Status</th><th>Notes</th></tr></thead><tbody><tr><td><strong>PyPI</strong></td><td>Available</td><td><code>pipx install llamapkg</code> / <code>pip install &quot;llamapkg[qt]&quot;</code> (Trusted Publishing + PEP 740 attestations)</td></tr><tr><td><strong>Homebrew Tap</strong></td><td>Available</td><td><code>brew install toastloop/tap/llamapkg</code> (<code>toastloop/homebrew-tap</code>) for macOS, Bazzite &amp; Linuxbrew</td></tr><tr><td><strong>GitHub Releases</strong></td><td>Available</td><td><code>.deb</code>, <code>.rpm</code>, Arch <code>.pkg.tar.zst</code>, AppImage, Flatpak, Snap, tarball, Windows <code>.exe</code>/<code>.zip</code>, macOS Universal <code>.dmg</code>, plus rolling Nightly builds</td></tr><tr><td><strong>Flathub</strong></td><td>Ready for Submission</td><td>GNOME 51 manifest, real GTK4 screenshots, AppStream metainfo, and <code>Flathub Lint</code> CI ready for SteamOS / Discover / GNOME Software</td></tr><tr><td><strong>AUR (<code>llamapkg</code>)</strong></td><td>Ready for Submission</td><td>AUR-compliant source <code>PKGBUILD</code> (with <code>check()</code>) &amp; <code>.SRCINFO</code> generator ready</td></tr><tr><td><strong>Signed Windows / macOS</strong></td><td>Future / Optional</td><td>Code-signed Windows <code>.exe</code> and notarized macOS <code>.dmg</code> releases if adoption grows</td></tr></tbody></table></div>
+<h2 id="supported-mod-cc-sources-available-now">Supported Mod &amp; CC Sources (Available Now)</h2>
+<p>All remote integrations respect creator paywalls, login walls, distribution flags, and anti-bot protections—using transparent browser handoff (<code>--open</code> + hash/pattern <code>~/Downloads</code> import) whenever direct downloads aren&#x27;t permitted.</p>
+<div class="table-wrap"><table><thead><tr><th>Platform</th><th>Capabilities</th></tr></thead><tbody><tr><td><strong>CurseForge</strong></td><td>Official Core API v1 search/install/updates, MurmurHash2 fingerprint auto-matching, changelogs, browser handoff</td></tr><tr><td><strong>Patreon</strong></td><td>Creator/post URLs, RSS/Atom &amp; optional OAuth2 v2 token, post filters, changelogs, browser handoff</td></tr><tr><td><strong>itch.io</strong></td><td>Zero-auth <code>/data.json</code> &amp; <code>/devlog.rss</code> updates/changelogs, optional <code>ITCH_API_KEY</code> uploads API, browser handoff</td></tr><tr><td><strong>GitHub &amp; Creator Sites</strong></td><td>Auto-converts <code>github.com/&lt;owner&gt;/&lt;repo&gt;</code> to Releases API; auto-discovers HTML &amp; WordPress <code>/feed/</code> RSS endpoints</td></tr><tr><td><strong>Tumblr &amp; SimFileShare</strong></td><td>Auto-derived Tumblr blog/tag RSS feeds; SimFileShare <code>/download/&lt;id&gt;</code> ETag / <code>Content-Disposition</code> tracking + handoff</td></tr><tr><td><strong>MTS, TSR &amp; File Hosts</strong></td><td>Mod The Sims &amp; TSR metadata/previews, Dropbox <code>?dl=1</code>, LoversLab/Drive/MEGA/MediaFire bookmarks + <code>~/Downloads</code> import</td></tr><tr><td><strong>Multi-Source Alt Links</strong></td><td>Attach secondary creator website, Patreon, or documentation links alongside any primary tracked source</td></tr></tbody></table></div>
+<blockquote class="callout"><p><strong>Have another idea or want to translate LlamaPkg?</strong> Check <a href="https://github.com/toastloop/llamapkg/blob/main/TODO.md" target="_blank" rel="noopener noreferrer">TODO.md</a>, read the <a href="translations.md">Translations Guide</a>, or open a <a href="https://github.com/toastloop/llamapkg/issues/new/choose" target="_blank" rel="noopener noreferrer">Feature Request</a> on GitHub!</p></blockquote>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../architecture/">&larr; Architecture</a>
+      <a href="../translations/">Translations &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#planned-features-v05x">Planned Features (v0.5.x+)</a></li><li class="toc-h3"><a href="#deep-sims-4-cc-tooling">Deep Sims 4 &amp; CC Tooling</a></li><li class="toc-h3"><a href="#automation-sync-multi-device">Automation, Sync &amp; Multi-Device</a></li><li class="toc-h3"><a href="#ux-steam-deck-polish">UX &amp; Steam Deck Polish</a></li><li class="toc-h2"><a href="#recently-shipped-v040">Recently Shipped (v0.4.0)</a></li><li class="toc-h2"><a href="#distribution-store-channels">Distribution &amp; Store Channels</a></li><li class="toc-h2"><a href="#supported-mod-cc-sources-available-now">Supported Mod &amp; CC Sources (Available Now)</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

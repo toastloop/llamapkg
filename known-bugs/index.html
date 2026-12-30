@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Known Bugs &amp; Planned Fixes — LlamaPkg Docs</title>
+  <meta name="description" content="Currently tracked bugs, temporary workarounds, and links to open GitHub issues scheduled to be fixed." />
+  <meta property="og:title" content="Known Bugs &amp; Planned Fixes — LlamaPkg Docs" />
+  <meta property="og:description" content="Currently tracked bugs, temporary workarounds, and links to open GitHub issues scheduled to be fixed." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="active">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="known-bugs-planned-fixes">Known Bugs &amp; Planned Fixes</h1>
+<p>This page tracks known bugs in LlamaPkg and recently resolved issues. Found something not listed here? Please open a <a href="https://github.com/toastloop/llamapkg/issues/new/choose" target="_blank" rel="noopener noreferrer">Bug Report</a>.</p>
+<h2 id="open-known-bugs">Open Known Bugs</h2>
+<p>No open known bugs are currently tracked here—check <a href="https://github.com/toastloop/llamapkg/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> for the latest live list.</p>
+<h2 id="recently-fixed">Recently Fixed</h2>
+<div class="table-wrap"><table><thead><tr><th>Issue</th><th>Summary</th><th>Fix Included In</th></tr></thead><tbody><tr><td><a href="https://github.com/toastloop/llamapkg/issues/6" target="_blank" rel="noopener noreferrer">#6</a></td><td><strong>Editing a mod&#x27;s information removed its uploaded cover photo</strong> — Fixed cover migration &amp; <code>load_priority</code> preservation on slug rename, fixed Qt6 <code>EditModDialog</code> default-button handling so <code>Enter</code> cannot trigger <code>Clear</code>, guarded <code>set_mod_cover</code> against same-file deletion, and persisted <code>deploy_mode</code> on re-enable.</td><td><code>v0.2.0</code></td></tr></tbody></table></div>
+<h2 id="reporting-a-new-bug">Reporting a New Bug</h2>
+<p>When opening a bug report on <a href="https://github.com/toastloop/llamapkg/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>, please include:</p>
+<ul><li>Your operating system / Linux distro and package format (<code>.deb</code>, <code>.rpm</code>, <code>.pkg.tar.zst</code>, Flatpak, AppImage, Snap, Windows <code>.exe</code>/<code>.zip</code>, macOS <code>.dmg</code>, or source)</li><li>Which frontend you used (Qt6 GUI, GTK4 GUI, Curses TUI, or CLI)</li><li>Output from <code>llamapkg doctor</code> or any terminal error messages (API keys are automatically masked)</li></ul>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../translations/">&larr; Translations</a>
+      <span></span>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#open-known-bugs">Open Known Bugs</a></li><li class="toc-h2"><a href="#recently-fixed">Recently Fixed</a></li><li class="toc-h2"><a href="#reporting-a-new-bug">Reporting a New Bug</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

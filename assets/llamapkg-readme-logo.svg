@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="LlamaPkg app icon — llama peeking out of a wooden crate beneath a hovering emerald diamond">
+  <defs>
+    <clipPath id="tile-clip">
+      <rect x="6" y="6" width="116" height="116" rx="26"/>
+    </clipPath>
+    <linearGradient id="bg-tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="gem-left" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="gem-right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="crate-wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+    <linearGradient id="crate-rail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="llama-coat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Moodlet Studio app badge background -->
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bg-tile)" stroke="#334155" stroke-width="2.5"/>
+
+  <g clip-path="url(#tile-clip)">
+    <!-- Soft emerald ambient halo clipped cleanly inside the app tile -->
+    <circle cx="64" cy="23" r="18" fill="#10B981" opacity="0.16"/>
+
+    <!-- Hovering faceted emerald diamond floating cleanly above the llama -->
+    <polygon points="64,10 54.5,22 64,34" fill="url(#gem-left)"/>
+    <polygon points="64,10 73.5,22 64,34" fill="url(#gem-right)"/>
+    <polygon points="64,10 59.8,22 64,34 68.2,22" fill="#A7F3D0" opacity="0.5"/>
+
+    <!-- Back interior of the open shipping crate -->
+    <rect x="24" y="67" width="80" height="14" rx="3" fill="#451A03"/>
+
+    <!-- Playful stylized Llama peeking out of the crate -->
+    <!-- Far ear (right) -->
+    <path d="M68,47 L75,29 C76.5,26 81,27 80.5,31 L77,49 Z" fill="#E2E8F0"/>
+    <path d="M71,46 L75.5,33 L78,34 L75.5,47 Z" fill="#FDBA74"/>
+    <!-- Near ear (left) -->
+    <path d="M56,47 L48,28 C46.5,25 42.5,27 43.5,31 L49,49 Z" fill="url(#llama-coat)"/>
+    <path d="M53,46 L47.5,32 L45.5,33.5 L49.5,47 Z" fill="#FDBA74"/>
+
+    <!-- Neck & shoulders emerging from crate -->
+    <path d="M46,77 C45,64 47,55 50,49 L73,49 C76,57 77,65 78,77 Z" fill="url(#llama-coat)"/>
+    <!-- Fluffy chest wool -->
+    <circle cx="52" cy="71" r="7" fill="#F8FAFC"/>
+    <circle cx="63" cy="73" r="8" fill="#F1F5F9"/>
+    <circle cx="74" cy="71" r="7" fill="#E2E8F0"/>
+
+    <!-- Llama head & fluffy crown -->
+    <circle cx="55" cy="48" r="7.5" fill="#FFFFFF"/>
+    <circle cx="63" cy="45" r="7.8" fill="#FFFFFF"/>
+    <circle cx="71" cy="48" r="7" fill="#F1F5F9"/>
+    <ellipse cx="64" cy="56" rx="15" ry="12" fill="url(#llama-coat)"/>
+
+    <!-- Snout / muzzle -->
+    <ellipse cx="77" cy="58" rx="10" ry="7.5" fill="#F8FAFC"/>
+    <ellipse cx="83.5" cy="56" rx="3" ry="2.2" fill="#334155"/>
+    <path d="M79,61 Q82,63.5 85,61" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+
+    <!-- Expressive eye with glint -->
+    <circle cx="66" cy="54" r="3.2" fill="#0F172A"/>
+    <circle cx="67.1" cy="52.9" r="1.1" fill="#FFFFFF"/>
+
+    <!-- Wooden shipping crate front panel -->
+    <rect x="22" y="75" width="84" height="39" rx="5" fill="url(#crate-wood)" stroke="#78350F" stroke-width="2"/>
+    <!-- Horizontal plank grooves -->
+    <line x1="28" y1="88" x2="100" y2="88" stroke="#78350F" stroke-width="1.6" opacity="0.7"/>
+    <line x1="28" y1="101" x2="100" y2="101" stroke="#78350F" stroke-width="1.6" opacity="0.7"/>
+    <!-- Diagonal structural crate brace -->
+    <polygon points="30,108 38,108 98,81 90,81" fill="#B45309" stroke="#78350F" stroke-width="1.2"/>
+    <!-- Outer wooden crate frame rails -->
+    <rect x="22" y="75" width="84" height="8" rx="3" fill="url(#crate-rail)" stroke="#78350F" stroke-width="1.5"/>
+    <rect x="22" y="106" width="84" height="8" rx="3" fill="url(#crate-rail)" stroke="#78350F" stroke-width="1.5"/>
+    <rect x="22" y="75" width="9" height="39" rx="3" fill="url(#crate-rail)" stroke="#78350F" stroke-width="1.5"/>
+    <rect x="97" y="75" width="9" height="39" rx="3" fill="url(#crate-rail)" stroke="#78350F" stroke-width="1.5"/>
+
+    <!-- Cute llama paws/hooves gripping over the top rim of the crate -->
+    <rect x="35" y="71" width="12" height="8" rx="4" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2"/>
+    <rect x="81" y="71" width="12" height="8" rx="4" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.2"/>
+
+    <!-- Corner brass rivets -->
+    <circle cx="26.5" cy="79" r="1.7" fill="#FEF3C7"/>
+    <circle cx="101.5" cy="79" r="1.7" fill="#FEF3C7"/>
+    <circle cx="26.5" cy="110" r="1.7" fill="#FEF3C7"/>
+    <circle cx="101.5" cy="110" r="1.7" fill="#FEF3C7"/>
+
+    <!-- Small emerald package seal badge centered on crate -->
+    <polygon points="64,86 57.5,95 64,104 70.5,95" fill="#10B981" stroke="#064E3B" stroke-width="1.5"/>
+    <polygon points="64,86 60.8,95 64,104 67.2,95" fill="#6EE7B7" opacity="0.55"/>
+  </g>
+</svg>

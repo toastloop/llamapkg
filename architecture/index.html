@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Architecture &amp; Data Layout — LlamaPkg Docs</title>
+  <meta name="description" content="XDG, macOS Library &amp; Windows AppData paths, symlink/hardlink/copy deploy modes, and core vs. frontend layout." />
+  <meta property="og:title" content="Architecture &amp; Data Layout — LlamaPkg Docs" />
+  <meta property="og:description" content="XDG, macOS Library &amp; Windows AppData paths, symlink/hardlink/copy deploy modes, and core vs. frontend layout." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="">Diagnostics &amp; Security</a><a href="../architecture/" class="active">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="architecture-data-layout">Architecture &amp; Data Layout</h1>
+<h2 id="identity-storage-paths">Identity &amp; Storage Paths</h2>
+<ul><li><strong>CLI / binary:</strong> <code>llamapkg</code> (<code>llamapkg-gui</code> for direct GUI launch)</li><li><strong>Reverse-DNS App ID:</strong> <code>io.github.toastloop.LlamaPkg</code></li><li><strong>Core runtime dependencies:</strong> <strong>None</strong> (Python 3.11+ standard library; automatically uses <code>7z</code>/<code>7zz</code> when extracting <code>.7z</code>/<code>.rar</code> archives)</li></ul>
+<div class="table-wrap"><table><thead><tr><th>OS</th><th>Config (<code>config.toml</code>)</th><th>Data (<code>llamapkg.db</code>, <code>staging/</code>, <code>trash/</code>, <code>bundles/</code>, <code>save_backups/</code>)</th><th>Cache (thumbnails)</th></tr></thead><tbody><tr><td><strong>Linux (XDG)</strong></td><td><code>~/.config/llamapkg/</code></td><td><code>~/.local/share/llamapkg/</code></td><td><code>~/.cache/llamapkg/</code></td></tr><tr><td><strong>macOS</strong></td><td><code>~/Library/Application Support/LlamaPkg/</code></td><td><code>~/Library/Application Support/LlamaPkg/</code></td><td><code>~/Library/Caches/LlamaPkg/</code></td></tr><tr><td><strong>Windows</strong></td><td><code>%APPDATA%\LlamaPkg\</code></td><td><code>%LOCALAPPDATA%\LlamaPkg\</code></td><td><code>%LOCALAPPDATA%\LlamaPkg\Cache\</code></td></tr></tbody></table></div>
+<p>Override any directory via environment variables: <code>LLAMAPKG_CONFIG_DIR</code>, <code>LLAMAPKG_DATA_DIR</code>, <code>LLAMAPKG_CACHE_DIR</code>. API keys in <code>config.toml</code> are stored with <code>chmod 600</code> on POSIX systems.</p>
+<h2 id="deployment-modes-filesystem-notes">Deployment Modes &amp; Filesystem Notes</h2>
+<ul><li><strong><code>symlink</code> (default on Linux &amp; macOS):</strong> Zero extra disk space and instant toggling on <code>ext4</code>, <code>btrfs</code>, and <code>APFS</code>.</li><li><strong><code>hardlink</code> (default on Windows):</strong> Zero extra disk space on NTFS without requiring Windows Developer Mode or Admin privileges; automatically falls back to <code>copy</code> across drives.</li><li><strong><code>copy</code>:</strong> Recommended for <code>ntfs</code>/<code>exfat</code>/<code>vfat</code> Steam libraries on Linux or restricted sandboxes where Proton cannot follow symlinks:</li></ul>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg config set deploy_mode copy</code></pre></div>
+<h2 id="module-architecture">Module Architecture</h2>
+<p>LlamaPkg cleanly separates its zero-dependency core library from its frontends so every feature stays consistent across CLI, TUI, Qt6, and GTK4:</p>
+<ul><li><strong>Core Library (<code>src/llamapkg/</code>):</strong><ul><li>Storage &amp; Config: <code>config.py</code>, <code>models.py</code>, <code>db.py</code>, <code>detect.py</code>, <code>archives.py</code></li><li>Mod &amp; Tray Lifecycle: <code>installer.py</code>, <code>adopt.py</code>, <code>tray.py</code>, <code>tray_cc.py</code>, <code>trash.py</code>, <code>saves.py</code>, <code>profiles.py</code>, <code>bisect.py</code></li><li>Deep Inspection &amp; Safety: <code>dbpf.py</code>, <code>doctor.py</code>, <code>health.py</code>, <code>cas_cc.py</code>, <code>priority.py</code>, <code>bundler.py</code>, <code>duplicates.py</code>, <code>logs.py</code>, <code>gameversion.py</code>, <code>patchday.py</code>, <code>packs.py</code>, <code>launcher.py</code></li><li>Remote Providers &amp; OS Integration: <code>providers/{base,curseforge,patreon,web,registry}.py</code>, <code>match.py</code>, <code>handoff.py</code>, <code>notify.py</code>, <code>desktop.py</code>, <code>completion.py</code></li></ul></li><li><strong>Frontends (<code>src/llamapkg/cli.py</code>, <code>src/llamapkg/ui/</code>):</strong><ul><li><code>cli.py</code> — Scriptable CLI with <code>--json</code> output</li><li><code>ui/controller.py</code> — Shared view-model and action controller</li><li><code>ui/qt_app.py</code> — Native Qt6 GUI (<code>PyQt6</code> / <code>PySide6</code>)</li><li><code>ui/gtk_app.py</code> — Native GTK4 / libadwaita GUI (<code>PyGObject</code>)</li><li><code>ui/tui.py</code> — Zero-dependency <code>curses</code> terminal UI</li><li><code>ui/{theme,icons,a11y}.py</code> — Unified Moodlet Studio palette, bundled SVGs, WCAG 2.1 AA contrast &amp; AT-SPI2/Orca helpers</li></ul></li></ul>
+<h2 id="local-development-testing">Local Development &amp; Testing</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">make lint        # Run Ruff linter
+make test        # Run full unit test suite under -W error::ResourceWarning
+make docs        # Build static GitHub Pages docs site into ./site/
+make pkg         # Build available Linux packages into ./dist/</code></pre></div>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../diagnostics-patch-day/">&larr; Diagnostics &amp; Security</a>
+      <a href="../roadmap/">Roadmap &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#identity-storage-paths">Identity &amp; Storage Paths</a></li><li class="toc-h2"><a href="#deployment-modes-filesystem-notes">Deployment Modes &amp; Filesystem Notes</a></li><li class="toc-h2"><a href="#module-architecture">Module Architecture</a></li><li class="toc-h2"><a href="#local-development-testing">Local Development &amp; Testing</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Diagnostics, Security &amp; Patch Day — LlamaPkg Docs</title>
+  <meta name="description" content="3-Layer Security Scanner, Doctor auto-fix, Broken/CAS/Poly scanners, DBPF conflicts, CC Bundler, Patch Day &amp; 50/50 bisect." />
+  <meta property="og:title" content="Diagnostics, Security &amp; Patch Day — LlamaPkg Docs" />
+  <meta property="og:description" content="3-Layer Security Scanner, Doctor auto-fix, Broken/CAS/Poly scanners, DBPF conflicts, CC Bundler, Patch Day &amp; 50/50 bisect." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="docs-sidebar">Menu</button>
+      <a class="brand" href="../">
+        <img src="../assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="../" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="../installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="docs-shell">
+  <aside id="docs-sidebar" class="sidebar" aria-label="Documentation navigation">
+    <h2>Documentation</h2>
+    <nav><a href="../">Overview</a><a href="../installation/" class="">Installation</a><a href="../gui-tui-accessibility/" class="">GUI, TUI &amp; A11y</a><a href="../cli-reference/" class="">CLI Reference</a><a href="../providers/" class="">Providers &amp; Updates</a><a href="../diagnostics-patch-day/" class="active">Diagnostics &amp; Security</a><a href="../architecture/" class="">Architecture</a><a href="../roadmap/" class="">Roadmap</a><a href="../translations/" class="">Translations</a><a href="../known-bugs/" class="">Known Bugs</a></nav>
+  </aside>
+  <article class="doc-article">
+    <h1 id="diagnostics-conflicts-patch-day">Diagnostics, Conflicts &amp; Patch Day</h1>
+<h2 id="doctor-auto-fix">Doctor &amp; Auto-Fix</h2>
+<p><code>llamapkg doctor</code> checks for nested <code>.ts4script</code> depth violations, missing dependencies, stale <code>localthumbcache.package</code>, broken/missing <code>Resource.cfg</code>, empty folders, and disabled mod flags in <code>Options.ini</code>:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg doctor
+llamapkg doctor --fix
+llamapkg doctor --fix-cache --fix-resource-cfg --fix-empty-dirs --fix-options</code></pre></div>
+<blockquote class="callout"><p><strong>Safe backups:</strong> Editing <code>Options.ini</code> always writes an <code>Options.ini.llamapkg.bak</code> backup first.</p></blockquote>
+<h2 id="3-layer-mod-security-scanner">3-Layer Mod Security Scanner</h2>
+<p>LlamaPkg automatically scans every archive, <code>.package</code>, <code>.ts4script</code>, and Tray file during install (use <code>--allow-unsafe</code> to explicitly override) and integrates findings into <code>llamapkg doctor</code>:</p>
+<ul><li><strong>Layer 1 (Executable &amp; Binary Guard):</strong> Blocks <code>.exe</code>, <code>.dll</code>, <code>.msi</code>, <code>.bat</code>, <code>.ps1</code>, <code>.sh</code>, double-extension tricks (<code>.package.exe</code>), and disguised PE/ELF/Mach-O/HTA magic-byte payloads.</li><li><strong>Layer 2 (Static <code>.ts4script</code> Inspector):</strong> Safely parses Python AST (and read-only <code>.pyc</code> constants/names without executing code or calling <code>marshal.loads</code>) to flag suspicious <code>subprocess</code>, <code>os.system</code>, <code>ctypes</code>, <code>eval</code>/<code>exec</code>, <code>base64</code> obfuscation, or unexpected network exfiltration.</li><li><strong>Layer 3 (Optional ClamAV &amp; Privacy-First VirusTotal):</strong> Optionally runs local <code>clamscan</code>/<code>clamdscan</code> and/or SHA-256 hash-only VirusTotal lookups (your files are never uploaded).</li></ul>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg security                          # Scan all staged mods &amp; unmanaged Mods/ files
+llamapkg security ~/Downloads/NewMod.zip   # Pre-scan an archive before installing
+llamapkg security --clamav --virustotal    # Include optional Layer 3 scanners</code></pre></div>
+<h2 id="broken-file-cas-cc-duplicate-high-poly-scanners">Broken-File, CAS CC, Duplicate &amp; High-Poly Scanners</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Deep Broken-File &amp; Wrong-Game CC Scanner (Sims 2/3, 0-byte, corrupt, HTML error pages, broken .ts4script)
+llamapkg health
+llamapkg health --trash-broken
+
+# Missing-Mesh &amp; Required-Pack Warnings for CAS CC (recolors missing mesh, disabled/unowned packs)
+llamapkg cas-check
+
+# Exact SHA-256 content duplicates &amp; same-filename collisions
+llamapkg duplicates
+llamapkg duplicates --trash-recommended
+
+# High-Poly CC mesh polygon scanner (parses CAS GEOM &amp; Build/Buy MLOD meshes)
+llamapkg poly-scan --threshold 15000</code></pre></div>
+<h2 id="dbpf-21-conflict-scanner-load-order-priority-rules">DBPF 2.1 Conflict Scanner &amp; Load-Order Priority Rules</h2>
+<p>Inspect <code>.package</code> resource (<code>Type:Group:Instance</code>) overrides across mods and control which mod wins by syncing deterministic priority blocks into <code>Resource.cfg</code>:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg conflicts
+llamapkg conflicts --verbose mccc
+
+llamapkg priority resolve winner-mod loser-mod
+llamapkg priority set my-override 700
+llamapkg priority list</code></pre></div>
+<h2 id="reversible-package-merger-cc-bundler">Reversible <code>.package</code> Merger (CC Bundler)</h2>
+<p>Merge pure-<code>.package</code> Custom Content into fast-loading combined bundles while preserving every original mod in staging for <strong>1-click lossless unmerge</strong> anytime (mods containing <code>.ts4script</code> are automatically excluded):</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg bundle create &quot;CAS Hair Bundle&quot; --all-category cas
+llamapkg bundle list
+llamapkg bundle rebuild cas-hair-bundle
+llamapkg bundle unmerge cas-hair-bundle</code></pre></div>
+<h2 id="lastexception-log-inspector"><code>lastException</code> Log Inspector</h2>
+<p>Parse <code>lastException*.txt</code> and <code>lastUIException*.txt</code> files and map Python tracebacks (including Windows build paths) directly to your tracked <code>.ts4script</code> mods:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg logs
+llamapkg logs --list
+llamapkg logs --file /path/to/lastException.txt
+llamapkg cache clear --include-logs</code></pre></div>
+<h2 id="patch-day-safe-mode-gameversiontxt-detection">Patch Day Safe Mode &amp; <code>GameVersion.txt</code> Detection</h2>
+<p>When EA releases a <em>The Sims 4</em> patch, LlamaPkg detects the <code>GameVersion.txt</code> change automatically. <strong>Patch Day Safe Mode</strong> disables whole mods containing <code>.ts4script</code> <strong>plus</strong> any mods that transitively depend on them while keeping pure CC active:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash">llamapkg patch-day --status             # Compare GameVersion.txt vs last seen patch
+llamapkg patch-day --dry-run
+llamapkg patch-day
+llamapkg patch-day --ack                # Acknowledge new patch once mods are updated
+llamapkg patch-day --mark-verified mccc # Stamp verified game patch on updated mods
+llamapkg patch-day --fix-options-ini    # Re-enable Mods &amp; Script Mods in Options.ini</code></pre></div>
+<h2 id="saves-backup-pack-disabler-launch-sims-4-5050-bisect">Saves Backup, Pack Disabler, Launch Sims 4 &amp; 50/50 Bisect</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div><pre><code class="language-bash"># Compressed snapshots &amp; reversible rollback of The Sims 4/saves/
+llamapkg saves backup --label &quot;Before EA Patch&quot;
+llamapkg saves list
+llamapkg saves restore &lt;backup_id&gt;      # Auto-creates a safety snapshot first
+
+# Pack Disabler (-disablepacks:... Steam Launch Options helper)
+llamapkg packs list
+llamapkg packs disable GP09 SP22
+llamapkg packs flag
+
+# Clear stale cache &amp; launch The Sims 4 with saved -disablepacks
+llamapkg play
+
+# 50/50 binary-search troubleshooting to isolate a broken mod
+llamapkg bisect start --keep-category library --keep xml-injector
+llamapkg bisect bad
+llamapkg bisect good
+llamapkg bisect reset --disable-culprit</code></pre></div>
+    <nav class="pager" aria-label="Page navigation">
+      <a href="../providers/">&larr; Providers &amp; Updates</a>
+      <a href="../architecture/">Architecture &rarr;</a>
+    </nav>
+  </article>
+  <aside class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ul><li class="toc-h2"><a href="#doctor-auto-fix">Doctor &amp; Auto-Fix</a></li><li class="toc-h2"><a href="#3-layer-mod-security-scanner">3-Layer Mod Security Scanner</a></li><li class="toc-h2"><a href="#broken-file-cas-cc-duplicate-high-poly-scanners">Broken-File, CAS CC, Duplicate &amp; High-Poly Scanners</a></li><li class="toc-h2"><a href="#dbpf-21-conflict-scanner-load-order-priority-rules">DBPF 2.1 Conflict Scanner &amp; Load-Order Priority Rules</a></li><li class="toc-h2"><a href="#reversible-package-merger-cc-bundler">Reversible .package Merger (CC Bundler)</a></li><li class="toc-h2"><a href="#lastexception-log-inspector">lastException Log Inspector</a></li><li class="toc-h2"><a href="#patch-day-safe-mode-gameversiontxt-detection">Patch Day Safe Mode &amp; GameVersion.txt Detection</a></li><li class="toc-h2"><a href="#saves-backup-pack-disabler-launch-sims-4-5050-bisect">Saves Backup, Pack Disabler, Launch Sims 4 &amp; 50/50 Bisect</a></li></ul>
+  </aside>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LlamaPkg v0.4.0 — The Sims 4 Package Manager</title>
+  <meta name="description" content="Unofficial cross-platform package manager for The Sims 4 mods, Tray items, and saves." />
+  <meta property="og:title" content="LlamaPkg v0.4.0 — The Sims 4 Package Manager" />
+  <meta property="og:description" content="Unofficial cross-platform package manager for The Sims 4 mods, Tray items, and saves." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://toastloop.github.io/llamapkg/assets/social-preview.png" />
+  <link rel="icon" type="image/svg+xml" href="./assets/io.github.toastloop.LlamaPkg.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      
+      <a class="brand" href="./">
+        <img src="./assets/io.github.toastloop.LlamaPkg.svg" alt="" />
+        <span>LlamaPkg</span>
+      </a>
+      <span class="version-pill">v0.4.0</span>
+      <div class="search-wrap">
+        <input id="doc-search" class="search-input" type="search"
+               placeholder="Search docs..." aria-label="Search documentation"
+               data-root="./" autocomplete="off" />
+        <div id="search-results" class="search-results" role="region" aria-label="Search results"></div>
+      </div>
+      <nav class="top-links" aria-label="Primary links">
+        <a href="./installation/">Docs</a>
+        <a href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content">
+    
+<div class="hero-wrap">
+  <section class="hero" aria-label="Introduction">
+    <div>
+      <span class="eyebrow">The Sims 4 Mod Manager</span>
+      <h1>LlamaPkg</h1>
+      <p class="lead">
+        A fast, cross-platform, Linux-first package manager for <em>The Sims 4</em> mods,
+        Tray lots &amp; households, and saves. Zero core dependencies—run from the CLI,
+        curses TUI, or native Qt6 &amp; GTK4/libadwaita GUIs.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/toastloop/llamapkg/releases/latest" target="_blank" rel="noopener noreferrer">
+          Download Latest Stable (v0.4.0)
+        </a>
+        <a class="btn btn-secondary" href="./installation/">Read the Docs</a>
+        <a class="btn btn-amber" href="https://github.com/toastloop/llamapkg/releases/tag/nightly" target="_blank" rel="noopener noreferrer">
+          Nightly Builds
+        </a>
+      </div>
+      <div class="hero-pills">
+        <span class="pill">Linux · Windows · macOS</span>
+        <span class="pill">Qt6 · GTK4 · TUI · CLI</span>
+        <span class="pill">Card Grid View &amp; Tray CC Exporter</span>
+        <span class="pill">DBPF Conflicts &amp; Patch Day Safe Mode</span>
+      </div>
+    </div>
+    <img class="hero-logo" src="./assets/llamapkg-readme-logo.svg"
+         alt="LlamaPkg logo — a friendly llama peeking out of a wooden crate beneath a glowing emerald plumbob" />
+  </section>
+
+  <h2 class="section-title">Documentation Guides</h2>
+  <div class="card-grid">
+    <a class="guide-card" href="./installation/"><h3>Installation &amp; Packaging</h3><p>Prebuilt Linux, Windows &amp; macOS releases, NixOS flake, Homebrew, Steam Deck Flatpak, and building locally.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./gui-tui-accessibility/"><h3>GUI, TUI &amp; Accessibility</h3><p>Qt6, GTK4/libadwaita, and curses TUI, Card Grid View, Lightbox, Vim shortcuts, and Orca screen-reader support.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./cli-reference/"><h3>CLI Reference</h3><p>Complete commands for adopting, toggling, categories, Tray CC exporting, Recoverable Trash, profiles &amp; lockfiles.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./providers/"><h3>CurseForge, Patreon, itch.io &amp; Web Tracking</h3><p>CurseForge API v1, Patreon, itch.io, GitHub/WordPress/Tumblr/SimFileShare/MTS/TSR/Dropbox, alternate links &amp; handoff.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./diagnostics-patch-day/"><h3>Diagnostics, Security &amp; Patch Day</h3><p>3-Layer Security Scanner, Doctor auto-fix, Broken/CAS/Poly scanners, DBPF conflicts, CC Bundler, Patch Day &amp; 50/50 bisect.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./architecture/"><h3>Architecture &amp; Data Layout</h3><p>XDG, macOS Library &amp; Windows AppData paths, symlink/hardlink/copy deploy modes, and core vs. frontend layout.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./roadmap/"><h3>Roadmap &amp; Planned Features</h3><p>Upcoming Sims 4 power-user tools, ecosystem ideas, store channels, and supported mod hosts.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./translations/"><h3>Translations &amp; Localization</h3><p>Language translation status table and step-by-step guide to translating LlamaPkg with gettext.</p><span class="arrow">Read guide &rarr;</span></a><a class="guide-card" href="./known-bugs/"><h3>Known Bugs &amp; Planned Fixes</h3><p>Currently tracked bugs, temporary workarounds, and links to open GitHub issues scheduled to be fixed.</p><span class="arrow">Read guide &rarr;</span></a>
+  </div>
+
+  <h2 class="section-title">Quick Start</h2>
+  <div class="code-block">
+    <div class="code-bar"><span>bash</span><button type="button" class="copy-btn" aria-label="Copy code">Copy</button></div>
+    <pre><code># Launch the desktop GUI (opens Mods &amp; Tray in Card Grid View) or terminal UI
+llamapkg gui
+llamapkg tui
+
+# Common CLI commands
+llamapkg detect                           # Auto-locate your Sims 4 Mods/ folder
+llamapkg adopt --dry-run                  # Preview adopting existing unmanaged mods
+llamapkg add ./MyMod.zip -c gameplay      # Stage &amp; enable a local mod archive
+llamapkg doctor --fix                     # Check health &amp; fix cache/Resource.cfg/Options.ini
+llamapkg update --check-only --changelog  # Preview remote updates &amp; changelogs
+llamapkg play                             # Clear stale cache &amp; launch The Sims 4</code></pre>
+  </div>
+</div>
+
+  </main>
+  <footer>
+    LlamaPkg v0.4.0 · MIT License ·
+    <a href="https://github.com/toastloop/llamapkg" target="_blank" rel="noopener noreferrer">github.com/toastloop/llamapkg</a> ·
+    Unofficial, fan-made tool for <em>The Sims 4</em> (not affiliated with Electronic Arts or Maxis).
+  </footer>
+  <script src="./site.js"></script>
+</body>
+</html>
