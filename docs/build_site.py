@@ -83,9 +83,17 @@ PAGES: tuple[PageSpec, ...] = (
         slug="roadmap",
         title="Roadmap & Planned Features",
         nav_label="Roadmap",
-        summary="Supported Sims 4 mod hosting integrations and upcoming store channels (Flathub, PyPI, AUR, Homebrew).",
+        summary="Upcoming Sims 4 power-user tools, ecosystem ideas, store channels, and supported mod hosts.",
         source_file="roadmap.md",
         accent="emerald",
+    ),
+    PageSpec(
+        slug="translations",
+        title="Translations & Localization",
+        nav_label="Translations",
+        summary="Language translation status table and step-by-step guide to translating LlamaPkg with gettext.",
+        source_file="translations.md",
+        accent="sky",
     ),
     PageSpec(
         slug="known-bugs",

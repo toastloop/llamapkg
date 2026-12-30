@@ -70,7 +70,13 @@ WIKI_PAGES: tuple[WikiPageSpec, ...] = (
         source_file="roadmap.md",
         wiki_name="Roadmap-and-Planned-Features",
         nav_title="Roadmap & Planned Features",
-        summary="Supported mod hosting integrations, upcoming store channels (Flathub, PyPI, AUR, Homebrew).",
+        summary="Upcoming Sims 4 power-user features, store channels, and supported mod hosts.",
+    ),
+    WikiPageSpec(
+        source_file="translations.md",
+        wiki_name="Translations-and-Localization",
+        nav_title="Translations & Localization",
+        summary="Supported languages, live translation status, and step-by-step translator contribution guide.",
     ),
     WikiPageSpec(
         source_file="known-bugs.md",

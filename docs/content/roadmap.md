@@ -1,28 +1,41 @@
 # Roadmap & Planned Features
 
-LlamaPkg is actively developed. Here is what's planned next—contributions, translations, and ideas via [GitHub Issues](https://github.com/toastloop/llamapkg/issues) or [Discussions](https://github.com/toastloop/llamapkg/discussions) are always welcome!
+LlamaPkg is actively developed. Everything from our `v0.4.0` milestone has shipped! Here is what is planned next for `v0.5.x` and beyond—ideas, pull requests, and [translations](translations.md) via [GitHub Issues](https://github.com/toastloop/llamapkg/issues) or [Discussions](https://github.com/toastloop/llamapkg/discussions) are always welcome!
 
-## Planned Features
+## Planned Features (`v0.5.x`+)
 
-### Sims 4 Power-User Tools
+### Deep Sims 4 & CC Tooling
 
-- **Patch Compatibility Status Checker (Available):** Cross-reference installed mods against user-configurable community status JSON feeds or local `.json` files (`BROKEN`, `UPDATE`, `UPDATED`, and `COMPATIBLE` badges on Mod cards, Doctor, Patch Day Safe Mode, TUI `K`, and `llamapkg compat`).
-- **CAS CC Batch Fixer (Available — Sims 4 Studio-lite):** Pure-Python DBPF 2.1 / CASP inspector & lossless batch fixer with automatic rollback backups (**Disallow for Random (Townies)**, **Enable Both Genders**, **Enable Teen → Elder**, **Clear Deprecated**, and `#RRGGBB` swatch/flag inspection via CLI, Qt6, GTK4, and TUI).
-- **Save-Linked Profiles & Launch Presets (Available):** Tie a Mod Profile, Pack Disabler override (`-disablepacks:...`), and optional pre-launch saves backup to a specific Sims 4 Save slot (`Slot_*.save`) so one click (or `llamapkg play --profile <name>`) switches mods, applies pack overrides, clears stale cache, backs up saves, and launches the game.
-- **Pre-Update Version Rollback (Available):** Automatically snapshots the prior version of every mod when applying updates (keeping up to 3 versions per mod) so you can roll back in one click via `Mod Info`, `Updates ▾ → Version Rollback History...`, TUI Inspector `R`, or `llamapkg rollback apply <slug>`.
+- **Save File Inspector & Household Browser (`Slot_*.save`):** Read household names, worlds/lots, played time, and last-saved timestamps directly from Sims 4 `.save` headers so Save-Linked Profiles and Saves Backup show friendly names (e.g., *Goth Legacy — Willow Creek*) instead of raw `Slot_00000002.save` filenames.
+- **CAS & Build/Buy Swatch Gallery & Orphan Recolor Detector:** Visually browse `.package` swatches (`#RRGGBB` colors, names, age/gender tags) and automatically flag orphaned recolors whose base mesh is missing or disabled.
+- **Build/Buy CC Batch Fixer (`OBJD` / `COBJ`):** Extend the pure-Python CAS Batch Fixer pattern to Build/Buy objects (fix catalog categories, room tags, clutter slots, and broken pricing/environment stats with automatic rollback backups).
+- **Tuning Override Diff & Deep Conflict Inspector:** Inspect conflicting Sims 4 XML tuning resources inside DBPF conflict pairs with a clean side-by-side diff and smarter load-priority recommendations.
+- **Mods Subfolder & Creator Organizer:** Organize deployed `Mods/` cleanly by creator or category (`Mods/<Creator>/...`) while automatically enforcing `.ts4script` depth ≤ 1 and `Resource.cfg` depth ≤ 5.
 
-### Everyday UX & Polish
+### Automation, Sync & Multi-Device
 
-- **Right-Click Context Menus (Available — GTK4 & Qt6):** Right-click any Mod or Tray card/row for instant `Toggle`, `Edit / Link`, `Inspect`, `Quick Preview`, `Open Page`, `Open Staging Folder`, `Roll Back`, `Exclude from Security Scan`, or `Move to Trash`.
-- **Theme Switcher (Available — Light / Dark / System / High-Contrast):** Live appearance switching in Settings respecting GNOME, KDE, macOS, and Windows system preferences alongside a dedicated WCAG AAA high-contrast accessibility theme.
-- **Live `~/Downloads` Watcher Banner (Available):** Gently prompts (*"N new Sims 4 archive(s) detected in Downloads — Review & Import"*) when newly completed browser downloads arrive while LlamaPkg is open.
-- **Library Insights & Storage Breakdown (Available):** At-a-glance summary of total Mods & Tray disk usage, largest `.package`/`.ts4script` files, script vs. CC counts, reclaimable Trash/Rollback/CAS-backup space, and overall Health Score via `llamapkg insights`, Qt6/GTK4, and TUI `I`.
+- **Full UI `gettext` Localization & Community Translations:** Wrap every Qt6, GTK4, TUI, and CLI string in `gettext`, automate `.pot` extraction & coverage reporting, and grow community translations—see the [Translations & Localization Guide](translations.md) to help!
+- **Cross-Device Sync (Desktop ↔ Steam Deck):** Sync profiles, notes, categories, compat feeds, and `.llamapack` collections safely across Linux desktops and Steam Deck via Syncthing, Nextcloud, Dropbox, or Git without mixing OS paths or locking SQLite.
+- **Smart Auto-Tagging & Creator Detection:** Automatically infer creator names and categories (`cas`, `build-buy`, `gameplay`, `library`, `ui`) from provider metadata and `.package` resource types (`CASP`, `COBJ`, `ITUN`) on import or Adopt.
+- **Scheduled Patch-Aware Update Digest:** Pair background update checks with Patch Compatibility feeds to notify which updates are safe vs. broken after a Sims 4 patch.
 
-### Sharing & Ecosystem
+### UX & Steam Deck Polish
 
-- **Shareable Mod Collections (Available — `.llamapack`):** Export and import lightweight creator-friendly `.llamapack` collections (mod links, categories, priorities, notes, dependencies, and alternate links — never redistributing creators' files) via `llamapkg collection` and Qt6/GTK4 (`Profiles → Manage ▾`).
-- **Opt-In Self-Update Checker (Available):** Strictly opt-in GitHub Releases checker respecting Stable vs. Nightly channels via `llamapkg self-update` and Settings → **App Updates** in Qt6 & GTK4.
-- **Internationalization (Available — `gettext` i18n):** Standard Python `gettext` scaffolding with built-in `.po` → `.mo` compiler, `locales/llamapkg.pot` template, starter Spanish catalog, `locales/README.md`, and Settings Language selector ready for community translations (ES, PT-BR, FR, DE, PL, KO, JA, and more).
+- **Steam Deck Game Mode / Controller Layout:** Touch- and gamepad-friendly sizing and quick Profile/Play launcher view tuned for `1280×800` handheld screens.
+- **Compound Smart Filters & Saved Views:** Combine multi-condition filters (e.g., *Enabled + Script Mods + Patch Mismatch* or *CAS CC > 50 MB + Uncategorized*) and save custom views for 1-click access.
+- **Mod Dependency Graph Visualizer:** Visual tree/graph of library dependencies (`xml-injector`, `lot51-core-library`, etc.) showing exactly which mods depend on a library before disabling or removing it.
+
+---
+
+## Recently Shipped (`v0.4.0`)
+
+- **Patch Compatibility Status Checker:** Cross-reference installed mods against community status JSON feeds or local `.json` files (`BROKEN` / `UPDATE` / `UPDATED` / `COMPATIBLE` badges, Doctor, Patch Day Safe Mode, TUI `K`, `llamapkg compat`).
+- **CAS CC Batch Fixer (Sims 4 Studio-lite):** Pure-Python DBPF 2.1 / CASP inspector & lossless batch fixer with automatic rollback backups (`disallow_random`, `allow_random`, `enable_all_genders`, `enable_teen_to_elder`, `strip_deprecated`).
+- **Save-Linked Profiles & Launch Presets:** Tie a Mod Profile, Pack Disabler override (`-disablepacks:...`), and optional pre-launch saves backup to a Sims 4 Save slot for 1-click launching (`llamapkg play --profile <name>`).
+- **Pre-Update Version Rollback:** Automatically snapshots the prior version of every mod during updates (keeping up to 3 versions per mod) for reversible 1-click rollback (`llamapkg rollback`, Mod Info, `Updates ▾`).
+- **Everyday UX & Sharing:** Right-Click Context Menus (Qt6 & GTK4), Light/Dark/System/High-Contrast Theme Switcher, Live `~/Downloads` Watcher Banner, Library Insights & Storage Breakdown (`llamapkg insights`), Shareable `.llamapack` Mod Collections (`llamapkg collection`), Opt-In Self-Update Checker (`llamapkg self-update`), and `gettext` i18n scaffolding.
+
+---
 
 ## Distribution & Store Channels
 
@@ -51,4 +64,4 @@ All remote integrations respect creator paywalls, login walls, distribution flag
 | **MTS, TSR & File Hosts** | Mod The Sims & TSR metadata/previews, Dropbox `?dl=1`, LoversLab/Drive/MEGA/MediaFire bookmarks + `~/Downloads` import |
 | **Multi-Source Alt Links** | Attach secondary creator website, Patreon, or documentation links alongside any primary tracked source |
 
-> **Have another idea?** Check [TODO.md](https://github.com/toastloop/llamapkg/blob/main/TODO.md) or open a [Feature Request](https://github.com/toastloop/llamapkg/issues/new/choose) on GitHub!
+> **Have another idea or want to translate LlamaPkg?** Check [TODO.md](https://github.com/toastloop/llamapkg/blob/main/TODO.md), read the [Translations Guide](translations.md), or open a [Feature Request](https://github.com/toastloop/llamapkg/issues/new/choose) on GitHub!

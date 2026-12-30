@@ -17,7 +17,7 @@ LlamaPkg uses standard Python [`gettext`](https://docs.python.org/3/library/gett
 
 ## Contributing a New Translation
 
-1. Copy [`locales/llamapkg.pot`](llamapkg.pot) to `locales/<code >/LC_MESSAGES/llamapkg.po` (for example, `locales/pt_BR/LC_MESSAGES/llamapkg.po`).
+1. Copy [`locales/llamapkg.pot`](llamapkg.pot) to `locales/<code>/LC_MESSAGES/llamapkg.po` (for example, `locales/pt_BR/LC_MESSAGES/llamapkg.po`).
 2. Fill in `"Language: <code>\n"` in the header and translate each `msgstr "..."` line (with tools like Poedit, Weblate, or any UTF-8 text editor).
 3. Test your translation locally:
    ```bash
